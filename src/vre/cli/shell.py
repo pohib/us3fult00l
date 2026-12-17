@@ -97,7 +97,13 @@ def _command_tree(
                         "operations": None,
                         "plan": None,
                         "run": None,
-                        "task": None,
+                        "task": {
+                            "list": None, "show": None, "results": None,
+                            "events": None, "artifacts": None, "start": None,
+                            "approve": None, "cancel": None, "retry": None,
+                            "review": None, "help": None, "watch": None,
+                            "refresh": None,
+                        },
                         "activity": None,
                         "history": None,
                     }
@@ -107,7 +113,8 @@ def _command_tree(
             result["task"] = {
                 "list": None, "start": None, "approve": None,
                 "cancel": None, "retry": None, "show": None, "events": None,
-                "artifacts": None, "review": None,
+                "results": None, "help": None,
+                "artifacts": None, "review": None, "refresh": None,
             }
         tools_tree = result.get("tools")
         if isinstance(tools_tree, dict):
@@ -467,7 +474,11 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
         print("  operations    List operations available in this stage")
         print("  plan          Prepare/save a plan only; no Worker execution")
         print("  run           Prepare plan -> create Task -> optional operator start")
-        print("  task          Review Tasks associated with this stage")
+        print("  task          List Tasks associated with this stage")
+        print("  task results  View discovered hosts, services and findings")
+        print("  task refresh  Retry Planner feedback for a completed Task")
+        print("  task refresh  Retry Planner feedback for a completed Task")
+        print("  task show     View Task state, Worker and lifecycle events")
         print("  activity      Review plans, findings and evidence")
         print("  status        Show every operation's latest Task and findings")
         print("  watch         Refresh status automatically until Ctrl+C")
@@ -509,8 +520,24 @@ def _list_stage_activity_plain(stage_id: str) -> None:
             )
             if str(item.get("operation_id", "")) in operation_ids
         ]
-        tasks = list_tasks(str(engagement.engagement_id), limit=200)
-        findings = get_engagement_findings(str(engagement.engagement_id))
+        all_tasks = list_tasks(str(engagement.engagement_id), limit=500)
+        tasks = [
+            item for item in all_tasks
+            if isinstance(item.input.get("aptt_core_operation"), dict)
+            and str(item.input["aptt_core_operation"].get("operation_id", ""))
+            in operation_ids
+        ]
+        stage_report_ids = {
+            item.result.get("report_id")
+            for item in tasks
+            if isinstance(item.result, dict)
+            and isinstance(item.result.get("report_id"), int)
+            and not isinstance(item.result.get("report_id"), bool)
+        }
+        findings = [
+            item for item in get_engagement_findings(str(engagement.engagement_id))
+            if item.last_report_id in stage_report_ids
+        ]
         evidence = list_engagement_evidence_records(
             str(engagement.engagement_id), limit=None
         )
@@ -523,9 +550,33 @@ def _list_stage_activity_plain(stage_id: str) -> None:
         f"Plans: {len(plans)}  ·  Tasks: {len(tasks)}  ·  "
         f"Findings: {len(findings)}  ·  Evidence records: {len(evidence)}"
     )
-    refreshes = list_engagement_core_operation_refreshes(
-        str(engagement.engagement_id), limit=5
-    )
+    if tasks:
+        print("TASKS // LATEST FIRST")
+        for index, task in enumerate(tasks[:10], start=1):
+            task_input = getattr(task, "input", {})
+        lineage = task_input.get("aptt_core_operation") if isinstance(task_input, dict) else None
+            operation_id = (
+                str(lineage.get("operation_id", "Core operation"))
+                if isinstance(lineage, dict) else "Task"
+            )
+            task_status = str(getattr(task.status, "value", task.status))
+            report_id = (
+                task.result.get("report_id")
+                if isinstance(task.result, dict) else None
+            )
+            report_label = f" · report #{report_id}" if report_id else ""
+            print(
+                f"  {index}. {operation_id} · {task.target} · {task.tool_id} · "
+                f"{task_status}{report_label}"
+            )
+        print("  Inspect results: task results <number> · follow progress: watch")
+    stage_task_ids = {str(item.task_id) for item in tasks}
+    refreshes = [
+        item for item in list_engagement_core_operation_refreshes(
+            str(engagement.engagement_id), limit=50
+        )
+        if str(item.get("task_id")) in stage_task_ids
+    ][:5]
     if refreshes:
         latest_refresh = refreshes[0]
         refresh_payload = latest_refresh.get("payload", {})
@@ -543,8 +594,12 @@ def _list_stage_activity_plain(stage_id: str) -> None:
                         f"{candidate.get('status')}"
                     )
         else:
-            print("LATEST PLANNER REFRESH // FAILED")
+            print("LATEST PLANNER REFRESH // FAILED (NON-FATAL TO TASK)")
             print(str(refresh_payload.get("error", "Unknown refresh error")))
+            print(
+                "The Task result is preserved. Use 'task refresh <number>' to retry "
+                "Planner feedback, or 'task results <number>' to inspect the scan."
+            )
     if plans:
         latest = plans[0]
         operation = next(
@@ -587,7 +642,7 @@ def _list_operation_status_plain(stage_id: str | None = None) -> None:
         list_stage_operations(stage_id)
         if stage_id is not None else list_core_operations()
     )
-    tasks = list_tasks(engagement_id, limit=500)
+    tasks = list_tasks(engagement_id)
     plans = list_core_operation_plans(engagement_id, limit=500)
     findings = get_engagement_findings(engagement_id)
     operation_ids = {str(item["operation_id"]) for item in operations}
@@ -1297,18 +1352,305 @@ def _guided_evidence_action(action: str, session, dispatch) -> None:
     dispatch(arguments)
 
 
-def _guided_task_action(action: str, session, dispatch) -> None:
+def _print_task_output(output: str) -> None:
+    """Style Task headings, field labels, states and result rows independently."""
+    rendered: list[str] = []
+    field_pattern = re.compile(
+        r"^(\s*)(Task|Type|Target|Tool|Status|Attempt|Created|Started|Finished|"
+        r"Worker|Last heartbeat|Error|Artifacts|Report|Inventory):([ \t]*)(.*)$"
+    )
+    for line in output.splitlines(keepends=True):
+        content = line.rstrip("\r\n")
+        ending = "\n" if line.endswith("\n") else ""
+        if not content:
+            rendered.append(ending)
+            continue
+        if content.startswith(("TASK ", "TASK DETAILS", "TASK HISTORY", "TASK ARTIFACTS",
+                               "ARTIFACT PREVIEW", "PLANNER REFRESH", "RESULT SUMMARY",
+                               "DISCOVERED ", "SCANNER FINDINGS", "ENGAGEMENT FINDINGS",
+                               "LIFECYCLE //")):
+            rendered.append(f"\033[38;5;203m{content}\033[0m{ending}")
+            continue
+        if "failed" in content.casefold() or "error:" in content.casefold():
+            rendered.append(f"\033[38;5;196m{content}\033[0m{ending}")
+            continue
+        match = field_pattern.match(content)
+        if match:
+            indent, label, separator, value = match.groups()
+            value_color = (
+                "114" if value.casefold() in {"succeeded", "queued", "accepted", "running"}
+                else "196" if value.casefold() in {"failed", "blocked", "cancelled"}
+                else "223"
+            )
+            rendered.append(
+                f"{indent}\033[38;5;180m{label}:\033[0m{separator}"
+                f"\033[38;5;{value_color}m{value}\033[0m{ending}"
+            )
+            continue
+        if re.match(r"^\s*\d+\.\s", content):
+            match = re.match(r"^(\s*\d+\.\s+)(.*)$", content)
+            if match:
+                rendered.append(
+                    f"\033[38;5;245m{match.group(1)}\033[0m"
+                    f"\033[38;5;223m{match.group(2)}\033[0m{ending}"
+                )
+                continue
+        if content.lstrip().startswith("[") and "]" in content:
+            severity = content.lstrip()[1:content.lstrip().find("]")]
+            severity_color = {
+                "critical": "196", "high": "203", "medium": "180",
+                "low": "114", "info": "110", "unrated": "245",
+            }.get(severity.casefold(), "180")
+            prefix_len = len(content) - len(content.lstrip())
+            prefix = content[:prefix_len]
+            rest = content[prefix_len:]
+            end = rest.find("]") + 1
+            rendered.append(
+                f"{prefix}\033[38;5;{severity_color}m{rest[:end]}\033[0m"
+                f"\033[38;5;223m{rest[end:]}\033[0m{ending}"
+            )
+            continue
+        rendered.append(f"\033[38;5;223m{content}\033[0m{ending}")
+    sys.stdout.write("".join(rendered))
+    sys.stdout.flush()
+
+
+def _print_task_help_plain(topic: str | None = None) -> None:
+    """Explain Task commands without entering an interactive Task selector."""
+    commands = {
+        "list": "List Tasks in the active Engagement or stage.",
+        "show": "Show Task state, Worker, timing, result summary and artifacts.",
+        "results": "Show normalized hosts, services, endpoints and scanner findings.",
+        "events": "Show the append-only lifecycle history of a Task.",
+        "artifacts": "Preview text artifacts and optionally export an artifact to disk.",
+        "start": "Start a Task awaiting operator start; policy checks still apply.",
+        "approve": "Approve a Task awaiting explicit approval.",
+        "cancel": "Request cancellation of a queued or running Task.",
+        "retry": "Retry a failed Task using the existing retry lifecycle.",
+        "review": (
+            "Review a completed Core artifact and explicitly accept or reject it as Evidence."
+        ),
+        "refresh": "Retry Planner feedback for a completed Task; does not create or execute Tasks.",
+        "watch": "Poll operation and Task states until Ctrl+C.",
+    }
+    if topic is not None and topic not in commands:
+        print(f"Unknown Task command: {topic}")
+        topic = None
+    print("APTT TASK MANAGER")
+    print("Usage: task <command> [task_number|target|id_prefix]")
+    print("Commands:")
+    for name, description in commands.items():
+        if topic is None or topic == name:
+            print(f"  {name:<10} {description}")
+    if topic is None:
+        print("\nExamples:")
+        print("  task list")
+        print("  task show 1")
+        print("  task results 1")
+        print("  task events 1")
+        print("  task artifacts 1")
+        print("  task start 1")
+        print("\nTask numbers are local to the current list; UUIDs are not required.")
+
+
+def _print_task_help(topic: str | None = None) -> None:
+    output = StringIO()
+    with redirect_stdout(output):
+        _print_task_help_plain(topic)
+    _print_help_output(output.getvalue())
+
+
+def _print_task_results(task, engagement_id: str) -> None:
+    """Render normalized Worker results in the terminal without artifact downloads."""
+    from vre.storage import get_engagement_findings
+
+    result = task.result if isinstance(task.result, dict) else {}
+    parsed = result.get("parsed")
+    report_id = result.get("report_id")
+    print("TASK RESULTS // NORMALIZED WORKER OUTPUT")
+    print(
+        f"Task: {str(task.task_id)[:8]} · {task.tool_id} · "
+        f"{task.target} · {getattr(task.status, 'value', task.status)}"
+    )
+    if isinstance(report_id, int) and not isinstance(report_id, bool):
+        print(f"Report: #{report_id}")
+    if isinstance(parsed, dict):
+        hosts = parsed.get("hosts", [])
+        services = parsed.get("services", [])
+        findings = parsed.get("findings", [])
+        hosts = hosts if isinstance(hosts, list) else []
+        services = services if isinstance(services, list) else []
+        findings = findings if isinstance(findings, list) else []
+        print(
+            f"Inventory: {len(hosts)} host(s) · {len(services)} service(s) · "
+            f"{len(findings)} scanner finding(s)"
+        )
+        if hosts:
+            print("DISCOVERED HOSTS")
+            for host in hosts[:100]:
+                if not isinstance(host, dict):
+                    continue
+                address = host.get("address") or host.get("ip") or "unknown"
+                hostname = host.get("hostname")
+                state = host.get("status") or host.get("state")
+                details = [str(address)]
+                if hostname:
+                    details.append(str(hostname))
+                if state:
+                    details.append(str(state))
+                print("  " + " · ".join(details))
+            if len(hosts) > 100:
+                print(f"  ... {len(hosts) - 100} more host(s)")
+        if services:
+            print("DISCOVERED SERVICES")
+            for service in services[:200]:
+                if not isinstance(service, dict):
+                    continue
+                fingerprint = service.get("fingerprint")
+                item = fingerprint if isinstance(fingerprint, dict) else service
+                host = item.get("host") or "unknown host"
+                port = item.get("port", "?")
+                protocol = item.get("protocol") or "tcp"
+                name = item.get("service") or item.get("name") or "unknown service"
+                product = item.get("product")
+                version = item.get("version")
+                banner = " ".join(str(value) for value in (product, version) if value)
+                print(
+                    f"  {host}:{port}/{protocol} · {name}"
+                    + (f" · {banner}" if banner else "")
+                )
+            if len(services) > 200:
+                print(f"  ... {len(services) - 200} more service(s)")
+        if findings:
+            print("SCANNER FINDINGS")
+            for finding in findings[:100]:
+                if not isinstance(finding, dict):
+                    continue
+                severity = finding.get("severity") or "unrated"
+                title = finding.get("title") or finding.get("finding_id") or "Finding"
+                host = finding.get("host")
+                port = finding.get("port")
+                location = f" · {host}" if host else ""
+                if port:
+                    location += f":{port}"
+                print(f"  [{severity}] {title}{location}")
+                description = finding.get("description")
+                if description:
+                    print(f"      {str(description).splitlines()[0][:240]}")
+    elif result:
+        print("RESULT SUMMARY")
+        for key in (
+            "observations", "ip_addresses", "hostname_targets", "assets_observed",
+            "service_assets", "asset_relationships", "exit_code", "duration_seconds",
+        ):
+            if key in result:
+                print(f"  {key.replace('_', ' ').title()}: {result[key]}")
+        if not any(key in result for key in (
+            "observations", "ip_addresses", "hostname_targets", "assets_observed",
+            "service_assets", "asset_relationships", "exit_code", "duration_seconds",
+        )):
+            preview = json.dumps(result, ensure_ascii=False, indent=2, default=str)
+            print(preview[:8000])
+            if len(preview) > 8000:
+                print("[Result preview truncated at 8000 characters.]")
+    else:
+        print("No normalized result has been persisted yet.")
+        if task.error:
+            print(f"Task error: {task.error}")
+
+    if isinstance(report_id, int) and not isinstance(report_id, bool):
+        canonical = [
+            item for item in get_engagement_findings(engagement_id)
+            if item.last_report_id == report_id
+        ]
+        if canonical:
+            print("ENGAGEMENT FINDINGS")
+            for item in canonical[:100]:
+                finding = item.finding
+                print(
+                    f"  [{item.status}] [{finding.severity or 'unrated'}] "
+                    f"{finding.title}"
+                )
+                if finding.host:
+                    print(f"      Target: {finding.host}")
+                if finding.description:
+                    print(f"      {finding.description.splitlines()[0][:240]}")
+
+
+def _select_task(tasks, selector: str | None, session, label_of):
+    """Resolve a human-friendly Task selector; never require a UUID."""
+    if not tasks:
+        return None
+    if selector:
+        if selector.isdigit() and 1 <= int(selector) <= len(tasks):
+            return tasks[int(selector) - 1]
+        matches = [
+            task for task in tasks
+            if str(task.task_id).casefold().startswith(selector.casefold())
+            or selector.casefold() in label_of(task).casefold()
+        ]
+        if len(matches) == 1:
+            return matches[0]
+        if len(matches) > 1:
+            print("More than one Task matches. Choose its list number:")
+            for index, task in enumerate(matches, start=1):
+                print(f"  {index}. {label_of(task)}")
+            selected = session.prompt([("class:prompt", "Select Task > ")]).strip()
+            if selected.isdigit() and 1 <= int(selected) <= len(matches):
+                return matches[int(selected) - 1]
+        else:
+            print(f"No Task matches '{selector}'. Use 'task list' to see available Tasks.")
+        return None
+    for index, task in enumerate(tasks, start=1):
+        print(f"  {index}. {label_of(task)}")
+    selected = session.prompt([("class:prompt", "Select Task [1] > ")]).strip()
+    if not selected:
+        return tasks[0]
+    if selected.isdigit() and 1 <= int(selected) <= len(tasks):
+        return tasks[int(selected) - 1]
+    matches = [
+        task for task in tasks
+        if selected.casefold() in label_of(task).casefold()
+    ]
+    if len(matches) == 1:
+        return matches[0]
+    print("Select one Task by number, target, tool name or unique ID prefix.")
+    return None
+
+
+def _guided_task_action(
+    action: str, session, dispatch, *, selector: str | None = None,
+    stage_id: str | None = None,
+) -> None:
     """Select Tasks by list position and apply a lifecycle action without UUID input."""
     from vre.application.context import WorkspaceContextService
     from vre.core.tasks import TaskAction
-    from vre.storage import list_task_artifacts, list_tasks, transition_task_record
+    from vre.storage import (
+        get_task_artifact, list_task_artifacts, list_task_events, list_tasks,
+        transition_task_record,
+    )
 
     context = WorkspaceContextService().restore()
     active_engagement = context.engagement
     if active_engagement is None:
         print("No active assessment. Open a stage or campaign first.")
         return
-    tasks = list_tasks(str(active_engagement.engagement_id))
+    engagement_id = str(active_engagement.engagement_id)
+    tasks = list_tasks(engagement_id, limit=500)
+    if stage_id is not None:
+        from vre.core.operations import list_stage_operations
+        stage_operation_ids = {
+            str(item["operation_id"]) for item in list_stage_operations(stage_id)
+        }
+        tasks = [
+            item for item in tasks
+            if isinstance(item.input.get("aptt_core_operation"), dict)
+            and str(item.input["aptt_core_operation"].get("operation_id", ""))
+            in stage_operation_ids
+        ]
+    if action == "help":
+        _print_task_help(selector)
+        return
     if not tasks:
         print("No Tasks exist in the active assessment.")
         return
@@ -1327,6 +1669,7 @@ def _guided_task_action(action: str, session, dispatch) -> None:
         "show": {str(getattr(task.status, "value", task.status)) for task in tasks},
         "events": {str(getattr(task.status, "value", task.status)) for task in tasks},
         "artifacts": {str(getattr(task.status, "value", task.status)) for task in tasks},
+        "results": {str(getattr(task.status, "value", task.status)) for task in tasks},
     }
 
     def status_of(task) -> str:
@@ -1334,10 +1677,20 @@ def _guided_task_action(action: str, session, dispatch) -> None:
 
     def label_of(task) -> str:
         task_type = str(getattr(task.task_type, "value", task.task_type))
-        return f"{task_type} · {task.target} · {task.tool_id} · {status_of(task)}"
+        lineage = task.input.get("aptt_core_operation")
+        operation_id = (
+            str(lineage.get("operation_id", ""))
+            if isinstance(lineage, dict) else ""
+        )
+        return (
+            f"{task_type} · {task.target} · {task.tool_id} · "
+            f"{status_of(task)}"
+            + (f" · {operation_id}" if operation_id else "")
+        )
 
     if action == "list":
-        _print_styled_text("TASK MANAGER\n")
+        _print_styled_text("TASK MANAGER // ACTIVE WORKSPACE\n")
+        print("Use 'task results <number>' to inspect findings; no download is required.")
         for index, task in enumerate(tasks, start=1):
             print(f"  {index}. {label_of(task)}")
         return
@@ -1500,7 +1853,191 @@ def _guided_task_action(action: str, session, dispatch) -> None:
         arguments.extend(["--rationale", rationale])
         dispatch(arguments)
         return
-    if action not in {*action_map, "show", "events", "artifacts", "review"}:
+    if action == "refresh":
+        task = _select_task(tasks, selector, session, label_of)
+        if task is None:
+            return
+        if status_of(task) != "succeeded":
+            print(
+                f"Planner refresh requires a succeeded Task; current status is "
+                f"'{status_of(task)}'."
+            )
+            return
+        from vre.core.operation_feedback import (
+            refresh_core_operation_candidates_after_task,
+        )
+        event = refresh_core_operation_candidates_after_task(
+            str(task.task_id), actor="cli"
+        )
+        if event is None:
+            print("This Task has no valid Core operation lineage to refresh.")
+            return
+        payload = event.get("payload", {})
+        if event.get("event_type") == "core_operation_candidates_refreshed":
+            summary = payload.get("summary", {})
+            print("PLANNER REFRESH // COMPLETED")
+            print(
+                f"Candidates: {payload.get('candidate_count', 0)} · "
+                f"Ready: {summary.get('ready_count', 0)}"
+            )
+            for warning in payload.get("rejected_report_sources", []):
+                if isinstance(warning, dict):
+                    print(
+                        "Evidence source not promoted: "
+                        + str(warning.get("reason", "source validation failed"))
+                    )
+            print("No Task was created or executed.")
+        else:
+            print("PLANNER REFRESH // FAILED")
+            print(str(payload.get("error", "Unknown planner refresh error")))
+        return
+
+    if action in {"show", "results", "events", "artifacts"}:
+        task = _select_task(tasks, selector, session, label_of)
+        if task is None:
+            return
+        task_id = str(task.task_id)
+        if action == "results":
+            _print_task_results(task, engagement_id)
+            return
+        if action == "show":
+            print("TASK DETAILS")
+            print(f"  Task: {str(task.task_id)[:8]}")
+            print(f"  Type: {getattr(task.task_type, 'value', task.task_type)}")
+            print(f"  Target: {task.target}")
+            print(f"  Tool: {task.tool_id}")
+            print(f"  Status: {status_of(task)}")
+            print(f"  Attempt: {task.attempt}")
+            print(f"  Created: {task.created_at}")
+            if task.started_at:
+                print(f"  Started: {task.started_at}")
+            if task.finished_at:
+                print(f"  Finished: {task.finished_at}")
+            if task.worker_id:
+                print(f"  Worker: {task.worker_id}")
+            if task.heartbeat_at:
+                print(f"  Last heartbeat: {task.heartbeat_at}")
+            if task.error:
+                print(f"  Error: {task.error}")
+            artifacts = list_task_artifacts(task_id)
+            print(f"  Artifacts: {len(artifacts)}")
+            _print_task_results(task, engagement_id)
+            events = list_task_events(task_id, limit=20)
+            print(f"LIFECYCLE // LAST {min(len(events), 20)} EVENTS")
+            for event in events[-20:]:
+                to_status = event.to_status or "—"
+                print(
+                    f"  {event.event_type}: {event.from_status or '—'} → "
+                    f"{to_status} · {event.created_at}"
+                )
+            return
+        if action == "events":
+            events = list_task_events(task_id, limit=200)
+            print(f"TASK HISTORY // {len(events)} EVENTS")
+            for event in events:
+                to_status = event.to_status or "—"
+                print(
+                    f"  {event.event_type}: {event.from_status or '—'} → "
+                    f"{to_status} · {event.created_at}"
+                )
+                if event.payload:
+                    summary = {
+                        key: value for key, value in event.payload.items()
+                        if key in {"reason", "error", "worker_id", "attempt"}
+                    }
+                    if summary:
+                        print("      " + json.dumps(summary, ensure_ascii=False, default=str))
+            return
+
+        artifacts = list_task_artifacts(task_id)
+        if not artifacts:
+            print("No artifacts have been produced by this Task.")
+            return
+        print(f"TASK ARTIFACTS // {len(artifacts)} FILE(S)")
+        for index, artifact in enumerate(artifacts, start=1):
+            print(
+                f"  {index}. {artifact.get('name', 'unnamed')} · "
+                f"{artifact.get('media_type', 'unknown')} · "
+                f"{artifact.get('size_bytes', 0)} bytes"
+            )
+            print(f"     SHA-256: {artifact.get('sha256', 'unavailable')}")
+        selected_artifact = session.prompt([
+            ("class:prompt", "Preview artifact [1] (Enter = first, 0 = skip) > ")
+        ]).strip()
+        if selected_artifact == "0":
+            return
+        if not selected_artifact:
+            artifact = artifacts[0]
+        elif selected_artifact.isdigit() and 1 <= int(selected_artifact) <= len(artifacts):
+            artifact = artifacts[int(selected_artifact) - 1]
+        else:
+            matches = [
+                item for item in artifacts
+                if selected_artifact.casefold() in str(item.get("name", "")).casefold()
+            ]
+            if len(matches) != 1:
+                print("Select one artifact by number or unique name.")
+                return
+            artifact = matches[0]
+        artifact_record = get_task_artifact(task_id, str(artifact["artifact_id"]))
+        if artifact_record is None:
+            print("Artifact content could not be loaded.")
+            return
+        content = artifact_record.get("content")
+        if not isinstance(content, (bytes, bytearray, memoryview)):
+            print("Artifact content is unavailable.")
+            return
+        raw_content = bytes(content)
+        import hashlib
+        if (
+            hashlib.sha256(raw_content).hexdigest() != artifact.get("sha256")
+            or len(raw_content) != artifact.get("size_bytes")
+        ):
+            print("Artifact integrity validation failed; preview aborted.")
+            return
+        media_type = str(artifact.get("media_type", "")).casefold()
+        textual = (
+            media_type.startswith("text/")
+            or media_type in {
+                "application/json", "application/xml", "application/yaml",
+                "application/x-yaml", "application/x-ndjson",
+            }
+        )
+        if textual:
+            print(f"ARTIFACT PREVIEW // {artifact.get('name')}")
+            preview = raw_content.decode("utf-8", errors="replace")
+            print(preview[:12000])
+            if len(preview) > 12000:
+                print("[Preview truncated at 12000 characters.]")
+        download = session.prompt([
+            ("class:prompt", "Export this artifact to a file? [y/N] > ")
+        ]).strip().casefold()
+        if download not in {"y", "yes"}:
+            return
+        destination = session.prompt([
+            ("class:prompt", "Output path > ")
+        ]).strip()
+        if not destination:
+            print("Export cancelled; no file was written.")
+            return
+        output_path = Path(destination).expanduser()
+        arguments = [
+            "tasks", "artifacts", task_id,
+            "--download", str(artifact["artifact_id"]),
+            "--output", str(output_path),
+        ]
+        if output_path.exists():
+            overwrite = session.prompt([
+                ("class:prompt", "File exists. Overwrite? [y/N] > ")
+            ]).strip().casefold()
+            if overwrite not in {"y", "yes"}:
+                print("Export cancelled; existing file was preserved.")
+                return
+            arguments.append("--overwrite")
+        dispatch(arguments)
+        return
+
+    if action not in {*action_map, "review"}:
         print("Usage: task [list|start|approve|cancel|retry|show|events|artifacts|review]")
         return
 
@@ -1508,26 +2045,34 @@ def _guided_task_action(action: str, session, dispatch) -> None:
         task for task in tasks
         if status_of(task) in eligible_statuses[action]
     ]
-    if not candidates:
-        print(f"No Tasks are eligible for '{action}' in the active assessment.")
-        return
-    print(f"TASKS AVAILABLE FOR {action.upper()}")
-    for index, task in enumerate(candidates, start=1):
-        print(f"  {index}. {label_of(task)}")
-    selected = session.prompt([("class:prompt", "Select Task [1] > ")]).strip()
-    if not selected:
-        task = candidates[0]
-    elif selected.isdigit() and 1 <= int(selected) <= len(candidates):
-        task = candidates[int(selected) - 1]
-    else:
-        matches = [
-            item for item in candidates
-            if selected.casefold() in label_of(item).casefold()
-        ]
-        if len(matches) != 1:
-            print("Select one Task by its number or a unique name/target.")
+    if selector:
+        selected_task = _select_task(tasks, selector, session, label_of)
+        if selected_task is None:
             return
-        task = matches[0]
+        if status_of(selected_task) not in eligible_statuses[action]:
+            current_status = status_of(selected_task)
+            print(f"Task is already '{current_status}' and is not eligible for '{action}'.")
+            if current_status == "succeeded":
+                print("The Task has completed. Use 'task results' to inspect its findings.")
+            elif current_status == "queued" or current_status == "running":
+                print("The Worker lifecycle is already in progress; use 'task show' or 'watch'.")
+            return
+        task = selected_task
+        candidates = [task]
+    else:
+        if not candidates:
+            if action == "start":
+                completed = [item for item in tasks if status_of(item) == "succeeded"]
+                if completed:
+                    print("No Task is awaiting start; the latest Task has already succeeded.")
+                    print("Use 'task results' to inspect discovered hosts, services and findings.")
+                    return
+            print(f"No Tasks are eligible for '{action}' in the active assessment.")
+            return
+        print(f"TASKS AVAILABLE FOR {action.upper()}")
+        task = _select_task(candidates, None, session, label_of)
+        if task is None:
+            return
 
     task_id = str(task.task_id)
     if action in {"show", "events"}:
@@ -1942,8 +2487,39 @@ def run_shell(
             continue
         if command == "task" or command.startswith("task "):
             task_arguments = shlex.split(command)[1:]
+            if task_arguments and task_arguments[0] in {"help", "-h", "--help"}:
+                _print_task_help(task_arguments[1] if len(task_arguments) > 1 else None)
+                continue
             action = task_arguments[0] if task_arguments else "list"
-            run_shell_action(_guided_task_action, action, session, dispatch)
+            if action == "watch":
+                interval = 2
+                if len(task_arguments) > 1:
+                    try:
+                        interval = int(task_arguments[1])
+                    except ValueError:
+                        print("Watch interval must be an integer from 1 to 30.")
+                        continue
+                run_shell_action(_watch_operation_status, active_stage_id, interval)
+                continue
+            selector = task_arguments[1] if len(task_arguments) > 1 else None
+            if len(task_arguments) > 2:
+                print("Usage: task <command> [task_number|target|id_prefix]")
+                continue
+            if action == "list" or (
+                action in {"show", "results", "events", "refresh"} and selector
+            ):
+                task_output = StringIO()
+                with redirect_stdout(task_output):
+                    run_shell_action(
+                        _guided_task_action, action, session, dispatch,
+                        selector=selector, stage_id=active_stage_id,
+                    )
+                _print_task_output(task_output.getvalue())
+            else:
+                run_shell_action(
+                    _guided_task_action, action, session, dispatch,
+                    selector=selector, stage_id=active_stage_id,
+                )
             continue
         if command.startswith(("stage ", "stages ")):
             stage_arguments = shlex.split(command)[1:]
@@ -2074,7 +2650,10 @@ def run_shell(
                             "Task handoff was stopped to avoid using an older plan."
                         )
             elif command == "task":
-                run_shell_action(_guided_stage_task, active_stage_id, session)
+                run_shell_action(
+                    _guided_task_action, "list", session, dispatch,
+                    stage_id=active_stage_id,
+                )
             elif command == "status":
                 _list_operation_status(active_stage_id)
             elif command == "watch":
@@ -2120,6 +2699,9 @@ def run_shell(
                     "Usage: update (or self-update) inside the interactive Shell, "
                     "not as 'aptt update'.\n"
                 )
+                continue
+            if help_arguments and help_arguments[0] == "task":
+                _print_task_help(help_arguments[1] if len(help_arguments) > 1 else None)
                 continue
             if help_arguments and help_arguments[0] in {"status", "watch"}:
                 _print_help_output(

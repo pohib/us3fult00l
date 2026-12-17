@@ -5,7 +5,10 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from vre.core.evidence_resolver import resolve_core_evidence_sources
+from vre.core.evidence_resolver import (
+    resolve_core_evidence_sources,
+    resolve_core_worker_report_evidence,
+)
 from vre.core.operations import build_campaign_operation_candidates
 from vre.core.tasks import TaskStatus
 from vre.storage import (
@@ -14,6 +17,7 @@ from vre.storage import (
     get_engagement_report_source,
     get_engagement_sbom_document,
     get_kubernetes_assessment_analysis,
+    get_report,
     get_task,
     list_core_operation_task_results,
     list_tasks,
@@ -28,9 +32,10 @@ def refresh_core_operation_candidates_after_task(
     """Refresh and append planner candidates after one successful Core Worker Task.
 
     Only the exact immutable plan lineage may supply operation inputs. Nmap and
-    Nuclei reports are passed through their canonical target-bound resolvers;
-    other Worker observations remain unverified. Task artifacts satisfy Evidence
-    prerequisites only after the existing append-only semantic review accepts them.
+    Nuclei reports use raw-source resolvers where available; legacy Nmap reports
+    may fall back to a lineage-checked normalized Worker report with an explicit
+    raw-source-integrity limitation. Other Worker observations remain unverified.
+    Task artifacts satisfy Evidence prerequisites only after append-only review.
     """
     task = get_task(task_id)
     if task is None or task.status is not TaskStatus.SUCCEEDED:
@@ -191,6 +196,7 @@ def refresh_core_operation_candidates_after_task(
 
         verified_evidence: dict[str, dict[str, object]] = {}
         rejected_report_sources: list[dict[str, object]] = []
+        normalized_report_fallbacks: list[dict[str, object]] = []
         for source in evidence_sources:
             resolver_source = {
                 key: value for key, value in source.items() if key != "task_id"
@@ -206,12 +212,63 @@ def refresh_core_operation_candidates_after_task(
                     load_source_code_report=get_engagement_report_source,
                 )
             except (OSError, RuntimeError, ValueError) as exc:
-                if source.get("task_id") == task_id:
-                    raise
+                fallback_error: Exception | None = None
+                fallback_resolved: dict[str, dict[str, object]] = {}
+                if source.get("source_type") == "network_report_artifact":
+                    source_task = next(
+                        (
+                            candidate_task
+                            for candidate_task, _candidate_plan, _candidate_result
+                            in successful_core_tasks
+                            if str(candidate_task.task_id) == str(source.get("task_id"))
+                        ),
+                        None,
+                    )
+                    try:
+                        report = get_report(int(str(source["source_id"])))
+                        if source_task is not None and report is not None:
+                            fallback_resolved = resolve_core_worker_report_evidence(
+                                engagement_id,
+                                source_task,
+                                report,
+                                target=str(source.get("target", "")),
+                            )
+                        else:
+                            raise ValueError(
+                                "Normalized report or its succeeded source Task is unavailable."
+                            )
+                    except (OSError, RuntimeError, ValueError, TypeError) as fallback_exc:
+                        fallback_error = fallback_exc
+                if fallback_resolved:
+                    for category, record in fallback_resolved.items():
+                        current = verified_evidence.setdefault(
+                            category,
+                            {"resolver": "combined_verified_sources", "sources": []},
+                        )
+                        current["sources"].extend(record.get("sources", []))
+                    normalized_report_fallbacks.append({
+                        "task_id": str(source.get("task_id")),
+                        "report_id": str(source["source_id"]),
+                        "categories": sorted(fallback_resolved),
+                        "raw_source_integrity_verified": False,
+                        "normalized_report_lineage_verified": True,
+                    })
+                    continue
+                reason = (
+                    f"{type(exc).__name__}: {exc}"
+                    if fallback_error is None
+                    else (
+                        f"Raw source resolver: {type(exc).__name__}: {exc}; "
+                        f"normalized report fallback: "
+                        f"{type(fallback_error).__name__}: {fallback_error}"
+                    )
+                )
                 rejected_report_sources.append({
                     "source_type": source["source_type"],
                     "source_id": source["source_id"],
-                    "reason": f"{type(exc).__name__}: {exc}"[:1000],
+                    "task_id": source.get("task_id"),
+                    "reason": reason[:1000],
+                    "evidence_promoted": False,
                 })
                 continue
             for category, record in resolved_source.items():
@@ -281,6 +338,8 @@ def refresh_core_operation_candidates_after_task(
             "verified_evidence_categories": sorted(verified_evidence),
             "evidence_sources": evidence_sources,
             "rejected_report_sources": rejected_report_sources,
+            "normalized_report_fallbacks": normalized_report_fallbacks,
+            "source_resolution_warning_count": len(rejected_report_sources),
             "candidate_count": len(candidates),
             "candidates": candidates,
             "automatic_task_creation": False,

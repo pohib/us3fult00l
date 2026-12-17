@@ -54,7 +54,8 @@ def test_shell_stage_shortcut_exposes_all_twelve_stage_entry_points() -> None:
     assert "task" in tree["stage"]["external_reconnaissance"]
     assert {"back", "plan", "run", "activity"} <= set(tree)
     expected_task_commands = {
-        "list", "start", "approve", "cancel", "retry", "show", "events", "artifacts"
+        "list", "start", "approve", "cancel", "retry", "show", "events",
+        "artifacts", "results", "refresh", "help",
     }
     assert expected_task_commands <= set(tree["task"])
 
@@ -547,12 +548,14 @@ def test_shell_task_artifacts_can_be_selected_and_downloaded_without_uuid_input(
         status="completed",
         priority=50,
     )
+    import hashlib
+    artifact_content = b"<nmaprun><host /></nmaprun>"
     artifact = {
         "artifact_id": "artifact-internal-id",
         "name": "nmap-output.xml",
         "media_type": "application/xml",
-        "size_bytes": 128,
-        "sha256": "a" * 64,
+        "size_bytes": len(artifact_content),
+        "sha256": hashlib.sha256(artifact_content).hexdigest(),
     }
 
     class ContextService:
@@ -562,7 +565,7 @@ def test_shell_task_artifacts_can_be_selected_and_downloaded_without_uuid_input(
     class FakeSession:
         def __init__(self):
             self.answers = iter(
-                ["1", "yes", "1", str(destination), "yes"]
+                ["1", "1", "yes", str(destination), "yes"]
             )
 
         def prompt(self, *_args, **_kwargs):
@@ -571,6 +574,10 @@ def test_shell_task_artifacts_can_be_selected_and_downloaded_without_uuid_input(
     monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
     monkeypatch.setattr(vre.storage, "list_tasks", lambda _id: [task])
     monkeypatch.setattr(vre.storage, "list_task_artifacts", lambda _id: [artifact])
+    monkeypatch.setattr(
+        vre.storage, "get_task_artifact",
+        lambda *_args: {"content": artifact_content},
+    )
     destination = tmp_path / "nmap-output.xml"
     destination.write_text("existing output", encoding="utf-8")
     dispatched = []
@@ -586,6 +593,7 @@ def test_shell_task_artifacts_can_be_selected_and_downloaded_without_uuid_input(
     output = capsys.readouterr().out
     assert "nmap-output.xml" in output
     assert "SHA-256:" in output
+    assert "ARTIFACT PREVIEW // nmap-output.xml" in output
 
 def test_shell_stage_open_explicit_form_dispatches_stage_id(monkeypatch, tmp_path):
     from vre.cli import shell as shell_module
@@ -1457,3 +1465,106 @@ def test_operation_catalog_separates_title_identifier_and_purpose():
     assert "\x1b[38;5;114mNetwork service inventory\x1b[0m" in rendered
     assert "\x1b[38;5;180m [network.service_inventory]\x1b[0m" in rendered
     assert "\x1b[38;5;223m     Purpose: Prepare a bounded Nmap inventory." in rendered
+
+
+def test_task_results_show_hosts_services_and_scanner_findings_without_download(
+    monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    import vre.storage
+    from vre.application import context
+    from vre.cli.shell import _guided_task_action
+
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    task = SimpleNamespace(
+        task_id="task-00000000-0000-0000-0000-000000000001",
+        task_type="network_scan",
+        target="192.0.2.10",
+        tool_id="nmap",
+        status="succeeded",
+        attempt=1,
+        input={},
+        result={
+            "report_id": 41,
+            "parsed": {
+                "hosts": [{"address": "192.0.2.10", "hostname": "edge.example.test",
+                           "status": "up"}],
+                "services": [{
+                    "host": "192.0.2.10", "port": 443, "protocol": "tcp",
+                    "service": "https", "product": "nginx", "version": "1.26",
+                }],
+                "findings": [{
+                    "title": "TLS certificate observed", "severity": "info",
+                    "host": "192.0.2.10", "port": 443,
+                    "description": "Certificate metadata was collected.",
+                }],
+            },
+        },
+    )
+
+    class ContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+
+    monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
+    monkeypatch.setattr(vre.storage, "list_tasks", lambda *_args, **_kwargs: [task])
+    monkeypatch.setattr(vre.storage, "get_engagement_findings", lambda *_args: [])
+
+    _guided_task_action(
+        "results", SimpleNamespace(prompt=lambda *_args, **_kwargs: "1"),
+        lambda _args: None, selector="1",
+    )
+
+    output = capsys.readouterr().out
+    assert "TASK RESULTS // NORMALIZED WORKER OUTPUT" in output
+    assert "edge.example.test" in output
+    assert "192.0.2.10:443/tcp" in output
+    assert "TLS certificate observed" in output
+    assert "Report: #41" in output
+
+
+def test_task_start_explains_when_task_has_already_succeeded(
+    monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    import vre.storage
+    from vre.application import context
+    from vre.cli.shell import _guided_task_action
+
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    task = SimpleNamespace(
+        task_id="task-00000000-0000-0000-0000-000000000001",
+        task_type="network_scan",
+        target="192.0.2.10",
+        tool_id="nmap",
+        status="succeeded",
+        input={},
+    )
+
+    class ContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+
+    monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
+    monkeypatch.setattr(vre.storage, "list_tasks", lambda *_args, **_kwargs: [task])
+
+    _guided_task_action(
+        "start", SimpleNamespace(prompt=lambda *_args, **_kwargs: "1"),
+        lambda _args: None, selector="1",
+    )
+
+    output = capsys.readouterr().out
+    assert "already 'succeeded'" in output
+    assert "task results" in output
+
+
+def test_task_help_is_focused_and_does_not_open_task_selector(capsys):
+    from vre.cli.shell import _print_task_help
+
+    _print_task_help("results")
+    output = capsys.readouterr().out
+    assert "results" in output
+    assert "normalized hosts, services, endpoints and scanner findings" in output
+    assert "TASKS AVAILABLE" not in output

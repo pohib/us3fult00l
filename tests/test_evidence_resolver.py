@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import pytest
 
-from vre.core.evidence_resolver import resolve_core_evidence_sources
+from vre.core.evidence_resolver import (
+    resolve_core_evidence_sources,
+    resolve_core_worker_report_evidence,
+)
 
 
 def _record(engagement_id: str = "engagement-1") -> dict[str, object]:
@@ -147,3 +150,68 @@ def test_sbom_resolver_preserves_valid_component_inventory() -> None:
     source = result["source.components"]["sources"][0]
     assert source["component_count"] == 1
     assert source["components"] == [component]
+
+
+def _worker_task_and_report(*, target: str = "192.0.2.10"):
+    from types import SimpleNamespace
+
+    task = SimpleNamespace(
+        task_id="task-00000000-0000-0000-0000-000000000001",
+        engagement_id="engagement-1",
+        attempt=2,
+        status="succeeded",
+        result={
+            "report_id": 41,
+            "parsed": {
+                "hosts": [{"address": "192.0.2.10"}],
+                "services": [{"host": "192.0.2.10", "port": 443}],
+            },
+        },
+    )
+    report = {
+        "report_id": 41,
+        "engagement_id": "engagement-1",
+        "origin_task_id": task.task_id,
+        "origin_task_attempt": 2,
+        "parser": "nmap_xml",
+        "hosts": [{"address": "192.0.2.10", "hostname": "edge.example.test"}],
+        "services": [{
+            "fingerprint": {
+                "host": "192.0.2.10", "port": 443, "protocol": "tcp",
+                "service": "https",
+            },
+        }],
+    }
+    return task, report
+
+
+def test_worker_report_fallback_requires_task_report_lineage_and_target_binding():
+    task, report = _worker_task_and_report()
+
+    result = resolve_core_worker_report_evidence(
+        "engagement-1", task, report, target="192.0.2.10"
+    )
+
+    assert set(result) == {"network.hosts", "network.services"}
+    provenance = result["network.services"]["sources"][0]
+    assert provenance["task_id"] == task.task_id
+    assert provenance["task_attempt"] == 2
+    assert provenance["target_binding_verified"] is True
+    assert provenance["report_lineage_verified"] is True
+    assert provenance["raw_source_integrity_verified"] is False
+    assert len(provenance["normalized_result_sha256"]) == 64
+
+
+def test_worker_report_fallback_rejects_foreign_attempt_and_out_of_scope_hosts():
+    task, report = _worker_task_and_report()
+    report["origin_task_attempt"] = 1
+    with pytest.raises(ValueError, match="Task ownership or attempt"):
+        resolve_core_worker_report_evidence(
+            "engagement-1", task, report, target="192.0.2.10"
+        )
+
+    task, report = _worker_task_and_report()
+    with pytest.raises(ValueError, match="do not match the original Task target"):
+        resolve_core_worker_report_evidence(
+            "engagement-1", task, report, target="192.0.2.11"
+        )

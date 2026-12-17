@@ -206,8 +206,14 @@ def test_worker_feedback_records_refresh_failure_without_failing_task(monkeypatc
         "resolve_core_evidence_sources",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(ValueError("report integrity mismatch")),
     )
+    monkeypatch.setattr(operation_feedback, "get_report", lambda _id: None)
     monkeypatch.setattr(
         operation_feedback, "resolve_core_task_artifact_evidence", lambda _id: {}
+    )
+    monkeypatch.setattr(
+        operation_feedback,
+        "build_campaign_operation_candidates",
+        lambda **_kwargs: {"summary": {}, "ready_operations": [], "candidates": []},
     )
     monkeypatch.setattr(
         operation_feedback,
@@ -219,8 +225,12 @@ def test_worker_feedback_records_refresh_failure_without_failing_task(monkeypatc
         task.task_id, actor="worker-test"
     )
 
-    assert result["event_type"] == "core_operation_candidates_refresh_failed"
-    assert "report integrity mismatch" in result["payload"]["error"]
+    assert result["event_type"] == "core_operation_candidates_refreshed"
+    assert result["payload"]["candidate_count"] == 0
+    assert result["payload"]["source_resolution_warning_count"] == 1
+    warning = result["payload"]["rejected_report_sources"][0]
+    assert warning["evidence_promoted"] is False
+    assert "report integrity mismatch" in warning["reason"]
     assert task.status is TaskStatus.SUCCEEDED
 
 
@@ -237,3 +247,76 @@ def test_worker_feedback_ignores_tasks_without_core_operation_lineage(monkeypatc
     assert operation_feedback.refresh_core_operation_candidates_after_task(
         task.task_id, actor="worker-test"
     ) is None
+
+
+def test_worker_feedback_uses_lineage_checked_normalized_report_when_raw_source_is_missing(
+    monkeypatch,
+):
+    task, plan, engagement, task_result = _completed_task()
+    task.result["parsed"] = {
+        "hosts": [{"address": "192.0.2.10"}],
+        "services": [{"host": "192.0.2.10", "port": 443}],
+    }
+    task_result["result"] = task.result
+    report = {
+        "report_id": 41,
+        "engagement_id": task.engagement_id,
+        "origin_task_id": task.task_id,
+        "origin_task_attempt": task.attempt,
+        "parser": "nmap_xml",
+        "hosts": [{"address": "192.0.2.10"}],
+        "services": [{
+            "fingerprint": {
+                "host": "192.0.2.10", "port": 443, "protocol": "tcp",
+                "service": "https",
+            },
+        }],
+    }
+    captured = {}
+    monkeypatch.setattr(operation_feedback, "get_task", lambda _id: task)
+    monkeypatch.setattr(
+        operation_feedback, "get_core_operation_plan", lambda _engagement, _plan: plan
+    )
+    monkeypatch.setattr(operation_feedback, "list_tasks", lambda _engagement, limit: [task])
+    monkeypatch.setattr(
+        operation_feedback, "list_core_operation_task_results",
+        lambda _engagement, _plan: [task_result],
+    )
+    monkeypatch.setattr(
+        operation_feedback, "get_engagement", lambda _engagement: engagement
+    )
+    monkeypatch.setattr(
+        operation_feedback, "resolve_core_evidence_sources",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            ValueError("Network report evidence was not found in this engagement.")
+        ),
+    )
+    monkeypatch.setattr(operation_feedback, "get_report", lambda _id: report)
+    monkeypatch.setattr(
+        operation_feedback, "resolve_core_task_artifact_evidence", lambda _id: {}
+    )
+    monkeypatch.setattr(
+        operation_feedback,
+        "build_campaign_operation_candidates",
+        lambda **kwargs: (
+            captured.update(kwargs)
+            or {"summary": {"ready_count": 0}, "ready_operations": [], "candidates": []}
+        ),
+    )
+    monkeypatch.setattr(
+        operation_feedback,
+        "record_core_operation_refresh_event",
+        lambda *_args, **kwargs: {"event_type": kwargs["event_type"], **kwargs},
+    )
+
+    result = operation_feedback.refresh_core_operation_candidates_after_task(
+        task.task_id, actor="worker-test"
+    )
+
+    assert result["event_type"] == "core_operation_candidates_refreshed"
+    assert set(captured["verified_evidence"]) == {"network.hosts", "network.services"}
+    provenance = captured["verified_evidence"]["network.services"]["sources"][0]
+    assert provenance["task_id"] == task.task_id
+    assert provenance["raw_source_integrity_verified"] is False
+    assert result["payload"]["normalized_report_fallbacks"][0]["report_id"] == "41"
+    assert result["payload"]["rejected_report_sources"] == []

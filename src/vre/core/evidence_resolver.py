@@ -4,9 +4,172 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import json
 import re
 from collections.abc import Callable, Mapping, Sequence
 from urllib.parse import urlsplit
+
+
+
+
+def resolve_core_worker_report_evidence(
+    engagement_id: str,
+    task: object,
+    report: object,
+    *,
+    target: str,
+) -> dict[str, dict[str, object]]:
+    """Resolve a persisted Nmap Worker report when its raw source is unavailable.
+
+    This fallback trusts only a succeeded, current Task attempt and a normalized
+    report whose Engagement, report ID, Task ID and attempt all match. It binds
+    every discovered host/service identity to the original target. Because the
+    raw scanner bytes are unavailable, it explicitly does not claim raw-source
+    integrity; the normalized result is fingerprinted for provenance instead.
+    """
+    task_status = getattr(getattr(task, "status", None), "value", getattr(task, "status", None))
+    task_id = getattr(task, "task_id", None)
+    task_attempt = getattr(task, "attempt", None)
+    task_engagement = getattr(task, "engagement_id", None)
+    task_result = getattr(task, "result", None)
+    if (
+        task_status != "succeeded"
+        or not isinstance(task_id, str)
+        or not task_id
+        or isinstance(task_attempt, bool)
+        or not isinstance(task_attempt, int)
+        or task_attempt < 1
+        or task_engagement != engagement_id
+        or not isinstance(task_result, dict)
+    ):
+        raise ValueError("Worker report fallback requires the succeeded current Task attempt.")
+    report_data = (
+        report.model_dump(mode="json")
+        if hasattr(report, "model_dump")
+        else report
+    )
+    if not isinstance(report_data, dict):
+        raise ValueError("Normalized Worker report is unavailable.")
+    report_id = report_data.get("report_id")
+    if (
+        isinstance(report_id, bool)
+        or not isinstance(report_id, int)
+        or task_result.get("report_id") != report_id
+        or report_data.get("engagement_id") != engagement_id
+        or report_data.get("origin_task_id") != task_id
+        or report_data.get("origin_task_attempt") != task_attempt
+    ):
+        raise ValueError("Normalized Worker report does not match Task ownership or attempt.")
+    parser = report_data.get("parser")
+    if parser not in {
+        "nmap", "nmap_text", "nmap_xml", "nmap_grepable", "masscan_json", "json"
+    }:
+        raise ValueError("Normalized Worker report uses an unsupported network scanner format.")
+    parsed_result = task_result.get("parsed")
+    if not isinstance(parsed_result, dict):
+        raise ValueError("Completed Worker Task has no normalized scanner result.")
+    hosts = report_data.get("hosts")
+    services = report_data.get("services")
+    if (
+        not isinstance(hosts, list)
+        or not isinstance(services, list)
+        or not hosts and not services
+    ):
+        raise ValueError("Normalized Worker report has no host or service inventory.")
+
+    host_groups: list[set[str]] = []
+    for host in hosts:
+        if not isinstance(host, dict):
+            raise ValueError("Normalized Worker report contains an invalid host record.")
+        aliases = {
+            value.strip()
+            for value in (host.get("address"), host.get("hostname"))
+            if isinstance(value, str) and value.strip()
+        }
+        if aliases:
+            host_groups.append(aliases)
+    for service in services:
+        if not isinstance(service, dict):
+            raise ValueError("Normalized Worker report contains an invalid service record.")
+        fingerprint = service.get("fingerprint")
+        record = fingerprint if isinstance(fingerprint, dict) else service
+        host_value = record.get("host")
+        if not isinstance(host_value, str) or not host_value.strip():
+            raise ValueError("Every normalized service must identify its host.")
+        normalized_host = host_value.strip()
+        group = next(
+            (item for item in host_groups if normalized_host in item),
+            None,
+        )
+        if group is None:
+            host_groups.append({normalized_host})
+    if not host_groups:
+        raise ValueError("Normalized Worker report has no target-bound host identity.")
+
+    normalized_target = target.strip()
+    if not normalized_target:
+        raise ValueError("Worker report fallback requires the original Task target.")
+    try:
+        if "/" in normalized_target:
+            network = ipaddress.ip_network(normalized_target, strict=False)
+            matched = all(
+                any(ipaddress.ip_address(alias) in network for alias in aliases)
+                for aliases in host_groups
+            )
+        else:
+            address = ipaddress.ip_address(normalized_target)
+            matched = all(
+                any(ipaddress.ip_address(alias) == address for alias in aliases)
+                for aliases in host_groups
+            )
+    except ValueError:
+        expected_hostname = normalized_target.rstrip(".").casefold()
+        matched = all(
+            expected_hostname in {
+                alias.rstrip(".").casefold() for alias in aliases
+            }
+            for aliases in host_groups
+        )
+    if not matched:
+        raise ValueError(
+            "Normalized Worker report identities do not match the original Task target."
+        )
+
+    normalized_result = json.dumps(
+        parsed_result, ensure_ascii=False, sort_keys=True,
+        separators=(",", ":"), default=str,
+    ).encode("utf-8")
+    result_sha256 = hashlib.sha256(normalized_result).hexdigest()
+    provenance = {
+        "source_type": "network_worker_result",
+        "source_id": str(report_id),
+        "source_ref": f"task:{task_id}:attempt:{task_attempt}:report:{report_id}",
+        "engagement_id": engagement_id,
+        "task_id": task_id,
+        "task_attempt": task_attempt,
+        "target": normalized_target,
+        "parser": parser,
+        "normalized_result_sha256": result_sha256,
+        "host_count": len(hosts),
+        "service_count": len(services),
+        "task_status_verified": True,
+        "report_lineage_verified": True,
+        "engagement_ownership_verified": True,
+        "target_binding_verified": True,
+        "raw_source_integrity_verified": False,
+    }
+    resolved: dict[str, dict[str, object]] = {}
+    if hosts:
+        resolved["network.hosts"] = {
+            "resolver": "engagement_worker_report",
+            "sources": [dict(provenance)],
+        }
+    if services:
+        resolved["network.services"] = {
+            "resolver": "engagement_worker_report",
+            "sources": [dict(provenance)],
+        }
+    return resolved
 
 
 def resolve_core_evidence_sources(
