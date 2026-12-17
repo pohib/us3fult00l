@@ -281,7 +281,10 @@ def _print_styled_text(output: str) -> None:
             color = "\033[38;5;196m"
         elif any(
             token in folded
-            for token in ("succeeded", "success", "queued", "accepted", "satisfied")
+            for token in (
+                "succeeded", "success", "queued", "accepted", "satisfied",
+                "ready_for_analysis", "ready for analysis",
+            )
         ):
             color = "\033[38;5;114m"
         else:
@@ -344,7 +347,10 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
     """Show the commands available in the active lifecycle-stage context."""
     commands = {
         "operations": "List Core operations registered for this stage.",
-        "plan": "Prepare and save an operation plan. Does not create or start a Task.",
+        "plan": (
+            "Select an operation, collect inputs, evaluate prerequisites and save a plan. "
+            "Does not create or start a Task."
+        ),
         "run": "Prepare a plan, create its Task, then offer operator start and policy gates.",
         "task": (
             "Manage stage Tasks; use task review to accept or reject "
@@ -1377,6 +1383,38 @@ def _format_shell_result(arguments: Sequence[str], output: str) -> str:
         lines.append(
             "Next: run — create a Task from this plan and continue through policy checks."
         )
+    elif command.startswith("operations review-artifact") and isinstance(payload, dict):
+        review = payload.get("review", {})
+        lines.append("ARTIFACT REVIEW // RECORDED")
+        lines.append(f"Decision: {review.get('decision', 'unknown')}")
+        if review.get("evidence_category"):
+            lines.append(f"Evidence category: {review['evidence_category']}")
+        if review.get("rationale"):
+            lines.append(f"Rationale: {review['rationale']}")
+        refreshed = payload.get("campaign_refresh")
+        if isinstance(refreshed, dict):
+            summary = refreshed.get("summary", {})
+            lines.extend([
+                "PLANNER REFRESH // AFTER ARTIFACT REVIEW",
+                f"Operations evaluated: {summary.get('operation_count', 0)}",
+                f"Ready for analysis: {summary.get('ready_count', 0)}",
+            ])
+            for candidate in refreshed.get("candidates", [])[:20]:
+                if not isinstance(candidate, dict):
+                    continue
+                missing = candidate.get("missing_prerequisites", [])
+                suffix = (
+                    " · needs " + ", ".join(
+                        str(item.get("key", item)) if isinstance(item, dict) else str(item)
+                        for item in missing[:3]
+                    )
+                    if missing else ""
+                )
+                lines.append(
+                    f"  {candidate.get('phase')} · {candidate.get('operation_id')}: "
+                    f"{candidate.get('status')}{suffix}"
+                )
+            lines.append("Artifact review does not create or start a Task.")
     elif command.startswith("operations refresh") and isinstance(payload, dict):
         summary = payload.get("summary", {})
         lines.extend([
@@ -1448,8 +1486,8 @@ def _format_shell_result(arguments: Sequence[str], output: str) -> str:
         folded = line.casefold()
         if line.startswith((
             "COMMAND //", "OPERATIONS //", "PLAN SAVED", "RESULTS //",
-            "COMMAND RESULT",
-        )):
+            "COMMAND RESULT", "PLANNER REFRESH //", "TASK RESULTS //", "APTT //",
+        )) or line.isupper():
             color = "\033[38;5;203m"
         elif any(
             token in folded
@@ -1722,7 +1760,8 @@ def run_shell(
                     "APTT CLI SHELL // update\n"
                     "Runs scripts/update.sh, refreshes the installation and "
                     "reopens CLI Shell.\n"
-                    "Usage: update (or self-update) inside the interactive Shell.\n"
+                    "Usage: update (or self-update) inside the interactive Shell, "
+                    "not as 'aptt update'.\n"
                 )
                 continue
             if active_stage_id is not None and help_arguments[0] in {

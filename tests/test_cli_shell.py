@@ -1234,14 +1234,16 @@ def test_shell_run_passes_the_newly_created_plan_to_task_handoff(
 ):
     from vre.cli import shell as shell_module
 
-    commands = iter(["stage open external_reconnaissance", "run", "exit"])
+    commands = iter(["stages open external_reconnaissance", "run", "exit"])
     calls = []
+    prompts = []
 
     class FakeSession:
         def __init__(self, **_kwargs):
             pass
 
-        def prompt(self, *_args, **_kwargs):
+        def prompt(self, prompt_parts, **_kwargs):
+            prompts.append(prompt_parts)
             return next(commands)
 
     def fake_plan(stage_id, _session, _dispatch, *, plan_result):
@@ -1265,6 +1267,10 @@ def test_shell_run_passes_the_newly_created_plan_to_task_handoff(
     )
 
     assert dispatched == [["stages", "open", "external_reconnaissance"]]
+    assert any(
+        fragment == ("class:context", "[external_reconnaissance]")
+        for fragment in prompts[1]
+    )
     assert calls == [("external_reconnaissance", True, "new-plan-id")]
 
 
@@ -1318,3 +1324,36 @@ def test_shell_operations_list_renders_operation_cards():
     assert "Network service inventory" in output
     assert "Inventory reachable services." in output
     assert "Evidence produced: network.hosts, network.services" in output
+
+
+def test_shell_formats_artifact_review_and_planner_followups():
+    import json
+
+    from vre.cli.shell import _format_shell_result
+
+    output = _format_shell_result(
+        ["operations", "review-artifact", "--artifact-id", "artifact-secret"],
+        json.dumps({
+            "review": {
+                "decision": "accepted",
+                "evidence_category": "network.services",
+                "rationale": "Reviewed the current Nmap output.",
+            },
+            "campaign_refresh": {
+                "summary": {"operation_count": 8, "ready_count": 2},
+                "candidates": [{
+                    "phase": "internal_reconnaissance",
+                    "operation_id": "network.dns_resolution",
+                    "status": "ready_for_analysis",
+                    "missing_prerequisites": [],
+                }],
+            },
+        }),
+    )
+
+    assert "ARTIFACT REVIEW // RECORDED" in output
+    assert "Decision: accepted" in output
+    assert "Evidence category: network.services" in output
+    assert "PLANNER REFRESH // AFTER ARTIFACT REVIEW" in output
+    assert "network.dns_resolution: ready_for_analysis" in output
+    assert "artifact-secret" not in output

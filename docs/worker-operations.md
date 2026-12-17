@@ -148,3 +148,18 @@ The dnsx Worker stores A/AAAA answers as unverified `resolves_to` relationships 
 
 
 SRV records are retained verbatim and create unverified `advertises_service` inventory relationships to their target hostnames. The dnsx JSON schema exposes only the SRV target hostname (not priority, weight, or port), so APTT does not fabricate those fields. An SRV target of `.` is retained in the domain observation but creates no target relationship because it denotes an unavailable service. SOA records are retained as normalized JSON objects containing the primary nameserver, responsible mailbox, and timing/serial fields. dnsx exposes CAA values but omits the original flags and property tag from its JSON representation; APTT preserves those returned values and the raw dnsx artifact without reconstructing missing fields. Neither record family creates ownership, certificate-issuance, or attack-path edges. PTR requires a separate IP/reverse-lookup task contract and is not requested by this domain-only adapter. These additional record families remain unverified DNS observations and never establish reachability or exploitability.
+
+
+## Core Planner feedback after successful Worker completion
+
+When a Worker successfully completes a Task created from a persisted Core operation plan, APTT runs an advisory Planner refresh after the Task result has been committed. The refresh:
+
+- Revalidates the Task's exact plan ID, SHA-256, operation ID, entry point, current attempt, and linked Task-result/artifact integrity.
+- Collects successful Core Tasks from the same Engagement and retains each operation's own most recent saved input context; inputs are never copied from one operation into another.
+- Resolves Nmap network reports and Nuclei web reports through the existing canonical, engagement- and target-bound Evidence resolvers.
+- Includes Task artifacts as trusted Evidence only when the existing append-only semantic review has accepted a category declared by the originating operation. Subfinder, dnsx, and HTTPX observations remain unverified until separately validated or reviewed.
+- Deduplicates candidate projections by operation ID and entry point, then appends the refresh result to the completed Task's event history.
+
+The event types are `core_operation_candidates_refreshed` and `core_operation_candidates_refresh_failed`. A refresh failure does not roll back or fail the already-succeeded Worker Task. The latest result is visible from the stage `activity` command; the full payload is available in Task Events in CLI/TUI.
+
+This refresh is advisory: it does not create, queue, approve, or execute a follow-up Task, and it cannot expand Scope. Operator-selected Task handoff continues through the normal Task Manager lifecycle. The broader roadmap item for policy-aware, deduplicated follow-up Task enqueueing remains open.

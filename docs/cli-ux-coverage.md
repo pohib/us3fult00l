@@ -1,7 +1,7 @@
 # CLI UX feature coverage inventory
 
-Snapshot: 2026-12-16 (Stage Hub CLI/TUI usability integration)  
-Audited source: `src/vre/main.py`, `src/vre/cli/tui.py`, and the CLI/TUI regression tests on `main`.
+Snapshot: 2026-12-17 (Stage plan/run separation and Worker feedback)  
+Audited source: `src/vre/main.py`, `src/vre/cli/shell.py`, `src/vre/cli/tui.py`, `src/vre/core/operation_feedback.py`, `src/vre/worker.py`, and the CLI/TUI regression tests on `main`.
 
 ## Audit method
 
@@ -205,3 +205,37 @@ Regression coverage verifies the twelve rows, operation availability for reconna
 ## Attack Graph TUI workspace and filters
 
 The Textual workspace now exposes the engagement-scoped Attack Graph projection with separate node, edge, and path tables. Operators can search across graph labels and filter edges by evidence state and paths by evaluator state without changing the underlying projection. Selecting an edge or path opens its provenance, evidence IDs, impact state, and evaluator blockers. The workspace remains read-only: it does not create evidence or infer a confirmed path from inventory.
+
+
+## Stage context, planning, and execution semantics
+
+The interactive CLI Shell accepts both `stage open <stage_id>` and `stages open <stage_id>`. A successful open prepares or restores the stage's standalone Engagement context and changes the prompt, for example:
+
+```text
+aptt[external_reconnaissance] >
+```
+
+Inside a stage:
+
+| Command | Meaning |
+|---|---|
+| `operations` | Browse the operations registered for the current stage, including purpose, required inputs, action type, and expected Evidence. |
+| `plan` | Select an operation, collect its inputs, evaluate prerequisites and policy compatibility, then save an immutable plan. It does **not** create a Task or start a Worker. |
+| `run` | Perform the planning flow, then hand the exact newly saved plan to Task Manager. The operator is asked whether to queue the Task; approval and execution-time Scope checks remain authoritative. |
+| `task` | Inspect and manage Tasks, including reviewing completed artifacts before accepting them as Evidence. |
+| `activity` | Show stage plans, Tasks, Findings, Evidence records, and the latest Worker-triggered Planner refresh. |
+| `back` | Return to the global Shell without discarding the selected workspace. |
+
+A typical external-reconnaissance flow is:
+
+```text
+stages open external_reconnaissance
+operations
+plan
+run
+activity
+```
+
+For a Worker-backed operation, `run` creates a Task from the plan produced in that same command; it does not ask the operator to identify a plan by UUID or accidentally select an older matching plan. A running Worker process must be available to claim queued Tasks. In native/source deployments, start it in another terminal with `aptt worker --worker-id worker-host-a --concurrency 1`; the standard Compose installation starts the Worker service.
+
+An unscoped Engagement has no target allowlist and is not authorization. A plan's `ready_for_analysis` status is not permission to execute an active scan: fresh Scope, impact, operating-mode, approval, and Worker execution gates still apply. The Shell formats command output with a neutral body, distinct section headings, green success states, yellow prerequisite/Scope warnings, and red errors instead of coloring all output green. JSON plan snapshots are summarized rather than dumped as large internal documents.

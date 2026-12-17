@@ -1955,3 +1955,14 @@ A bounded source-and-test audit covered the repository tree, the Core operation 
 - This direction follows the roadmap's dependency order (M7 before remaining M0–M6 work). It does not increase product readiness; new capability must pass Core, persistence, CLI/TUI, negative/boundary tests and CI before any percentage is revised.
 
 The repository documentation was reconciled with the current runtime: the Worker has five bounded executable adapters (including Nuclei), and the existing PySide6 shell is transitional while the Tauri target remains deferred. The source inventory now distinguishes implemented Access Context/Attack Graph foundations from the still-missing live session and post-access lifecycle.
+
+
+## 2026-12-17 — Worker completion to Core Planner feedback (partial M7)
+
+A successful Core Worker Task now invokes `vre.core.operation_feedback.refresh_core_operation_candidates_after_task` after the Task completion transition has committed. The service is advisory and failure-isolated: an exception in planner refresh is recorded as a separate Task event when possible and logged; it never reverses the Task's succeeded state.
+
+The refresh verifies the exact saved plan lineage (plan ID, SHA-256, operation ID, entry point), current Task attempt, Engagement ownership, and the plan-scoped Task-result/artifact integrity checks. It builds operation-specific input context from successful Core Tasks in the same Engagement without copying target inputs across operation IDs. Nmap and Nuclei report references are revalidated by the existing target-bound Evidence resolver. Accepted Task artifacts are loaded only through the append-only semantic-review resolver; unreviewed Subfinder/dnsx/HTTPX observations do not become trusted Evidence.
+
+The deduplicated candidate projection is appended to the Task event history under `core_operation_candidates_refreshed`; failures use `core_operation_candidates_refresh_failed`. Event insertion is idempotent for a Task attempt, Engagement-scoped, and limited to the succeeded current attempt. The CLI stage `activity` view displays the latest refresh; the TUI Task Manager already displays the same Task event history.
+
+**Not complete:** this does not enqueue follow-up Tasks, auto-approve them, or execute tools. The remaining M7 work includes policy-aware candidate-to-Task queueing, deduplication across already queued/running/completed Tasks, richer cross-domain resolvers and explicit continuation/resume behavior. The M7 orchestration roadmap checkbox therefore remains open. No readiness percentage change is justified by this partial integration alone.

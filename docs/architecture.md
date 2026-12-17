@@ -31,7 +31,8 @@ an LLM, Open WebUI, remote agent, or always-on HTTP listener. An early API-backe
    execution-time Scope/impact decisions are recorded independently of legal
    authorization.
 9. The asynchronous Compose Worker executes five bounded tool paths: Nmap discovery/service detection, passive Subfinder subdomain collection, low-impact HTTPX origin probing, single-domain dnsx DNS inventory, and scoped Nuclei vulnerability scanning. Each path revalidates the applicable Scope/action policy at execution time and stores task events/artifacts with provenance; the Nmap path additionally performs per-port authorization for service detection.
-10. The CLI and local API expose the same persisted records and Core services.
+10. After a successful Core Task completion, `src/vre/core/operation_feedback.py` refreshes advisory operation candidates from exact plan lineage, successful same-Engagement Task contexts, target-bound Nmap/Nuclei report resolvers, and semantically accepted Task artifacts. The snapshot is appended to the Task event history and exposed through stage activity and Task Events. It does not create or execute follow-up Tasks.
+11. The CLI and local API expose the same persisted records and Core services.
     The API is optional for direct Core/CLI workflows and is started explicitly
     when needed outside the Compose deployment.
 
