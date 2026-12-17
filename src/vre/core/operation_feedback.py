@@ -245,7 +245,12 @@ def refresh_core_operation_candidates_after_task(
                             category,
                             {"resolver": "combined_verified_sources", "sources": []},
                         )
-                        current["sources"].extend(record.get("sources", []))
+                        current_sources = current["sources"]
+                        record_sources = record.get("sources", [])
+                        if isinstance(current_sources, list) and isinstance(
+                            record_sources, list
+                        ):
+                            current_sources.extend(record_sources)
                     normalized_report_fallbacks.append({
                         "task_id": str(source.get("task_id")),
                         "report_id": str(source["source_id"]),

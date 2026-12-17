@@ -1467,7 +1467,7 @@ def _print_task_help(topic: str | None = None) -> None:
     _print_help_output(output.getvalue())
 
 
-def _print_task_results(task, engagement_id: str) -> None:
+def _print_task_results(task: Any, engagement_id: str) -> None:
     """Render normalized Worker results in the terminal without artifact downloads."""
     from vre.storage import get_engagement_findings
 
@@ -1584,7 +1584,12 @@ def _print_task_results(task, engagement_id: str) -> None:
                     print(f"      {finding.description.splitlines()[0][:240]}")
 
 
-def _select_task(tasks, selector: str | None, session, label_of):
+def _select_task(
+    tasks: Sequence[Any],
+    selector: str | None,
+    session: PromptSession[str],
+    label_of: Callable[[Any], str],
+) -> Any | None:
     """Resolve a human-friendly Task selector; never require a UUID."""
     if not tasks:
         return None
