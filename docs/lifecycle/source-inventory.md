@@ -1,8 +1,8 @@
 # Lifecycle source inventory (DOC-01)
 
-**Audit ref:** `main` at `228a10c72ecc30bc5c54f8fb4672ccbd2150abc9`  
-**Baseline audit date:** 2026-12-09  
-**Implementation delta reviewed:** 2026-12-15 (Worker adapters and transitional GUI status reconciled)  
+**Audit ref:** `main` at `c6dc9cc8669e9f90d0e2f1b9eb265b5f569d461d`  
+**Baseline audit date:** 2026-12-17  
+**Implementation delta reviewed:** 2026-12-17 (five bounded Worker integrations, PoC identity/revision/static-validation slice, Core operation-plan evidence-gap projection, and latest CI verified)  
 **Purpose:** establish traceable source evidence before writing the canonical stage specifications. This is a bounded repository audit, not a claim that every implementation path has been exhaustively tested.
 
 ## Status vocabulary
@@ -88,9 +88,9 @@ The authoritative target definition is in [roadmap.md](../roadmap.md), especiall
 
 **Target requirements:** public PoC discovery and provenance; code/applicability analysis; diagnostic PoC generation; exploit PoC generation; user-authored/imported PoC lifecycle; syntax/dependency/static/runtime validation; bounded error analysis and repair; distinct diagnostic/exploitation/access outcomes; CVSS assessment; usage guide; immutable revisions and evidence lineage. Exploit PoC generation may be requested directly; a diagnostic PoC or CVSS score is not a mandatory prerequisite. Preserve the documented CIA-impact warning and separate Scope/policy enforcement at execution.
 
-**Current evidence:** PoC reference fields and public-source discovery clients exist in `src/vre/core/models.py`, `src/vre/research.py`, `src/vre/sources/github_poc.py`, and `src/vre/sources/exploitdb.py`. `knowledge-base/Vulnerability-Research/PoC-Validation/README.md` explicitly says its content is a taxonomy entry and is not complete. Architecture describes PoC engineering as future work; no dedicated PoC revision/validation/execution subsystem is established by the inspected tree.
+**Current evidence:** public-source reference discovery/metadata clients exist in `src/vre/research.py` and `src/vre/sources/`. A dedicated initial PoC slice now exists in `src/vre/core/poc.py` and `src/vre/poc_engine.py`, with PostgreSQL migration `0031_poc_engine.py`, CLI/API operations, a TUI workbench, immutable content-addressed revisions, append-only revision-bound static validation records, and tests in `tests/test_poc_engine.py`, `tests/test_poc_storage.py`, and `tests/test_poc_api.py`. Static validation parses Python syntax and reports selected risky source patterns without executing the submitted code. It does not establish safety, target applicability, or exploitability.
 
-**Status:** **Partially implemented** — reference discovery/metadata only for the verified slice. Generation, user PoC lifecycle, code validation/repair, CVSS workflow, and PoC revision execution lineage remain documented targets pending a deeper subsystem audit.
+**Status:** **Partially implemented** — user-authored PoC identity/revision management and non-executing static validation are implemented. Public-source retrieval/review, target applicability, diagnostic/exploit generation, dependency/runtime validation, bounded repair, CVSS workflow, and Task/Worker execution/result lineage remain open.
 
 **Milestone relationship:** Milestone 3 (PoC and exploit intelligence) is the principal delivery dependency, with shared evidence, task, and reporting dependencies. It is not equivalent to this lifecycle stage.
 
@@ -178,8 +178,8 @@ The authoritative target definition is in [roadmap.md](../roadmap.md), especiall
 
 1. **Lifecycle entry point is not lifecycle execution.** The persisted `LifecycleEntryPoint` and its regression test prove selection/storage only. Each stage still needs its own prerequisites, operations, outputs, and acceptance tests.
 2. **Policy vocabulary is not an adapter.** `ScopeAction` values such as exploit execution, post-access research, persistence validation, lateral movement validation, and cleanup define policy categories; they do not prove corresponding executable capabilities.
-3. **Tool catalog is not execution coverage.** `src/vre/tools/registry.py` is declarative. As of the 2026-12-15 implementation delta, the Worker and runtime adapter registry expose five bounded integrations (Nmap, Subfinder, HTTPX, dnsx, Nuclei); the remaining catalog entries are not executable by default.
-4. **PoC references are not PoC lifecycle management.** GitHub/Exploit-DB metadata references do not provide safe code analysis, generation, validation, repair, revision storage, or session establishment.
+3. **Tool catalog is not execution coverage.** `src/vre/tools/registry.py` is declarative. As of the 2026-12-17 audit, the Worker and runtime adapter registry expose five bounded integrations (Nmap, Subfinder, HTTPX, dnsx, Nuclei); the remaining catalog entries are not executable by default.
+4. **PoC revisions are not a complete PoC lifecycle.** APTT now stores immutable user-authored revisions and non-executing static validation results. These do not provide public-source retrieval/review, applicability analysis, generation, dependency/runtime validation, repair, CVSS assessment, execution, or session establishment.
 5. **Current architecture versus target roadmap.** `docs/architecture.md` explicitly describes GUI, broader executable adapters, full lifecycle workspaces, PoC engineering, session/C2 management and optional LLM as future components. The roadmap is the product target; the architecture document is the current implementation boundary.
 6. **Knowledge-base scope.** The KB supports operator research and interpretation; it does not create APTT runtime capabilities. OWASP ZAP content remains outside this workstream per the deferred sequencing decision.
 
