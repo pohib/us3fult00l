@@ -3000,7 +3000,13 @@ def _guided_task_action(
                 print(f"  Error: {task.error}")
             artifacts = list_task_artifacts(task_id)
             print(f"  Artifacts: {len(artifacts)}")
-            _print_task_results(task, engagement_id)
+            if task.result or status_of(task) != "failed":
+                _print_task_results(task, engagement_id)
+            else:
+                print(
+                    "No normalized result was produced; inspect the error "
+                    "and partial artifacts above."
+                )
             event_limit = 200 if action == "open" else 20
             events = list_task_events(task_id, limit=event_limit)
             if action == "open":
