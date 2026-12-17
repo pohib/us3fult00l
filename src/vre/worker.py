@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-from vre.core.models import ResearchReport
+from vre.core.models import ResearchReport, ServiceResearch
 from vre.core.scope import ScopeAction
 from vre.core.tasks import TaskAction, TaskRecord, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
@@ -1234,11 +1234,60 @@ class TaskWorker:
         else:
             vulnerabilities, research_warnings, cve_sources = [], [], []
             service_results = [
-                {"fingerprint": service, "candidates": [], "notes": []}
+                ServiceResearch(
+                    fingerprint=service,
+                    candidates=[],
+                    notes=[],
+                    lookup_status="not_attempted",
+                )
                 for service in result.parsed.services
             ]
             service_warnings, service_sources = [], []
             component_research, component_warnings, component_sources = [], [], []
+
+        # A research adapter may return an empty or partial result set after a
+        # successful scan. Preserve every original scanner fingerprint instead
+        # of silently dropping service evidence from the saved report.
+        researched_service_keys: set[tuple[str, int, str]] = set()
+        for item in service_results:
+            fingerprint = (
+                item.get("fingerprint")
+                if isinstance(item, dict)
+                else getattr(item, "fingerprint", None)
+            )
+            if isinstance(fingerprint, dict):
+                key = (
+                    fingerprint.get("host"),
+                    fingerprint.get("port"),
+                    fingerprint.get("protocol"),
+                )
+            else:
+                key = (
+                    getattr(fingerprint, "host", None),
+                    getattr(fingerprint, "port", None),
+                    getattr(fingerprint, "protocol", None),
+                )
+            if (
+                isinstance(key[0], str)
+                and isinstance(key[1], int)
+                and isinstance(key[2], str)
+            ):
+                researched_service_keys.add((key[0], key[1], key[2]))
+        for service in result.parsed.services:
+            service_key = (service.host, service.port, service.protocol)
+            if service_key not in researched_service_keys:
+                service_results.append(
+                    ServiceResearch(
+                        fingerprint=service,
+                        candidates=[],
+                        notes=[
+                            "Service research returned no result; original scanner "
+                            "fingerprint was retained."
+                        ],
+                        lookup_status="not_attempted",
+                    )
+                )
+                researched_service_keys.add(service_key)
 
         recommendations = generate_follow_up_recommendations(
             result.parsed.services,

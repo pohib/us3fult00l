@@ -376,6 +376,7 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
         load_network_report=get_engagement_report_source,
     )
     assert {"network.hosts", "network.services"} <= set(resolved_evidence)
+    assert source_record["source_kind"] == "task_artifact"
     assert report.origin_task_id == task.task_id
     assert report.origin_task_attempt == 1
     assert report.components[0].purl == "pkg:generic/openssl@3.0.2"

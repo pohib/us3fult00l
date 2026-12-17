@@ -307,7 +307,8 @@ def _format_help_output(output: str) -> str:
 
 def _print_help_output(output: str) -> None:
     """Print help with independently styled command, heading and description text."""
-    print_formatted_text(ANSI(_format_help_output(output)), style=_STYLE, end="")
+    sys.stdout.write(_format_help_output(output))
+    sys.stdout.flush()
 
 
 def _print_styled_text(output: str) -> None:
@@ -411,9 +412,8 @@ def _format_operation_catalog_output(output: str) -> str:
 
 
 def _print_operation_catalog(output: str) -> None:
-    print_formatted_text(
-        ANSI(_format_operation_catalog_output(output)), style=_STYLE, end=""
-    )
+    sys.stdout.write(_format_operation_catalog_output(output))
+    sys.stdout.flush()
 
 
 def _list_stage_operations(stage_id: str) -> None:
