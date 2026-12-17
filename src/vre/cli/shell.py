@@ -1052,7 +1052,7 @@ def run_shell(
             # Parse ANSI as formatted terminal output instead of writing escape
             # sequences through a prompt_toolkit session's stdout abstraction.
             print_formatted_text(
-                ANSI(f"\033[38;2;155;230;168m{rendered}\033[0m"),
+                ANSI(rendered),
                 style=_STYLE,
                 end="",
             )
@@ -1129,7 +1129,7 @@ def run_shell(
             action = task_arguments[0] if task_arguments else "list"
             run_shell_action(_guided_task_action, action, session, dispatch)
             continue
-        if command.startswith("stage "):
+        if command.startswith(("stage ", "stages ")):
             stage_arguments = shlex.split(command)[1:]
             # Accept both the explicit CLI grammar (stage open <id>) and the
             # concise shell form (stage <id>). Never treat the word "open"

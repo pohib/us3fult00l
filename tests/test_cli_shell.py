@@ -1099,3 +1099,48 @@ def test_shell_preserves_argparse_help_output_and_continues(monkeypatch, tmp_pat
     assert "usage: aptt projects" in output
     assert output.count("usage: aptt projects") == 1
     assert "\033[38;2;155;230;168m" not in output
+
+
+def test_shell_stages_open_plural_form_enters_stage_context(monkeypatch, tmp_path):
+    from vre.cli import shell as shell_module
+
+    commands = iter(["stages open external_reconnaissance", "exit"])
+    prompts = []
+    dispatched = []
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+        def prompt(self, prompt_parts, **_kwargs):
+            prompts.append(prompt_parts)
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+    shell_module.run_shell(_build_parser(), lambda args: dispatched.append(list(args or [])))
+    assert dispatched == [["stages", "open", "external_reconnaissance"]]
+    assert ("class:context", "[external_reconnaissance]") in prompts[1]
+
+
+def test_shell_output_preserves_command_colors_without_blanket_green(monkeypatch, tmp_path):
+    from vre.cli import shell as shell_module
+    commands = iter(["projects list", "exit"])
+    rendered = []
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+    monkeypatch.setattr(shell_module, "print_formatted_text", lambda value, **_kwargs: rendered.append(value))
+    def dispatch(_args):
+        print("ordinary output")
+        print("\033[31merror\033[0m")
+    shell_module.run_shell(_build_parser(), dispatch)
+    assert len(rendered) == 1
+    assert rendered[0].value == "ordinary output\n\033[31merror\033[0m\n"
