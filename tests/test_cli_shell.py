@@ -2296,3 +2296,66 @@ def test_task_watch_uses_live_operation_status_without_existing_tasks(
         "watch", None, lambda _args: None, stage_id="external_reconnaissance"
     )
     assert called == ["external_reconnaissance"]
+
+def test_task_selector_uses_arrow_key_menu_without_a_followup_prompt(monkeypatch):
+    from types import SimpleNamespace
+
+    import prompt_toolkit.shortcuts as shortcuts
+    from vre.cli.shell import _select_task
+
+    tasks = [
+        SimpleNamespace(task_id="task-1", target="192.0.2.10"),
+        SimpleNamespace(task_id="task-2", target="192.0.2.11"),
+    ]
+    captured = {}
+
+    class Dialog:
+        def run(self):
+            return "task-2"
+
+    def fake_dialog(**kwargs):
+        captured.update(kwargs)
+        return Dialog()
+
+    monkeypatch.setattr(shortcuts, "radiolist_dialog", fake_dialog)
+    session = SimpleNamespace(
+        prompt=lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("Task selection must happen inside the menu.")
+        )
+    )
+
+    selected = _select_task(tasks, None, session, lambda task: task.target)
+
+    assert selected is tasks[1]
+    assert captured["values"] == [
+        ("task-1", "192.0.2.10"),
+        ("task-2", "192.0.2.11"),
+    ]
+    assert "↑/↓" in captured["text"]
+
+
+def test_task_open_help_describes_interactive_details_and_history(capsys):
+    from vre.cli.shell import _print_task_help
+
+    _print_task_help("open")
+    output = capsys.readouterr().out
+    assert "arrow-key selector" in output
+    assert "attempts, results and history" in output
+
+
+def test_worker_handoff_guide_prints_stage_aware_commands(capsys):
+    from vre.cli.shell import _print_worker_handoff_guide
+
+    _print_worker_handoff_guide(
+        "external_reconnaissance",
+        "engagement-123",
+        "12345678-1234-5678-1234-567812345678",
+        "nmap",
+        "awaiting_operator",
+    )
+    output = capsys.readouterr().out
+    assert "Start the Task: task start 12345678" in output
+    assert "aptt worker --engagement-id engagement-123" in output
+    assert "aptt worker --once --engagement-id engagement-123" in output
+    assert "task open 12345678" in output
+    assert "stage external_reconnaissance activity" in output

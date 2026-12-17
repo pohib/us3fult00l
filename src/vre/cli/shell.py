@@ -108,7 +108,7 @@ def _command_tree(
                         "plan": None,
                         "run": None,
                         "task": {
-                            "list": None, "show": None, "results": None,
+                            "list": None, "open": None, "show": None, "results": None,
                             "events": None, "artifacts": None, "start": None,
                             "approve": None, "cancel": None, "retry": None,
                             "review": None, "help": None, "watch": None,
@@ -123,7 +123,7 @@ def _command_tree(
             }
             result["task"] = {
                 "list": None, "start": None, "approve": None,
-                "cancel": None, "retry": None, "show": None, "events": None,
+                "cancel": None, "retry": None, "open": None, "show": None, "events": None,
                 "results": None, "help": None,
                 "artifacts": None, "review": None, "refresh": None,
             }
@@ -1829,6 +1829,39 @@ def _guided_stage_followups(
     return selected_stage
 
 
+def _print_worker_handoff_guide(
+    stage_id: str, engagement_id: str, task_id: str, tool_id: str, status: str
+) -> None:
+    """Print the exact Worker and Task Manager workflow immediately after handoff."""
+    task_ref = task_id[:8]
+    print(f"WORKER HANDOFF GUIDE // {stage_id}")
+    print(f"Task: {task_ref} · Tool: {tool_id} · State: {status}")
+    if status == "awaiting_operator":
+        print(f"Start the Task: task start {task_ref}")
+    elif status == "awaiting_approval":
+        print(f"Approve the Task: task approve {task_ref}")
+    elif status in {"queued", "running"}:
+        print("The Task is queued or already claimed; no additional start action is needed.")
+    else:
+        print(f"Inspect the current Task state before proceeding: task open {task_ref}")
+    print("Start a persistent Worker in another terminal:")
+    print(f"  aptt worker --engagement-id {engagement_id}")
+    print("Run at most one queued Task:")
+    print(f"  aptt worker --once --engagement-id {engagement_id}")
+    print("Monitor progress:       task watch")
+    print(f"Open details/history:    task open {task_ref}")
+    print(f"Inspect lifecycle events: task events {task_ref}")
+    print(f"Inspect normalized data:  task results {task_ref}")
+    print(f"Inspect raw artifacts:    task artifacts {task_ref}")
+    print(
+        f"Inspect errors:           task show {task_ref}; "
+        f"check stderr/partial artifacts with 'task artifacts {task_ref}'"
+    )
+    print(f"Cancel:                   task cancel {task_ref}")
+    print(f"Retry after failure:      task retry {task_ref}")
+    print(f"Stage activity:           stage {stage_id} activity")
+
+
 def _guided_stage_task(
     stage_id: str,
     session,
@@ -2025,7 +2058,11 @@ def _guided_stage_task(
     print(f"Created Task: {task['task_id']}")
     print(f"Tool: {worker_tools[operation_id]} · Status: {task['status']}")
     if not start_after_handoff:
-        print("Worker was not started. Review and start the Task from Task Manager.")
+        print("Worker was not started; the Task is awaiting operator start.")
+        _print_worker_handoff_guide(
+            stage_id, engagement_id, str(task["task_id"]),
+            worker_tools[operation_id], str(task["status"]),
+        )
         return
 
     start = session.prompt([
@@ -2033,6 +2070,10 @@ def _guided_stage_task(
     ]).strip().casefold()
     if start not in {"y", "yes"}:
         print("Task remains awaiting operator start.")
+        _print_worker_handoff_guide(
+            stage_id, engagement_id, str(task["task_id"]),
+            worker_tools[operation_id], "awaiting_operator",
+        )
         return
     from vre.core.tasks import TaskAction
     from vre.storage import transition_task_record
@@ -2048,6 +2089,10 @@ def _guided_stage_task(
         ]).strip().casefold()
         if approval not in {"y", "yes"}:
             print("Task remains awaiting approval.")
+            _print_worker_handoff_guide(
+                stage_id, engagement_id, str(task["task_id"]),
+                worker_tools[operation_id], "awaiting_approval",
+            )
             return
         updated = transition_task_record(
             str(task["task_id"]), TaskAction.APPROVE, actor="cli"
@@ -2056,10 +2101,10 @@ def _guided_stage_task(
         print(f"Task status: {status}")
     if status == "queued":
         print("Task queued. A running APTT Worker will claim it automatically.")
-        print(
-            "If no Worker service is running, start one in another terminal with "
-            "'aptt worker'; it will poll the queue until stopped."
-        )
+    _print_worker_handoff_guide(
+        stage_id, engagement_id, str(task["task_id"]),
+        worker_tools[operation_id], status,
+    )
 
 
 def _guided_evidence_action(action: str, session, dispatch) -> None:
@@ -2334,6 +2379,7 @@ def _print_task_help_plain(topic: str | None = None) -> None:
     """Explain Task commands without entering an interactive Task selector."""
     commands = {
         "list": "List Tasks in the active Engagement or stage.",
+        "open": "Open a Task from an arrow-key selector with details, attempts, results and history.",
         "show": "Show Task state, Worker, timing, result summary and artifacts.",
         "results": "Show normalized hosts, services, endpoints and scanner findings.",
         "events": "Show the append-only lifecycle history of a Task.",
@@ -2364,6 +2410,7 @@ def _print_task_help_plain(topic: str | None = None) -> None:
     if topic is None:
         print("\nExamples:")
         print("  task list")
+        print("  task open")
         print("  task show 1")
         print("  task results 1")
         print("  task artifacts 1")
@@ -2573,6 +2620,29 @@ def _print_task_results(task: Any, engagement_id: str) -> None:
                     print(f"      {finding.description.splitlines()[0][:240]}")
 
 
+def _task_selection_menu(
+    tasks: Sequence[Any], label_of: Callable[[Any], str], *, title: str = "APTT TASK MANAGER"
+) -> Any | None:
+    """Return a Task selected with arrow-key navigation, without a second input prompt."""
+    from prompt_toolkit.shortcuts import radiolist_dialog
+
+    if not tasks:
+        return None
+    values = [(str(task.task_id), label_of(task)) for task in tasks]
+    selected_id = radiolist_dialog(
+        title=title,
+        text="Use ↑/↓ to select a Task, Enter to open, or Esc to cancel.",
+        values=values,
+        default=values[0][0],
+    ).run()
+    if selected_id is None:
+        return None
+    return next(
+        (task for task in tasks if str(task.task_id) == str(selected_id)),
+        None,
+    )
+
+
 def _select_task(
     tasks: Sequence[Any],
     selector: str | None,
@@ -2593,32 +2663,13 @@ def _select_task(
         if len(matches) == 1:
             return matches[0]
         if len(matches) > 1:
-            print("More than one Task matches. Choose its list number:")
-            for index, task in enumerate(matches, start=1):
-                print(f"  {index}. {label_of(task)}")
-            selected = session.prompt([("class:prompt", "Select Task > ")]).strip()
-            if selected.isdigit() and 1 <= int(selected) <= len(matches):
-                return matches[int(selected) - 1]
-        else:
-            print(f"No Task matches '{selector}'. Use 'task list' to see available Tasks.")
+            print("More than one Task matches; select one from the interactive list.")
+            return _task_selection_menu(matches, label_of)
+        print(f"No Task matches '{selector}'. Use 'task list' to see available Tasks.")
         return None
     if len(tasks) == 1:
         return tasks[0]
-    for index, task in enumerate(tasks, start=1):
-        print(f"  {index}. {label_of(task)}")
-    selected = session.prompt([("class:prompt", "Select Task [1] > ")]).strip()
-    if not selected:
-        return tasks[0]
-    if selected.isdigit() and 1 <= int(selected) <= len(tasks):
-        return tasks[int(selected) - 1]
-    matches = [
-        task for task in tasks
-        if selected.casefold() in label_of(task).casefold()
-    ]
-    if len(matches) == 1:
-        return matches[0]
-    print("Select one Task by number, target, tool name or unique ID prefix.")
-    return None
+    return _task_selection_menu(tasks, label_of)
 
 
 def _guided_task_action(
@@ -2677,6 +2728,7 @@ def _guided_task_action(
         "approve": {"awaiting_approval"},
         "cancel": {"awaiting_operator", "awaiting_approval", "queued", "running"},
         "retry": {"failed"},
+        "open": {str(getattr(task.status, "value", task.status)) for task in tasks},
         "show": {str(getattr(task.status, "value", task.status)) for task in tasks},
         "events": {str(getattr(task.status, "value", task.status)) for task in tasks},
         "artifacts": {str(getattr(task.status, "value", task.status)) for task in tasks},
@@ -3026,6 +3078,40 @@ def _guided_task_action(
             return
 
     task_id = str(task.task_id)
+    if action == "open":
+        dispatch(["tasks", "show", task_id])
+        print(f"ATTEMPT // {getattr(task, 'attempt', 1)}")
+        print("TASK HISTORY")
+        for event in list_task_events(task_id):
+            from_status = getattr(event, "from_status", None)
+            to_status = getattr(event, "to_status", "unknown")
+            from_value = getattr(from_status, "value", from_status) or "created"
+            to_value = getattr(to_status, "value", to_status)
+            created_at = getattr(event, "created_at", "")
+            event_type = getattr(event, "event_type", "event")
+            actor = getattr(event, "actor", "unknown")
+            print(
+                f"  {created_at} · {event_type} · {from_value} → {to_value} · {actor}"
+            )
+            payload = getattr(event, "payload", {})
+            if isinstance(payload, dict) and payload.get("error"):
+                print(f"    Error: {payload['error']}")
+        artifacts = list_task_artifacts(task_id)
+        print(f"TASK ARTIFACTS // {len(artifacts)}")
+        for artifact in artifacts:
+            print(
+                f"  {artifact.get('name', 'unnamed')} · "
+                f"{artifact.get('media_type', 'unknown')} · "
+                f"{artifact.get('size_bytes', 0)} bytes · "
+                f"attempt {artifact.get('attempt', 'n/a')}"
+            )
+            if artifact.get("sha256"):
+                print(f"    SHA-256: {artifact['sha256']}")
+        if task.result:
+            _print_task_results(task, engagement_id)
+        elif status_of(task) == "failed":
+            print("No normalized result was produced; inspect the error and partial artifacts above.")
+        return
     if action in {"show", "events"}:
         dispatch(["tasks", action, task_id])
         return
@@ -3387,7 +3473,7 @@ def run_shell(
     tree.setdefault("results", {})
     tree.setdefault("task", {})
     tree["task"].update({
-        "list": None, "show": None, "results": None, "events": None,
+        "list": None, "open": None, "show": None, "results": None, "events": None,
         "artifacts": None, "export": None, "start": None, "approve": None,
         "cancel": None, "retry": None, "review": None, "refresh": None,
         "watch": None, "help": None,
@@ -3488,7 +3574,7 @@ def run_shell(
                 print("Usage: task <command> [task_number|target|id_prefix]")
                 continue
             if action == "list" or action in {
-                "show", "results", "events", "artifacts", "refresh"
+                "open", "show", "results", "events", "artifacts", "refresh"
             }:
                 task_output = StringIO()
                 with redirect_stdout(task_output):
