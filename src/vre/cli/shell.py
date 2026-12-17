@@ -912,7 +912,7 @@ def _guided_task_action(action: str, session, dispatch) -> None:
         return
     if action == "review":
         from vre.core.operations import list_core_operations
-        from vre.storage import get_core_operation_plan
+        from vre.storage import get_core_operation_plan, get_task_artifact
         operations = {str(item["operation_id"]): item for item in list_core_operations()}
         reviewable = []
         for candidate in tasks:
@@ -961,6 +961,14 @@ def _guided_task_action(action: str, session, dispatch) -> None:
             print("Select a Task by its number.")
             return
         candidate, plan, operation, artifacts = chosen
+        if candidate.result:
+            print("WORKER RESULT // NOT YET ACCEPTED AS EVIDENCE")
+            result_preview = json.dumps(
+                candidate.result, ensure_ascii=False, indent=2, default=str
+            )
+            print(result_preview[:8000])
+            if len(result_preview) > 8000:
+                print("[Worker result preview truncated at 8000 characters.]")
         print("CURRENT-ATTEMPT ARTIFACTS")
         for index, item in enumerate(artifacts, start=1):
             artifact_name = str(item.get("name", "unnamed"))
@@ -977,6 +985,47 @@ def _guided_task_action(action: str, session, dispatch) -> None:
         else:
             print("Select an artifact by its number.")
             return
+        artifact_record = get_task_artifact(
+            str(candidate.task_id), str(artifact["artifact_id"])
+        )
+        if artifact_record is None:
+            print("Artifact content could not be loaded; no review was recorded.")
+            return
+        import hashlib
+
+        content = artifact_record.get("content")
+        if not isinstance(content, (bytes, bytearray, memoryview)):
+            print("Artifact content is unavailable; no review was recorded.")
+            return
+        raw_content = bytes(content)
+        actual_sha256 = hashlib.sha256(raw_content).hexdigest()
+        if (
+            actual_sha256 != artifact.get("sha256")
+            or len(raw_content) != artifact.get("size_bytes")
+            or artifact_record.get("attempt") != candidate.attempt
+            or artifact_record.get("task_status") != "succeeded"
+        ):
+            print("Artifact integrity or attempt validation failed; review aborted.")
+            return
+        media_type = str(artifact_record.get("media_type", "")).casefold()
+        textual = (
+            media_type.startswith("text/")
+            or media_type in {
+                "application/json", "application/xml", "application/yaml",
+                "application/x-yaml", "application/x-ndjson",
+            }
+        )
+        if not textual:
+            print(
+                "This is a non-text artifact. Download and inspect it with "
+                "'task artifacts' before running 'task review' again."
+            )
+            return
+        print("ARTIFACT CONTENT PREVIEW // INTEGRITY VERIFIED")
+        preview = raw_content.decode("utf-8", errors="replace")
+        print(preview[:12000])
+        if len(preview) > 12000:
+            print("[Artifact preview truncated at 12000 characters.]")
         decision = session.prompt([
             ("class:prompt", "Review decision [accept/reject] > ")
         ]).strip().casefold()

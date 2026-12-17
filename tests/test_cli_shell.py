@@ -1148,7 +1148,8 @@ def test_shell_output_preserves_command_colors_without_blanket_green(monkeypatch
     assert len(rendered) == 1
     assert rendered[0].value == "ordinary output\n\033[31merror\033[0m\n"
 
-def test_shell_guides_review_of_completed_core_task_artifact(monkeypatch):
+def test_shell_guides_review_of_completed_core_task_artifact(monkeypatch, capsys):
+    import hashlib
     from types import SimpleNamespace
     import vre.storage
     from vre.application import context
@@ -1174,10 +1175,16 @@ def test_shell_guides_review_of_completed_core_task_artifact(monkeypatch):
             return next(self.answers)
     monkeypatch.setattr(context, 'WorkspaceContextService', ContextService)
     monkeypatch.setattr(vre.storage, 'list_tasks', lambda _id: [task])
+    artifact_content = b'<nmaprun><host /></nmaprun>'
+    artifact_sha256 = hashlib.sha256(artifact_content).hexdigest()
     monkeypatch.setattr(vre.storage, 'list_task_artifacts', lambda _id: [{
         'artifact_id': 'artifact-1', 'name': 'nmap.xml', 'media_type': 'application/xml',
-        'size_bytes': 100, 'sha256': 'b' * 64, 'attempt': 2,
+        'size_bytes': len(artifact_content), 'sha256': artifact_sha256, 'attempt': 2,
     }])
+    monkeypatch.setattr(vre.storage, 'get_task_artifact', lambda _tid, _aid: {
+        'content': artifact_content, 'media_type': 'application/xml',
+        'attempt': 2, 'task_status': 'succeeded',
+    })
     monkeypatch.setattr(vre.storage, 'get_core_operation_plan', lambda _eid, _pid: plan)
     monkeypatch.setattr(
         'vre.core.operations.list_core_operations',
@@ -1189,6 +1196,7 @@ def test_shell_guides_review_of_completed_core_task_artifact(monkeypatch):
     )
     dispatched = []
     _guided_task_action('review', FakeSession(), lambda args: dispatched.append(list(args)))
+    assert 'ARTIFACT CONTENT PREVIEW // INTEGRITY VERIFIED' in capsys.readouterr().out
     assert dispatched == [[
         'operations', 'review-artifact', '--engagement-id', 'engagement-1',
         '--plan-id', 'plan-1', '--artifact-id', 'artifact-1',
