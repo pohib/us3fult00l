@@ -5717,6 +5717,7 @@ class OperatorWorkspaceApp(App[None]):
 
     def _handoff_operation_plan(self) -> None:
         from uuid import uuid4
+
         from vre.application.worker_handoff import (
             task_reference,
             worker_handoff_guide_lines,
