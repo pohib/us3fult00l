@@ -29,7 +29,7 @@ from vre.storage import (
     set_engagement_status,
     transition_task_record,
 )
-from vre.tools.adapter import ExecutionDenied, ProcessResult
+from vre.tools.adapter import ExecutionDenied, ExecutionTimedOut, ProcessResult
 from vre.tools.execution import NmapExecutionService
 from vre.worker import TaskWorker, WorkerConfig
 
@@ -2099,3 +2099,54 @@ def test_worker_persists_partial_stdout_and_stderr_before_task_finalization(monk
     assert captured[1][1]["content"] == b"WARNING: partial diagnostic"
     assert captured[1][1]["name"].endswith(".partial.stderr.txt")
     assert all(item[1]["expected_attempt"] == 2 for item in captured)
+
+def test_reported_nmap_timeout_for_192_168_1_103_keeps_partial_artifacts(monkeypatch) -> None:
+    project = create_project("Nmap timeout reproduction")
+    engagement = create_engagement(
+        project.project_id,
+        "Nmap timeout reproduction",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="192.168.1.103",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="nmap-timeout-192-168-1-103",
+        created_by="worker-test",
+        input_data={"profile": "quick_tcp"},
+        third_party=False,
+    )
+    now = datetime.now(UTC)
+    partial = ProcessResult(
+        exit_code=-1,
+        stdout=b"<nmaprun><host><status state='up'/></host>",
+        stderr=b"WARNING: scan did not complete before timeout",
+        started_at=now,
+        finished_at=now + timedelta(seconds=60),
+        duration_seconds=60,
+        timed_out=True,
+    )
+
+    async def timeout_after_sixty_seconds(self, **kwargs):
+        raise ExecutionTimedOut(
+            "Process exceeded 60 seconds.",
+            partial_result=partial,
+        )
+
+    monkeypatch.setattr(
+        NmapExecutionService, "run_quick_tcp", timeout_after_sixty_seconds
+    )
+    worker = TaskWorker(WorkerConfig(worker_id="nmap-timeout-reproduction"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id))
+    failed = get_task(task.task_id)
+    assert failed is not None and failed.status is TaskStatus.FAILED
+    artifacts = list_task_artifacts(task.task_id)
+    assert {item["name"] for item in artifacts} == {
+        f"nmap-{task.task_id}-attempt-1.partial.stdout.txt",
+        f"nmap-{task.task_id}-attempt-1.partial.stderr.txt",
+    }
