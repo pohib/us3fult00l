@@ -46,23 +46,29 @@ def diagnose_task_error(tool_id: str, error: str | None) -> list[str]:
             "Nmap: the selected scan requires packet privileges unavailable to this process.",
             "Check the deployment's user capabilities/privileges or select a compatible scan type.",
         ])
-    elif any(token in folded for token in ("not found", "no such file", "executable")):
+    elif any(
+        token in folded for token in ("not found", "no such file", "executable")
+    ):
         advice.extend([
             "Check that the configured tool binary is installed and available on the Worker's PATH.",
             "Run 'aptt tools status' in the same deployment environment as the Worker.",
         ])
     elif "permission denied" in folded or "access is denied" in folded:
         advice.append(
-            "Check file, executable and output-directory permissions for the Worker service account."
+            "Check file, executable and output-directory permissions "
+            "for the Worker service account."
         )
     elif "invalid" in folded or "unknown option" in folded or "unrecognized option" in folded:
         advice.extend([
-            "Check the selected tool profile and effective argv for unsupported or conflicting options.",
-            "Use 'operations configure' or 'tools configure' to correct the saved values.",
+            "Check the selected tool profile and effective argv for "
+            "unsupported or conflicting options.",
+            "Use 'operations configure' or 'tools configure' to correct "
+            "the saved values.",
         ])
     else:
         advice.append(
-            "Inspect Task events and stderr/partial artifacts; correct the underlying tool or environment error before retrying."
+            "Inspect Task events and stderr/partial artifacts; correct the "
+            "underlying tool or environment error before retrying."
         )
     return advice
 
