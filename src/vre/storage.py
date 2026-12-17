@@ -4622,7 +4622,7 @@ def save_task_artifact(
                 (task_id, "lease_expired"),
             ).fetchone()
             recovery_payload = (
-                json.loads(recovery_event["payload_json"])
+                _json_load(recovery_event["payload_json"])
                 if recovery_event is not None else {}
             )
             if (
