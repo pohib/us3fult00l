@@ -1962,7 +1962,7 @@ def _guided_stage_task(
     start_after_handoff: bool = False,
     plan_id: str | None = None,
 ) -> None:
-    """Create a Task from a ready stage plan; optionally queue it after confirmation."""
+    """Create a Task from a ready stage plan; explicit run requests queue it immediately."""
     from vre.application.context import WorkspaceContextService
     from vre.core.operations import list_core_operations
     from vre.core.task_handoff import handoff_core_operation_plan

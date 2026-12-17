@@ -5651,12 +5651,7 @@ class OperatorWorkspaceApp(App[None]):
             }.get(operation_id)
             if default_tool is not None:
                 self.query_one("#planner-tool-select", Select).value = default_tool
-            action_category = str(
-                plan_data.get("execution_gate", {}).get("action_category", "")
-            )
-            self.query_one("#planner-approval", Select).value = (
-                "false" if action_category == "passive_collection" else "true"
-            )
+            self.query_one("#planner-approval", Select).value = "false"
             results = self.operation_task_results_loader(engagement_id, plan_id)
             result_lines = list(plan_lines)
             result_lines.append(self._tr("Linked Task results and artifacts:"))
