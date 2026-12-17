@@ -189,3 +189,56 @@ def test_version_probe_detects_binary_and_checks_minimum_version() -> None:
     assert result.available is True
     assert result.version == "7.96"
     assert result.version_supported is True
+
+def test_executor_timeout_retains_partial_stdout_and_stderr() -> None:
+    async def run():
+        executor = SubprocessExecutor(
+            AllowGate(),
+            ExecutionLimits(
+                timeout_seconds=0.3,
+                terminate_grace_seconds=0.1,
+            ),
+        )
+        await executor.execute(
+            make_command(args=(
+                "-c",
+                "import sys, time; "
+                "print('partial-out', flush=True); "
+                "print('partial-err', file=sys.stderr, flush=True); "
+                "time.sleep(5)",
+            )),
+            context=make_context(),
+        )
+
+    with pytest.raises(ExecutionTimedOut) as caught:
+        asyncio.run(run())
+
+    partial = caught.value.partial_result
+    assert partial is not None
+    assert partial.timed_out is True
+    assert b"partial-out" in partial.stdout
+    assert b"partial-err" in partial.stderr
+
+
+def test_executor_output_limit_retains_already_captured_output() -> None:
+    async def run():
+        executor = SubprocessExecutor(
+            AllowGate(),
+            ExecutionLimits(max_output_bytes=1024, timeout_seconds=5),
+        )
+        await executor.execute(
+            make_command(args=(
+                "-c",
+                "import sys; "
+                "print('captured-before-limit', flush=True); "
+                "sys.stdout.write('x' * 4096)",
+            )),
+            context=make_context(),
+        )
+
+    with pytest.raises(OutputLimitExceeded) as caught:
+        asyncio.run(run())
+
+    partial = caught.value.partial_result
+    assert partial is not None
+    assert b"captured-before-limit" in partial.stdout
