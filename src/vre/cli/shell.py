@@ -26,8 +26,8 @@ from prompt_toolkit.styles import Style
 
 from vre.application.operation_execution import (
     WORKER_TOOL_BY_OPERATION as _WORKER_TOOL_BY_OPERATION,
-    format_operation_execution_preview,
 )
+from vre.application.operation_execution import format_operation_execution_preview
 
 UPDATE_REQUEST_EXIT = 42
 _STYLE = Style.from_dict({
