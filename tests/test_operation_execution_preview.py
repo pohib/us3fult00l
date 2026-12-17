@@ -29,8 +29,8 @@ def test_nmap_operation_preview_uses_real_adapter_argv_without_execution(tmp_pat
     assert preview["adapter"] == "NmapAdapter"
     assert preview["profile"] == "quick_tcp"
     assert preview["argv"] == [
-        "nmap", "-sT", "-T3", "-sV", "-p", "22,80,443",
-        "-oX", "-", "--reason", "<target>",
+        "nmap", "-sT", "-T3", "-p", "22,80,443",
+        "--max-retries", "2", "-sV", "-oX", "-", "--reason", "<target>",
     ]
     assert preview["target"] == "<target>"
 
