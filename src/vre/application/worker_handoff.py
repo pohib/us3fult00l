@@ -30,17 +30,22 @@ def diagnose_task_error(tool_id: str, error: str | None) -> list[str]:
         ])
         if tool == "nmap":
             advice.extend([
-                "Nmap: inspect the selected profile, port set, target reachability and packet loss.",
+                "Nmap: inspect the selected profile, port set, target reachability "
+                "and packet loss.",
                 "For a focused retry, narrow ports or choose an appropriate scan profile; "
                 "do not globally increase every timeout.",
             ])
     elif tool == "nmap" and ("host seems down" in folded or "no route to host" in folded):
         advice.extend([
             "Nmap: verify routing, target availability and discovery response filtering.",
-            "Choose a discovery method appropriate to the network; review the effective argv before retrying.",
+            "Choose a discovery method appropriate to the network; review "
+            "the effective argv before retrying.",
         ])
     elif tool == "nmap" and any(
-        token in folded for token in ("requires root", "operation not permitted", "failed to open device")
+        token in folded
+        for token in (
+            "requires root", "operation not permitted", "failed to open device"
+        )
     ):
         advice.extend([
             "Nmap: the selected scan requires packet privileges unavailable to this process.",
@@ -50,7 +55,8 @@ def diagnose_task_error(tool_id: str, error: str | None) -> list[str]:
         token in folded for token in ("not found", "no such file", "executable")
     ):
         advice.extend([
-            "Check that the configured tool binary is installed and available on the Worker's PATH.",
+            "Check that the configured tool binary is installed and available "
+            "on the Worker's PATH.",
             "Run 'aptt tools status' in the same deployment environment as the Worker.",
         ])
     elif "permission denied" in folded or "access is denied" in folded:
