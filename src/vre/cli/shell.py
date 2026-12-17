@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import os
 import re
@@ -11,6 +12,7 @@ import sys
 import time
 from collections.abc import Callable, Sequence
 from contextlib import redirect_stdout
+from datetime import UTC, datetime, timedelta
 from io import StringIO
 from pathlib import Path
 from typing import Any
@@ -360,9 +362,6 @@ def _print_styled_text(output: str) -> None:
 
 def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
     """Configure the active standalone assessment without the campaign wizard."""
-    import ipaddress
-    from datetime import UTC, datetime, timedelta
-
     from vre.application.context import WorkspaceContextService
     from vre.application.standalone import prepare_standalone_assessment_context
     from vre.core.models import StealthStrategy
@@ -733,7 +732,7 @@ _STAGE_GUIDE_ENTRIES = {
     ),
     "cleanup_recovery": (
         ("operations", "prepare the operator-reviewed cleanup and recovery checklist."),
-        ("tasks", "list Task outcomes and inspect their lifecycle events."),
+        ("task", "list Task outcomes and inspect their lifecycle events."),
         ("evidence", "review activity and evidence provenance before closure."),
         ("engagements", "build the read-only evidence-linked engagement report."),
     ),
@@ -755,6 +754,10 @@ def _print_stage_guide_plain(stage_id: str) -> None:
         return
     print(f"STAGE GUIDE // {stage_id}")
     print("COMMAND FAMILY          WHAT IT IS USED FOR")
+    print(
+        "  settings               Configure assessment profile, operating mode, "
+        "Scope and Stealth Strategy without the campaign wizard."
+    )
     for command, description in entries:
         print(f"  {command:<22} {description}")
     if stage_id == "engagement_setup":
@@ -858,7 +861,8 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
         print("  results       View the latest Task's normalized results")
         print("  findings      View findings and scanner observations for this stage")
         print("  task refresh  Retry Planner feedback for a completed Task")
-        print("  task artifacts 1  Preview artifact metadata/content; export is optional")
+        print("  task artifacts 1  List artifact metadata; no download is started")
+        print("  task export 1 1   Explicitly export one raw artifact to a chosen path")
         print("  task show     View Task state, Worker and lifecycle events")
         print("  activity      Review plans, findings and evidence")
         print("  status        Show every operation's latest Task and findings")
@@ -3520,7 +3524,10 @@ def run_shell(
                     print("  status          Show operation, Task and finding status.")
                     print("  watch [seconds] Poll live persisted operation status.")
                     print("  followups       Select a Planner recommendation and prepare its Task.")
-                    print("  settings        Configure profile, operating mode, Scope and Stealth Strategy.")
+                    print(
+                        "  settings        Configure profile, operating mode, Scope "
+                        "and Stealth Strategy."
+                    )
                     print("  config          Alias for settings.")
                     print(
                         "Inside a lifecycle stage, use 'help' for stage commands "
