@@ -301,12 +301,16 @@ class SubprocessExecutor:
         ) -> bytes:
             nonlocal total
             while chunk := await stream.read(65536):
-                total += len(chunk)
-                if total > self._limits.max_output_bytes:
+                remaining = self._limits.max_output_bytes - total
+                if len(chunk) > remaining:
+                    if remaining > 0:
+                        chunks.append(chunk[:remaining])
+                        total += remaining
                     raise OutputLimitExceeded(
                         f"Process output exceeded {self._limits.max_output_bytes} bytes."
                     )
                 chunks.append(chunk)
+                total += len(chunk)
             return b"".join(chunks)
 
         def partial_result(*, timed_out: bool = False) -> ProcessResult:
