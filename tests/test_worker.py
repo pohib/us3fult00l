@@ -76,6 +76,7 @@ def test_worker_dispatches_top_udp_profile_through_scope_checked_service(monkeyp
         idempotency_key="worker-top-udp-001",
         created_by="worker-test",
         input_data={
+            "profile": "top_udp",
             "enrich": False,
             "scripts": "http-title",
             "service_version": True,
