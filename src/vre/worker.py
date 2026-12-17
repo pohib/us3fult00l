@@ -1035,7 +1035,13 @@ class TaskWorker:
             raise WorkerExecutionError(
                 f"Nmap worker does not support task action {task.action!r}."
             )
-        profile = task.input.get("profile", "quick_tcp")
+        profile = task.input.get("profile")
+        if profile is None:
+            from vre.application.tool_profiles import ToolOptionProfileStore
+
+            profile = ToolOptionProfileStore().get_profile("nmap").get(
+                "profile", "quick_tcp"
+            )
         if not isinstance(profile, str) or profile not in {
             "quick_tcp", "top_tcp", "syn_tcp", "full_tcp",
             "os_detection", "nse", "top_udp", "common_udp", "tcp_udp"
@@ -1080,7 +1086,7 @@ class TaskWorker:
             }
             for option in (
                 "scripts", "ports", "timing", "retries", "service_version",
-                "default_scripts", "os_detection",
+                "default_scripts", "os_detection", "arp_discovery", "host_timeout",
             ):
                 if task.input.get(option) is not None:
                     quick_kwargs[option] = task.input[option]
@@ -1102,7 +1108,10 @@ class TaskWorker:
                 profile_kwargs["timing"] = task.input["timing"]
             if task.input.get("retries") is not None:
                 profile_kwargs["retries"] = task.input["retries"]
-            for option in ("service_version", "default_scripts", "os_detection"):
+            for option in (
+                "service_version", "default_scripts", "os_detection",
+                "arp_discovery", "host_timeout",
+            ):
                 if task.input.get(option) is not None:
                     profile_kwargs[option] = task.input[option]
             result = await service.run_discovery_profile(**profile_kwargs)

@@ -153,6 +153,8 @@ class NmapExecutionService:
         service_version: bool | None = None,
         default_scripts: bool | None = None,
         os_detection: bool | None = None,
+        arp_discovery: bool | None = None,
+        host_timeout: str | None = None,
     ) -> NmapExecutionResult:
         """Run one supported discovery, OS-detection, or NSE profile under Scope."""
         if not 1 <= attempt <= 10:
@@ -260,6 +262,8 @@ class NmapExecutionService:
                 "service_version": service_version,
                 "default_scripts": default_scripts,
                 "os_detection": os_detection,
+                "arp_discovery": arp_discovery,
+                "host_timeout": host_timeout,
             },
             executable_path=availability.executable_path,
         )
@@ -339,6 +343,8 @@ class NmapExecutionService:
             service_version=service_version,
             default_scripts=default_scripts,
             os_detection=os_detection,
+            arp_discovery=arp_discovery,
+            host_timeout=host_timeout,
         )
 
     async def run_service_detection(

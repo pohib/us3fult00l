@@ -462,3 +462,15 @@ def test_explicit_native_flags_reach_the_nmap_execution_argv(monkeypatch) -> Non
             "os_detection": True,
         },
     )
+
+def test_nmap_execution_service_forwards_arp_discovery_and_host_timeout(monkeypatch):
+    _assert_profile_execution(
+        monkeypatch,
+        "top_tcp",
+        (
+            "-sT", "-T2", "--top-ports", "1000",
+            "--host-timeout", "2m", "-PR",
+        ),
+        "tcp",
+        extra_options={"arp_discovery": True, "host_timeout": "2m"},
+    )
