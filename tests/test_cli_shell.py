@@ -2301,6 +2301,7 @@ def test_task_selector_uses_arrow_key_menu_without_a_followup_prompt(monkeypatch
     from types import SimpleNamespace
 
     import prompt_toolkit.shortcuts as shortcuts
+
     from vre.cli.shell import _select_task
 
     tasks = [
