@@ -7523,6 +7523,11 @@ class OperatorWorkspaceApp(App[None]):
             detail_lines.append(f"{self._tr('Lease health')}: {lease_health}")
         if task.error:
             detail_lines.append(f"{self._tr('Error')}: {task.error}")
+            from vre.application.worker_handoff import diagnose_task_error
+
+            detail_lines.extend(
+                diagnose_task_error(task.tool_id, task.error)
+            )
         detail_lines.extend([
             f"{self._tr('Started')}: {task.started_at or '—'}",
             f"{self._tr('Finished')}: {task.finished_at or '—'}",

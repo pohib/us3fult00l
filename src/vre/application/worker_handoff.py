@@ -15,6 +15,58 @@ def task_reference(task_id: str) -> str:
         return str(task_id)
 
 
+def diagnose_task_error(tool_id: str, error: str | None) -> list[str]:
+    """Explain common tool failures without rewriting operator-selected settings."""
+    message = str(error or "").strip()
+    if not message:
+        return []
+    folded = message.casefold()
+    tool = str(tool_id or "").casefold()
+    advice: list[str] = []
+    if "timed out" in folded or "timeout" in folded or "exceeded" in folded:
+        advice.extend([
+            "Diagnosis: the process exceeded its configured execution deadline.",
+            "Check partial stdout/stderr artifacts and the Task attempt before retrying.",
+        ])
+        if tool == "nmap":
+            advice.extend([
+                "Nmap: inspect the selected profile, port set, target reachability and packet loss.",
+                "For a focused retry, narrow ports or choose an appropriate scan profile; "
+                "do not globally increase every timeout.",
+            ])
+    elif tool == "nmap" and ("host seems down" in folded or "no route to host" in folded):
+        advice.extend([
+            "Nmap: verify routing, target availability and discovery response filtering.",
+            "Choose a discovery method appropriate to the network; review the effective argv before retrying.",
+        ])
+    elif tool == "nmap" and any(
+        token in folded for token in ("requires root", "operation not permitted", "failed to open device")
+    ):
+        advice.extend([
+            "Nmap: the selected scan requires packet privileges unavailable to this process.",
+            "Check the deployment's user capabilities/privileges or select a compatible scan type.",
+        ])
+    elif any(token in folded for token in ("not found", "no such file", "executable")):
+        advice.extend([
+            "Check that the configured tool binary is installed and available on the Worker's PATH.",
+            "Run 'aptt tools status' in the same deployment environment as the Worker.",
+        ])
+    elif "permission denied" in folded or "access is denied" in folded:
+        advice.append(
+            "Check file, executable and output-directory permissions for the Worker service account."
+        )
+    elif "invalid" in folded or "unknown option" in folded or "unrecognized option" in folded:
+        advice.extend([
+            "Check the selected tool profile and effective argv for unsupported or conflicting options.",
+            "Use 'operations configure' or 'tools configure' to correct the saved values.",
+        ])
+    else:
+        advice.append(
+            "Inspect Task events and stderr/partial artifacts; correct the underlying tool or environment error before retrying."
+        )
+    return advice
+
+
 def worker_handoff_guide_lines(
     stage_id: str,
     engagement_id: str,

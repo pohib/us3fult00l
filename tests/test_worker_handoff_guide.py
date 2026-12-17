@@ -55,3 +55,20 @@ def test_task_reference_shortens_uuid_but_keeps_human_readable_ids():
 
     assert task_reference("12345678-1234-5678-1234-567812345678") == "12345678"
     assert task_reference("planner-task-1") == "planner-task-1"
+
+def test_task_error_diagnostics_are_tool_aware_and_do_not_raise_global_timeouts():
+    from vre.application.worker_handoff import diagnose_task_error
+
+    timeout = diagnose_task_error("nmap", "ExecutionTimedOut: Process exceeded 60 seconds.")
+    rendered = "\\n".join(timeout)
+    assert "partial stdout/stderr" in rendered
+    assert "narrow ports" in rendered
+    assert "globally increase every timeout" in rendered
+
+    privileges = diagnose_task_error("nmap", "Operation not permitted")
+    assert any("packet privileges" in item for item in privileges)
+
+    missing = diagnose_task_error("nuclei", "Executable 'nuclei' was not found on PATH.")
+    assert any("aptt tools status" in item for item in missing)
+
+    assert diagnose_task_error("nmap", None) == []

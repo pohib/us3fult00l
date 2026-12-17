@@ -3013,6 +3013,10 @@ def _guided_task_action(
                 print(f"  Last heartbeat: {task.heartbeat_at}")
             if task.error:
                 print(f"  Error: {task.error}")
+                from vre.application.worker_handoff import diagnose_task_error
+
+                for recommendation in diagnose_task_error(task.tool_id, task.error):
+                    print(f"  {recommendation}")
             artifacts = list_task_artifacts(task_id)
             print(f"  Artifacts: {len(artifacts)}")
             if task.result or status_of(task) != "failed":
