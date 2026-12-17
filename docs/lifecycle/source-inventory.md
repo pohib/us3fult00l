@@ -70,7 +70,7 @@ The authoritative target definition is in [roadmap.md](../roadmap.md), especiall
 
 **Current evidence:** scanner parsers including Nmap, Masscan, WhatWeb, Nikto, Burp, Nuclei and other imports; normalized host/service/component models; asset inventory and observation lineage; network evidence; bounded Nmap, passive Subfinder, low-impact HTTPX, and single-domain dnsx execution paths; report/history and follow-up planning. Relevant paths include `src/vre/input/`, `src/vre/network_evidence.py`, `src/vre/core/assets.py`, `src/vre/tools/nmap.py`, and scanner/asset/planner tests.
 
-**Status:** **Partially implemented** — multiple import/analysis paths and four bounded discovery execution paths exist. A complete autonomous external asset-discovery workflow and executable adapters for most cataloged tools are not established.
+**Status:** **Partially implemented** — multiple import/analysis paths, four bounded discovery execution paths (Nmap, Subfinder, HTTPX, dnsx), and a scoped Nuclei vulnerability-scanning path exist. A complete autonomous external asset-discovery workflow and executable adapters for most cataloged tools are not established.
 
 **Milestone relationship:** intelligence collection, evidence correlation, scanner/asset coverage, and task integration contribute to this stage.
 
