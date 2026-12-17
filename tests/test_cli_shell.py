@@ -1163,7 +1163,7 @@ def test_shell_guides_review_of_completed_core_task_artifact(monkeypatch, capsys
     }
     task = SimpleNamespace(
         task_id='task-1', task_type='network_scan', target='192.0.2.10',
-        tool_id='nmap', status='succeeded', priority=50, attempt=2,
+        tool_id='nmap', status='succeeded', priority=50, attempt=2, result=None,
         input={'aptt_core_operation': dict(plan)},
     )
     class ContextService:
