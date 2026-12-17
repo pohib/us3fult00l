@@ -2379,7 +2379,9 @@ def _print_task_help_plain(topic: str | None = None) -> None:
     """Explain Task commands without entering an interactive Task selector."""
     commands = {
         "list": "List Tasks in the active Engagement or stage.",
-        "open": "Open a Task from an arrow-key selector with details, attempts, results and history.",
+        "open": (
+            "Open a Task from an arrow-key selector with details, attempts, results and history."
+        ),
         "show": "Show Task state, Worker, timing, result summary and artifacts.",
         "results": "Show normalized hosts, services, endpoints and scanner findings.",
         "events": "Show the append-only lifecycle history of a Task.",
@@ -2992,7 +2994,7 @@ def _guided_task_action(
                 print(f"TASK HISTORY // {len(events)} EVENTS")
             else:
                 print(f"LIFECYCLE // LAST {min(len(events), 20)} EVENTS")
-            for event in events if action == "open" else events[-20:]:
+            for event in (events if action == "open" else events[-20:]):
                 to_status = event.to_status or "—"
                 print(
                     f"  {event.event_type}: {event.from_status or '—'} → "
