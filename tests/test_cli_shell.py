@@ -443,7 +443,7 @@ def test_shell_guides_task_handoff_from_ready_stage_plan(monkeypatch, capsys):
 
     class FakeSession:
         def __init__(self):
-            self.answers = iter(["1", "no", "yes"])
+            self.answers = iter(["1"])
 
         def prompt(self, *_args, **_kwargs):
             return next(self.answers)
@@ -461,7 +461,7 @@ def test_shell_guides_task_handoff_from_ready_stage_plan(monkeypatch, capsys):
         "handoff_core_operation_plan",
         lambda **kwargs: (
             captured.update(kwargs)
-            or {"task": {"task_id": "task-1", "status": "queued"}}
+            or {"task": {"task_id": "task-1", "status": "awaiting_operator"}}
         ),
     )
 
@@ -472,12 +472,14 @@ def test_shell_guides_task_handoff_from_ready_stage_plan(monkeypatch, capsys):
     assert captured["target"] == "192.0.2.10"
     assert captured["tool_id"] == "nmap"
     assert captured["created_by"] == "cli"
-    assert captured["third_party"] is False
-    assert captured["approval_required"] is True
+    assert captured["third_party"] is None
+    assert captured["approval_required"] is False
     assert len(captured["idempotency_key"]) == 36
     output = capsys.readouterr().out
     assert "Created Task: task-1" in output
     assert "Worker was not started" in output
+    assert "Require explicit approval" not in output
+    assert "Third-party target?" not in output
 
 
 def test_shell_task_start_selects_by_number_without_uuid(monkeypatch, capsys):
@@ -2450,3 +2452,111 @@ def test_worker_handoff_guide_uses_compose_worker_when_database_host_is_postgres
     assert "docker compose up -d worker" in output
     assert "docker compose run --rm worker aptt worker --once" in output
     assert "aptt worker --engagement-id" not in output
+
+def test_shell_run_queues_task_without_extra_confirmation(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    import vre.storage
+    from vre.application import context
+    from vre.core import operations, task_handoff
+    from vre.core.tasks import TaskAction
+
+    engagement = SimpleNamespace(engagement_id="engagement-run", status="active")
+    plan_record = {
+        "plan_id": "plan-run",
+        "operation_id": "network.service_inventory",
+        "request": {"inputs": {"target": "192.0.2.10"}},
+        "plan": {
+            "status": "ready_for_analysis",
+            "execution_gate": {"action_category": "active_scanning"},
+        },
+    }
+    operation = {
+        "operation_id": "network.service_inventory",
+        "phase": "external_reconnaissance",
+        "title": "Network service inventory",
+    }
+
+    class ContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+
+    class NoPromptSession:
+        def prompt(self, *_args, **_kwargs):
+            raise AssertionError("The explicit run command must not ask for confirmation.")
+
+    captured = {}
+    transitions = []
+    monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
+    monkeypatch.setattr(vre.storage, "get_engagement", lambda _id: engagement)
+    monkeypatch.setattr(
+        vre.storage, "list_core_operation_plans",
+        lambda _id, limit: [plan_record],
+    )
+    monkeypatch.setattr(operations, "list_core_operations", lambda: [operation])
+    monkeypatch.setattr(
+        task_handoff,
+        "handoff_core_operation_plan",
+        lambda **kwargs: (
+            captured.update(kwargs)
+            or {
+                "task": {
+                    "task_id": "12345678-1234-5678-1234-567812345678",
+                    "status": "awaiting_operator",
+                }
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        vre.storage,
+        "transition_task_record",
+        lambda task_id, action, actor: (
+            transitions.append((task_id, action, actor))
+            or SimpleNamespace(status="queued")
+        ),
+    )
+
+    _guided_stage_task(
+        "external_reconnaissance",
+        NoPromptSession(),
+        start_after_handoff=True,
+        plan_id="plan-run",
+    )
+
+    assert captured["approval_required"] is False
+    assert captured["third_party"] is None
+    assert transitions == [(
+        "12345678-1234-5678-1234-567812345678",
+        TaskAction.OPERATOR_START,
+        "cli",
+    )]
+    output = capsys.readouterr().out
+    assert "Created Task: 12345678" in output
+    assert "Task status: queued" in output
+    assert "WORKER HANDOFF GUIDE // external_reconnaissance" in output
+
+
+def test_operation_configuration_routes_to_the_selected_tool(monkeypatch):
+    from types import SimpleNamespace
+
+    from vre.core import operations
+    from vre.cli.shell import _configure_stage_operation
+
+    monkeypatch.setattr(
+        operations,
+        "list_stage_operations",
+        lambda _stage: [{
+            "operation_id": "network.service_inventory",
+            "title": "Network service inventory",
+        }],
+    )
+    calls = []
+    _configure_stage_operation(
+        "external_reconnaissance",
+        "network.service",
+        SimpleNamespace(),
+        lambda arguments: calls.append(list(arguments)),
+    )
+    assert calls == [["tools", "configure", "nmap"]]
+
+

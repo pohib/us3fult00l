@@ -717,6 +717,22 @@ def _list_stage_operations_plain(stage_id: str) -> None:
             print("No registered Core operations for this stage yet.")
         return
     print(f"OPERATIONS // {stage_id}")
+    try:
+        from vre.application.context import WorkspaceContextService
+
+        active = WorkspaceContextService().restore().engagement
+        strategy = getattr(active, "stealth_strategy", None)
+        if strategy is not None:
+            print(
+                "Stealth Strategy (assessment setting): "
+                f"{strategy.profile} / {strategy.execution_mode}"
+            )
+            print(
+                "Effective argv below is adapter-generated; Stealth Strategy "
+                "is not itself an Nmap or scanner flag preset."
+            )
+    except (OSError, RuntimeError, ValueError, TypeError):
+        pass
     for index, item in enumerate(operations, start=1):
         operation_id = str(item["operation_id"])
         print(f"  {index}. {item['title']} [{operation_id}]")
@@ -758,6 +774,70 @@ def _list_stage_operations_plain(stage_id: str) -> None:
             print(f"     Produces evidence: {', '.join(map(str, expected))}")
         for detail_line in format_operation_execution_preview(worker_tool):
             print(f"     {detail_line}")
+
+
+def _configure_stage_operation(
+    stage_id: str,
+    selector: str | None,
+    session: PromptSession[str],
+    dispatch: Callable[[Sequence[str] | None], object],
+) -> None:
+    """Open the configured adapter editor for an operation in the active stage."""
+    from prompt_toolkit.shortcuts import radiolist_dialog
+    from vre.core.operations import list_stage_operations
+
+    operations = list_stage_operations(stage_id)
+    if not operations:
+        print(f"No registered operations for stage '{stage_id}'.")
+        return
+    selected = None
+    if selector:
+        matches = [
+            item for item in operations
+            if str(item["operation_id"]).casefold().startswith(selector.casefold())
+            or selector.casefold() in str(item["title"]).casefold()
+        ]
+        if len(matches) == 1:
+            selected = matches[0]
+        elif not matches:
+            print(f"No operation matches '{selector}'.")
+            return
+        else:
+            operations = matches
+    if selected is None:
+        values = [
+            (
+                str(item["operation_id"]),
+                f"{item['title']} · "
+                f"{_WORKER_TOOL_BY_OPERATION.get(str(item['operation_id']), 'Core-only')}",
+            )
+            for item in operations
+        ]
+        selected_id = radiolist_dialog(
+            title=f"CONFIGURE OPERATION // {stage_id}",
+            text="Select an operation. Core-only operations have no external tool profile.",
+            values=values,
+            default=values[0][0],
+        ).run()
+        if selected_id is None:
+            return
+        selected = next(
+            (item for item in operations if str(item["operation_id"]) == selected_id),
+            None,
+        )
+    if selected is None:
+        return
+    operation_id = str(selected["operation_id"])
+    tool_id = _WORKER_TOOL_BY_OPERATION.get(operation_id)
+    if tool_id is None:
+        print(
+            f"{selected['title']} is an Evidence-driven Core workflow; "
+            "it has no external tool or adapter to configure."
+        )
+        return
+    print(f"OPERATION CONFIGURATION // {operation_id}")
+    print(f"Tool: {tool_id} · Adapter options are shared with Worker execution.")
+    dispatch(["tools", "configure", tool_id])
 
 
 def _format_operation_catalog_output(output: str) -> str:
@@ -939,7 +1019,8 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
         "settings": "Configure assessment profile, operating mode, Scope and Stealth Strategy.",
         "scope": "Inspect Scope policy, target boundaries, history and action decisions.",
         "tools": "Configure tool options/profiles, inspect status and preview effective arguments.",
-        "operations": "List Core operations registered for this stage.",
+        "operations configure": "Choose an operation and configure its Worker-backed tool profile.",
+        "operations": "List Core operations; configure a selected operation's tool adapter.",
         "guide": "Show stage-specific command families and their execution boundaries.",
         "plan": (
             "Select an operation, collect its inputs, evaluate prerequisites and save "
@@ -2022,37 +2103,11 @@ def _guided_stage_task(
         print(f"Required Task target is missing: {target_key}.")
         return
 
-    third_party_raw = session.prompt([
-        ("class:prompt", "Third-party target? [yes/no; Enter = unknown] > ")
-    ]).strip().casefold()
-    if third_party_raw in {"yes", "y"}:
-        third_party = True
-    elif third_party_raw in {"no", "n"}:
-        third_party = False
-    elif third_party_raw in {"", "unknown", "u"}:
-        third_party = None
-    else:
-        print("Enter yes, no, or unknown for third-party status.")
-        return
-
-    action_category = str(
-        stored_plan["plan"].get("execution_gate", {}).get("action_category", "")
-    )
-    approval_default = action_category != "passive_collection"
-    approval_prompt = (
-        "Require explicit approval before start? [Y/n] > "
-        if approval_default else "Require explicit approval before start? [y/N] > "
-    )
-    approval_raw = session.prompt([("class:prompt", approval_prompt)]).strip().casefold()
-    if approval_raw in {"yes", "y"}:
-        approval_required = True
-    elif approval_raw in {"no", "n"}:
-        approval_required = False
-    elif approval_raw == "":
-        approval_required = approval_default
-    else:
-        print("Enter yes or no for the approval requirement.")
-        return
+    third_party_value = inputs.get("third_party")
+    third_party = third_party_value if type(third_party_value) is bool else None
+    # The operator's explicit run command is the start decision. Do not add
+    # an application-imposed approval gate or repeat settings already in Scope.
+    approval_required = False
 
     result = handoff_core_operation_plan(
         engagement_id=engagement_id,
@@ -2067,7 +2122,8 @@ def _guided_stage_task(
     )
     task = result["task"]
     _print_styled_text("TASK CREATED // HANDOFF COMPLETE\n")
-    print(f"Created Task: {task['task_id']}")
+    task_ref = str(task["task_id"])[:8]
+    print(f"Created Task: {task_ref}")
     print(f"Tool: {worker_tools[operation_id]} · Status: {task['status']}")
     if not start_after_handoff:
         print("Worker was not started; the Task is awaiting operator start.")
@@ -2077,16 +2133,7 @@ def _guided_stage_task(
         )
         return
 
-    start = session.prompt([
-        ("class:prompt", "Queue this Task for the Worker now? [y/N] > ")
-    ]).strip().casefold()
-    if start not in {"y", "yes"}:
-        print("Task remains awaiting operator start.")
-        _print_worker_handoff_guide(
-            stage_id, engagement_id, str(task["task_id"]),
-            worker_tools[operation_id], "awaiting_operator",
-        )
-        return
+    # The explicit run command queues the prepared Task without another prompt.
     from vre.core.tasks import TaskAction
     from vre.storage import transition_task_record
 
@@ -3478,6 +3525,8 @@ def run_shell(
     tree = _command_tree(parser)
     tree.setdefault("followups", {})
     tree.setdefault("results", {})
+    tree.setdefault("operations", {})
+    tree["operations"]["configure"] = None
     tree.setdefault("task", {})
     tree["task"].update({
         "list": None, "open": None, "show": None, "results": None, "events": None,
@@ -3670,6 +3719,21 @@ def run_shell(
             selected_stage = _guided_stage_followups(None, session, dispatch)
             if selected_stage is not None:
                 active_stage_id = selected_stage
+            continue
+        if command == "operations configure" or command.startswith("operations configure "):
+            operation_arguments = shlex.split(command)[2:]
+            if active_stage_id is None:
+                print("Open a lifecycle stage first with 'stage open <stage_id>'.")
+            elif len(operation_arguments) > 1:
+                print("Usage: operations configure [operation_id]")
+            else:
+                run_shell_action(
+                    _configure_stage_operation,
+                    active_stage_id,
+                    operation_arguments[0] if operation_arguments else None,
+                    session,
+                    dispatch,
+                )
             continue
         if command in {"operations status", "operations watch"}:
             if command.endswith("status"):

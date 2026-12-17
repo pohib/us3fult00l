@@ -2373,7 +2373,7 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             assert "accepted" in review_history
             assert app.query_one("#planner-target", Input).value == "192.0.2.10"
             assert app.query_one("#planner-tool-select", Select).value == "nmap"
-            assert app.query_one("#planner-approval", Select).value == "true"
+            assert app.query_one("#planner-approval", Select).value == "false"
             app.query_one("#planner-priority", Select).value = "75"
             app.query_one("#planner-handoff-confirm", Input).value = "HANDOFF"
             app.query_one("#main").scroll_to_widget(
@@ -2385,6 +2385,7 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             assert "planner-task-1" in app.notice
             assert "execution was not started" in app.notice.lower()
             assert handoff_calls[0]["priority"] == 75
+            assert handoff_calls[0]["approval_required"] is False
 
             app.query_one("#planner-artifact-select", Select).value = "artifact-1"
             app.query_one("#planner-review-decision", Select).value = "accepted"
@@ -3842,7 +3843,7 @@ def test_textual_workspace_exposes_campaign_start_and_assessment_navigation() ->
     asyncio.run(scenario())
 
 
-def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context() -> None:
+def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context(monkeypatch) -> None:
     async def scenario() -> None:
         context = _ContextService()
         created = {"projects": [], "engagements": []}
@@ -3893,6 +3894,13 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context() -> None
 
             app._select_assessment_stage("external_reconnaissance")
             assert not app.query_one("#stage-open-planner", Button).disabled
+            selected_tool_ids = []
+            monkeypatch.setattr(app, "action_show_tools", lambda: None)
+            monkeypatch.setattr(
+                app, "_select_tool", lambda tool_id: selected_tool_ids.append(tool_id)
+            )
+            app._open_selected_stage_tool()
+            assert selected_tool_ids == ["nmap"]
             from vre.cli.tui import _ASSESSMENT_STAGES, _stage_operation_records
 
             stage = next(

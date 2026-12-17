@@ -3753,7 +3753,7 @@ class OperatorWorkspaceApp(App[None]):
                         yield Select(
                             [(self._tr("Approval required"), "true"),
                              (self._tr("No additional approval"), "false")],
-                            value="true", allow_blank=False, id="planner-approval",
+                            value="false", allow_blank=False, id="planner-approval",
                         )
                         yield Select(
                             [(self._tr("Third-party unknown"), "unknown"),
@@ -4747,6 +4747,18 @@ class OperatorWorkspaceApp(App[None]):
             WORKER_TOOL_BY_OPERATION,
             format_operation_execution_preview,
         )
+        strategy = getattr(self.active_engagement, "stealth_strategy", None)
+        if strategy is not None:
+            detail += (
+                "\n\n"
+                + self._tr("Stealth Strategy (assessment setting)")
+                + f": {strategy.profile} / {strategy.execution_mode}"
+                + "\n"
+                + self._tr(
+                    "Effective argv below is adapter-generated; Stealth Strategy "
+                    "is not itself a scanner flag preset."
+                )
+            )
         if available:
             operation_details = []
             for item in available:
@@ -5927,6 +5939,25 @@ class OperatorWorkspaceApp(App[None]):
             status_widget.update("\n".join(lines))
         except (OSError, RuntimeError, ValueError) as exc:
             status_widget.update(f"{self._tr('Adapter status check failed')}: {exc}")
+
+    def _open_selected_stage_tool(self) -> None:
+        """Open the selected operation's actual adapter profile in the Tools view."""
+        from vre.application.operation_execution import WORKER_TOOL_BY_OPERATION
+
+        operation_id = str(self.query_one("#stage-operation", Select).value)
+        tool_id = WORKER_TOOL_BY_OPERATION.get(operation_id)
+        self.action_show_tools()
+        if tool_id is None:
+            self._set_notice(
+                self._tr(
+                    "The selected operation is Core-only; the complete tool catalog is open."
+                )
+            )
+            return
+        self._select_tool(tool_id)
+        self._set_notice(
+            f"{self._tr('Operation tool profile selected')}: {tool_id}"
+        )
 
     def _select_tool(self, tool_id: str) -> None:
         item = next(
@@ -8508,7 +8539,7 @@ class OperatorWorkspaceApp(App[None]):
         elif button_id == "stage-open-assets":
             self.action_show_assets()
         elif button_id == "stage-open-tools":
-            self.action_show_tools()
+            self._open_selected_stage_tool()
         elif button_id == "stage-open-reports":
             self.action_show_reports()
         elif button_id == "stage-open-scope":
