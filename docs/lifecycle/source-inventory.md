@@ -1,9 +1,9 @@
 # Lifecycle source inventory (DOC-01)
 
-**Audit ref:** `main` at `a41d6442fb7d7cbc20d5df2c90411a6f93a1e79c`  
-**Baseline audit date:** 2026-12-17  
-**Implementation delta reviewed:** 2026-12-17 (five bounded Worker integrations, PoC identity/revision/static-validation slice, Core operation-plan evidence-gap projection, and latest CI verified)  
-**Purpose:** establish traceable source evidence before writing the canonical stage specifications. This is a bounded repository audit, not a claim that every implementation path has been exhaustively tested.
+**Audit ref:** `main` at `3954be13061888a3f4bc1043dc65d25c5a3ef12b`  
+**Baseline audit date:** 2026-12-17; current delta audited 2026-12-18  
+**Implementation delta reviewed:** 2026-12-18 (23 Core operations, five Worker integrations, Stage Hub/CLI Shell audit, timeout partial-output gap, tool-profile usability gaps, read-only assistant mode status, and CI run 50155647447)  
+**Purpose:** establish traceable source evidence before writing the canonical stage specifications. For the latest concise repository-wide status and confirmed operator UX gaps, see [current-state-audit.md](../current-state-audit.md). This remains a bounded source inventory, not a claim that every implementation path has been exhaustively tested.
 
 ## Status vocabulary
 
