@@ -155,3 +155,18 @@ def test_nmap_adapter_applies_saved_profile_and_explicit_run_overrides(tmp_path)
     )
     assert "-T1" in overridden.args
     assert "-sV" not in overridden.args
+
+def test_tool_profile_accepts_arp_discovery_and_host_timeout(tmp_path):
+    capability = _nmap_capability()
+    store = ToolOptionProfileStore(tmp_path / "profiles.json")
+
+    saved = store.save_profile(
+        capability,
+        {"arp_discovery": True, "host_timeout": "45s"},
+    )
+
+    assert saved == {"arp_discovery": True, "host_timeout": "45s"}
+    assert store.get_profile("nmap") == saved
+
+    with pytest.raises(ValueError, match="host_timeout"):
+        store.save_profile(capability, {"host_timeout": "45 seconds"})
