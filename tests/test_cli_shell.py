@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import re
 
 from prompt_toolkit.document import Document
 
@@ -907,15 +908,18 @@ def test_stage_activity_shows_stage_plans_and_shared_engagement_records(
     _list_stage_activity("external_reconnaissance")
 
     output = capsys.readouterr().out
-    assert "Plans: 1" in output
-    assert "Tasks: 1" in output
-    assert "Findings: 1" in output
-    assert "Engagement evidence records: 2" in output
-    assert "Latest plan: Service inventory · needs_prerequisites" in output
-    assert "Unresolved prerequisites: network_target" in output
-    assert "LATEST PLANNER REFRESH // WORKER COMPLETION" in output
-    assert "Candidates: 4  ·  Ready: 2" in output
-    assert "network.dns_resolution: ready_for_analysis" in output
+    # Stage activity intentionally styles headings, labels and values separately.
+    # Assert on the readable terminal text rather than ANSI escape boundaries.
+    plain_output = re.sub(r"\\x1b\\[[0-9;]*m", "", output)
+    assert "Plans: 1" in plain_output
+    assert "Tasks: 1" in plain_output
+    assert "Findings: 1" in plain_output
+    assert "Engagement evidence records: 2" in plain_output
+    assert "Latest plan: Service inventory · needs_prerequisites" in plain_output
+    assert "Unresolved prerequisites: network_target" in plain_output
+    assert "LATEST PLANNER REFRESH // WORKER COMPLETION" in plain_output
+    assert "Candidates: 4  ·  Ready: 2" in plain_output
+    assert "network.dns_resolution: ready_for_analysis" in plain_output
 
 
 def test_shell_stage_completion_exposes_operation_discovery():
