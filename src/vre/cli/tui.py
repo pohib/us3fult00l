@@ -3762,6 +3762,7 @@ class OperatorWorkspaceApp(App[None]):
                         )
                     yield Button(self._tr("Create Task from ready plan"), id="planner-handoff",
                         variant="warning")
+                    yield Static("", id="planner-handoff-guide")
                     yield Static("", id="planner-task-results")
                     yield Label(self._tr("Artifact review"), id="planner-review-title",
                         classes="section-title")
@@ -5762,10 +5763,31 @@ class OperatorWorkspaceApp(App[None]):
             )
             self._set_notice(
                 f"{self._tr('Task created; execution was not started')}: "
-                f"{result['task']['task_id']} · "
+                f"{str(result['task']['task_id'])[:8]} · "
                 f"{self._tr(str(result['task']['status']))}"
             )
             self._select_operation_plan(str(plan_id))
+            from vre.application.worker_handoff import worker_handoff_guide_lines
+
+            operation = next(
+                (
+                    item for item in self.operation_loader()
+                    if item["operation_id"] == stored["operation_id"]
+                ),
+                {},
+            )
+            stage_id = str(
+                operation.get("phase") or stored.get("stage_id") or "unknown"
+            )
+            guide = worker_handoff_guide_lines(
+                stage_id,
+                engagement_id,
+                str(result["task"]["task_id"]),
+                str(tool_id),
+                str(result["task"]["status"]),
+                include_tui=True,
+            )
+            self.query_one("#planner-handoff-guide", Static).update("\\n".join(guide))
         except (OSError, RuntimeError, ValueError, KeyError) as exc:
             self._set_notice(f"{self._tr('Task handoff failed')}: {exc}")
 

@@ -1,0 +1,50 @@
+"""Regression tests for deployment-aware Worker handoff guides."""
+
+from vre.application.worker_handoff import worker_handoff_guide_lines
+
+
+def test_native_worker_handoff_guide_contains_stage_and_task_manager_commands():
+    lines = worker_handoff_guide_lines(
+        "external_reconnaissance",
+        "engagement-123",
+        "12345678-1234-5678-1234-567812345678",
+        "nmap",
+        "awaiting_operator",
+        database_url="postgresql://aptt@127.0.0.1:5432/aptt",
+        include_tui=True,
+    )
+    rendered = "\n".join(lines)
+    assert "WORKER HANDOFF GUIDE // external_reconnaissance" in rendered
+    assert "task start 12345678" in rendered
+    assert "aptt worker --engagement-id engagement-123" in rendered
+    assert "task artifacts 12345678" in rendered
+    assert "TUI Task Manager" in rendered
+
+
+def test_compose_worker_handoff_guide_uses_persistent_worker_service():
+    lines = worker_handoff_guide_lines(
+        "external_reconnaissance",
+        "engagement-compose",
+        "12345678-1234-5678-1234-567812345678",
+        "nmap",
+        "queued",
+        database_url="postgresql+psycopg://aptt:secret@postgres:5432/aptt",
+    )
+    rendered = "\n".join(lines)
+    assert "Docker Compose" in rendered
+    assert "docker compose logs -f worker" in rendered
+    assert "docker compose up -d worker" in rendered
+    assert "docker compose run --rm worker aptt worker --once" in rendered
+    assert "aptt worker --engagement-id" not in rendered
+
+
+def test_approval_state_shows_approval_command_without_adding_a_policy():
+    lines = worker_handoff_guide_lines(
+        "vulnerability_research",
+        "engagement-456",
+        "abcdef12-1234-5678-1234-567812345678",
+        "nuclei",
+        "awaiting_approval",
+        database_url="",
+    )
+    assert "Approve the Task: task approve abcdef12" in lines

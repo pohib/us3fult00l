@@ -1915,47 +1915,13 @@ def _guided_stage_followups(
 def _print_worker_handoff_guide(
     stage_id: str, engagement_id: str, task_id: str, tool_id: str, status: str
 ) -> None:
-    """Print the exact Worker and Task Manager workflow immediately after handoff."""
-    task_ref = task_id[:8]
-    print(f"WORKER HANDOFF GUIDE // {stage_id}")
-    print(f"Task: {task_ref} · Tool: {tool_id} · State: {status}")
-    if status == "awaiting_operator":
-        print(f"Start the Task: task start {task_ref}")
-    elif status == "awaiting_approval":
-        print(f"Approve the Task: task approve {task_ref}")
-    elif status in {"queued", "running"}:
-        print("The Task is queued or already claimed; no additional start action is needed.")
-    else:
-        print(f"Inspect the current Task state before proceeding: task open {task_ref}")
-    database_url = os.environ.get("APTT_DATABASE_URL", "")
-    compose_deployment = "postgres:5432" in database_url
-    if compose_deployment:
-        print("Deployment: Docker Compose. The 'worker' service is the persistent queue consumer.")
-        print("Check Worker: docker compose ps worker")
-        print("Worker logs:  docker compose logs -f worker")
-        print("Start if stopped: docker compose up -d worker")
-        print("Run one Task:")
-        print(
-            "  docker compose run --rm worker aptt worker --once "
-            f"--engagement-id {engagement_id}"
-        )
-    else:
-        print("Deployment: native/source. Start a persistent Worker in another terminal:")
-        print(f"  aptt worker --engagement-id {engagement_id}")
-        print("Run at most one queued Task:")
-        print(f"  aptt worker --once --engagement-id {engagement_id}")
-    print("Monitor progress:       task watch")
-    print(f"Open details/history:    task open {task_ref}")
-    print(f"Inspect lifecycle events: task events {task_ref}")
-    print(f"Inspect normalized data:  task results {task_ref}")
-    print(f"Inspect raw artifacts:    task artifacts {task_ref}")
-    print(
-        f"Inspect errors:           task show {task_ref}; "
-        f"check stderr/partial artifacts with 'task artifacts {task_ref}'"
-    )
-    print(f"Cancel:                   task cancel {task_ref}")
-    print(f"Retry after failure:      task retry {task_ref}")
-    print(f"Stage activity:           stage {stage_id} activity")
+    """Print the shared deployment-aware Worker and Task Manager guide."""
+    from vre.application.worker_handoff import worker_handoff_guide_lines
+
+    for line in worker_handoff_guide_lines(
+        stage_id, engagement_id, task_id, tool_id, status
+    ):
+        print(line)
 
 
 def _guided_stage_task(

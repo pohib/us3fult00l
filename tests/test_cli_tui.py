@@ -2383,6 +2383,13 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             await pilot.pause()
             assert "planner-task-1" in app.notice
             assert "execution was not started" in app.notice.lower()
+            handoff_guide = str(
+                app.query_one("#planner-handoff-guide", Static).render()
+            )
+            assert "WORKER HANDOFF GUIDE // external_reconnaissance" in handoff_guide
+            assert "task start planner-task-1" in handoff_guide
+            assert "task artifacts planner-task-1" in handoff_guide
+            assert "TUI Task Manager" in handoff_guide
             assert handoff_calls[0]["priority"] == 75
             assert handoff_calls[0]["approval_required"] is False
 
