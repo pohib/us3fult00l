@@ -2081,7 +2081,10 @@ def test_worker_persists_partial_stdout_and_stderr_before_task_finalization(monk
         task_id="12345678-1234-5678-1234-567812345678",
         attempt=2,
     )
-    failure = RuntimeError("Nmap timed out")
+    class PartialFailure(RuntimeError):
+        partial_result: SimpleNamespace
+
+    failure = PartialFailure("Nmap timed out")
     failure.partial_result = SimpleNamespace(
         stdout=b"partial Nmap XML",
         stderr=b"WARNING: partial diagnostic",
