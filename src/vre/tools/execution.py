@@ -327,6 +327,8 @@ class NmapExecutionService:
         service_version: bool | None = None,
         default_scripts: bool | None = None,
         os_detection: bool | None = None,
+        arp_discovery: bool | None = None,
+        host_timeout: str | None = None,
     ) -> NmapExecutionResult:
         """Backward-compatible entry point for the original quick TCP profile."""
         return await self.run_discovery_profile(
