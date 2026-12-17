@@ -6123,7 +6123,9 @@ def sync_engagement_evidence_gaps(
     normalized_actor = actor.strip()
     if not normalized_actor or len(normalized_actor) > 256:
         raise ValueError("Evidence gap actor must contain 1 to 256 characters.")
-    if source_record_type not in {"scan_report", "kubernetes_assessment_analysis"}:
+    if source_record_type not in {
+        "scan_report", "kubernetes_assessment_analysis", "core_operation_plan"
+    }:
         raise ValueError("Unsupported evidence gap source record type.")
     if not source_record_id.strip() or len(source_record_id) > 128:
         raise ValueError("Evidence gap source record ID must contain 1 to 128 characters.")
@@ -6887,6 +6889,52 @@ def save_core_operation_plan(
                 plan_id, engagement_id, operation_id, entry_point,
                 request_payload, plan_payload, digest, actor, now.isoformat(),
             ),
+        )
+    missing_prerequisites = plan.get("missing_prerequisites", [])
+    if not isinstance(missing_prerequisites, list):
+        raise ValueError("Core operation plan missing prerequisites must be a list.")
+    evidence_gaps: list[dict[str, object]] = []
+    domain = operation_id.split(".", 1)[0][:64] or "general"
+    for prerequisite in missing_prerequisites:
+        if not isinstance(prerequisite, dict) or prerequisite.get("kind") != "evidence":
+            continue
+        key = str(prerequisite.get("key") or "").strip()
+        if not key:
+            raise ValueError("Core operation evidence prerequisites require a key.")
+        identity = hashlib.sha256(
+            f"{engagement_id}\\0{operation_id}\\0{key}".encode("utf-8")
+        ).hexdigest()[:32]
+        description = str(prerequisite.get("description") or key)
+        evidence_gaps.append({
+            "gap_id": f"opgap-{identity}",
+            "domain": domain,
+            "source_type": "core_operation_plan",
+            "source_ref": f"core-plan:{plan_id}",
+            "gap_type": "operation_prerequisite",
+            "status": "unresolved",
+            "required_evidence": [key],
+            "conditions": [{
+                "type": "missing_operation_prerequisite",
+                "description": description,
+            }],
+            "provenance": {
+                "plan_id": plan_id,
+                "operation_id": operation_id,
+                "entry_point": entry_point,
+                "plan_sha256": digest,
+                "prerequisite_key": key,
+                "automatic_resolution": False,
+            },
+            "confirmation_status": "not_confirmed",
+        })
+    if evidence_gaps:
+        sync_engagement_evidence_gaps(
+            engagement_id,
+            evidence_gaps,
+            source_record_type="core_operation_plan",
+            source_record_id=plan_id,
+            source_record_sha256=digest,
+            actor=actor,
         )
     return {
         "plan_id": plan_id,

@@ -53,6 +53,8 @@ from vre.storage import (
     list_asset_relationships,
     list_assets,
     list_engagement_stealth_strategy_events,
+    list_engagement_evidence_gaps,
+    save_core_operation_plan,
     list_engagements,
     list_finding_events,
     list_reports,
@@ -3740,3 +3742,65 @@ def test_kubernetes_inventory_persists_only_unambiguous_controller_edges() -> No
         if item.relationship_type == "manages_pod"
     }
     assert managed_child_uids == {uid(9104), uid(9105)}
+
+
+
+def test_core_operation_plan_missing_evidence_is_persisted_as_engagement_gap() -> None:
+    project = create_project("Core operation evidence gaps")
+    engagement = create_engagement(
+        project.project_id,
+        "Operation prerequisite projection",
+        scope_mode="unscoped",
+    )
+    plan = {
+        "engagement_id": engagement.engagement_id,
+        "selected_operation": "network.service_inventory",
+        "entry_point": "network_target",
+        "missing_prerequisites": [
+            {
+                "kind": "evidence",
+                "key": "network.hosts",
+                "description": "A verified host inventory is required.",
+            },
+            {
+                "kind": "input",
+                "key": "target",
+                "description": "An explicit target is required.",
+            },
+        ],
+    }
+
+    first = save_core_operation_plan(
+        engagement.engagement_id,
+        request={"operation_id": "network.service_inventory"},
+        plan=plan,
+        created_by="test-analyst",
+    )
+    gaps = list_engagement_evidence_gaps(engagement.engagement_id)
+
+    assert len(gaps) == 1
+    gap = gaps[0]
+    assert gap["domain"] == "network"
+    assert gap["source_type"] == "core_operation_plan"
+    assert gap["source_ref"] == f"core-plan:{first['plan_id']}"
+    assert gap["gap_type"] == "operation_prerequisite"
+    assert gap["required_evidence"] == ["network.hosts"]
+    assert gap["status"] == "unresolved"
+    assert gap["confirmation_status"] == "not_confirmed"
+    assert gap["provenance"]["plan_id"] == first["plan_id"]
+    assert gap["provenance"]["plan_sha256"] == first["plan_sha256"]
+    assert gap["provenance"]["automatic_resolution"] is False
+
+    second = save_core_operation_plan(
+        engagement.engagement_id,
+        request={"operation_id": "network.service_inventory", "revision": 2},
+        plan=plan,
+        created_by="test-analyst",
+    )
+    refreshed = list_engagement_evidence_gaps(engagement.engagement_id)
+
+    assert len(refreshed) == 1
+    assert refreshed[0]["gap_id"] == gap["gap_id"]
+    assert refreshed[0]["occurrence_count"] == 2
+    assert refreshed[0]["latest_source_record_id"] == second["plan_id"]
+    assert refreshed[0]["status"] == "unresolved"
