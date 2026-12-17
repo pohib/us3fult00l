@@ -129,6 +129,16 @@ class OutputLimitExceeded(ExecutionError):
         self.partial_result = partial_result
 
 
+class ExecutionCancelled(asyncio.CancelledError):
+    """Cancellation carrying the bounded output captured before process termination."""
+
+    def __init__(
+        self, message: str, *, partial_result: ProcessResult | None = None
+    ) -> None:
+        super().__init__(message)
+        self.partial_result = partial_result
+
+
 def locate_executable(binary_name: str, *, tool_id: str) -> ToolAvailability:
     """Resolve an executable without invoking a shell or guessing install paths."""
     path = shutil.which(binary_name)
@@ -399,8 +409,10 @@ class SubprocessExecutor:
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
-            exc.partial_result = partial_result()
-            raise
+            raise ExecutionCancelled(
+                "Process execution was cancelled.",
+                partial_result=partial_result(),
+            ) from exc
 
         finished_at = datetime.now(UTC)
         return ProcessResult(
