@@ -1146,7 +1146,12 @@ def test_shell_output_preserves_command_colors_without_blanket_green(monkeypatch
         print("\033[31merror\033[0m")
     shell_module.run_shell(_build_parser(), dispatch)
     assert len(rendered) == 1
-    assert rendered[0].value == "ordinary output\n\033[31merror\033[0m\n"
+    output = rendered[0].value
+    assert "COMMAND // projects list" in output
+    assert "ordinary output" in output
+    assert "\033[38;5;223m" in output
+    assert "\033[38;5;196merror" in output
+    assert "\033[38;5;114m" not in output
 
 def test_shell_guides_review_of_completed_core_task_artifact(monkeypatch, capsys):
     import hashlib
@@ -1205,3 +1210,93 @@ def test_shell_guides_review_of_completed_core_task_artifact(monkeypatch, capsys
         '--evidence-category', 'network.service_inventory',
         '--rationale', 'Reviewed service inventory',
     ]]
+
+def test_shell_run_passes_the_newly_created_plan_to_task_handoff(
+    monkeypatch, tmp_path
+):
+    from vre.cli import shell as shell_module
+
+    commands = iter(["stage open external_reconnaissance", "run", "exit"])
+    calls = []
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    def fake_plan(stage_id, _session, _dispatch, *, plan_result):
+        assert stage_id == "external_reconnaissance"
+        plan_result.append("new-plan-id")
+
+    def fake_task(stage_id, _session, *, start_after_handoff=False, plan_id=None):
+        calls.append((stage_id, start_after_handoff, plan_id))
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+    monkeypatch.setattr(shell_module, "_guided_stage_plan", fake_plan)
+    monkeypatch.setattr(shell_module, "_guided_stage_task", fake_task)
+
+    dispatched = []
+    shell_module.run_shell(
+        _build_parser(),
+        lambda args: dispatched.append(list(args or [])),
+    )
+
+    assert dispatched == [["stages", "open", "external_reconnaissance"]]
+    assert calls == [("external_reconnaissance", True, "new-plan-id")]
+
+
+def test_shell_plan_output_is_a_short_human_readable_summary():
+    import json
+
+    from vre.cli.shell import _format_shell_result
+
+    output = _format_shell_result(
+        ["operations", "plan"],
+        json.dumps({
+            "selected_operation": "network.service_inventory",
+            "selected_phase": "external_reconnaissance",
+            "entry_point": "ip",
+            "status": "ready_for_analysis",
+            "execution_gate": {
+                "action_category": "active_scanning",
+                "scope_mode": "unscoped",
+            },
+            "missing_prerequisites": [],
+            "expected_evidence": ["network.hosts", "network.services"],
+            "stealth_strategy": {"large": "internal details"},
+        }),
+    )
+
+    assert "PLAN SAVED // NOT EXECUTED" in output
+    assert "network.service_inventory" in output
+    assert "Scope mode: unscoped" in output
+    assert "Next: run" in output
+    assert "stealth_strategy" not in output
+
+
+def test_shell_operations_list_renders_operation_cards():
+    import json
+
+    from vre.cli.shell import _format_shell_result
+
+    output = _format_shell_result(
+        ["operations", "list", "--stage", "external_reconnaissance"],
+        json.dumps([{
+            "operation_id": "network.service_inventory",
+            "title": "Network service inventory",
+            "summary": "Inventory reachable services.",
+            "phase": "external_reconnaissance",
+            "entry_points": ["ip", "cidr"],
+            "expected_evidence": ["network.hosts", "network.services"],
+        }]),
+    )
+
+    assert "OPERATIONS // 1 REGISTERED" in output
+    assert "Network service inventory" in output
+    assert "Inventory reachable services." in output
+    assert "Evidence produced: network.hosts, network.services" in output

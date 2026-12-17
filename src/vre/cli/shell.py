@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shlex
 import sys
 from collections.abc import Callable, Sequence
@@ -262,7 +263,35 @@ class _CommandLexer:
         return get_line
 
 
-def _list_stage_operations(stage_id: str) -> None:
+
+def _print_styled_text(output: str) -> None:
+    """Apply consistent stage/help colors while keeping ordinary text neutral."""
+    rendered: list[str] = []
+    for line in output.splitlines(keepends=True):
+        content = line.rstrip("\r\n")
+        folded = content.casefold()
+        if content.startswith((
+            "APTT STAGE", "OPERATIONS //", "STAGE ACTIVITY", "COMMAND //"
+        )):
+            color = "\033[38;5;203m"
+        elif any(
+            token in folded
+            for token in ("error", "failed", "invalid", "denied", "aborted")
+        ):
+            color = "\033[38;5;196m"
+        elif any(
+            token in folded
+            for token in ("succeeded", "success", "queued", "accepted", "satisfied")
+        ):
+            color = "\033[38;5;114m"
+        else:
+            color = "\033[38;5;223m"
+        ending = "\n" if line.endswith("\n") else ""
+        rendered.append(f"{color}{content}\033[0m{ending}")
+    print_formatted_text(ANSI("".join(rendered)), style=_STYLE, end="")
+
+
+def _list_stage_operations_plain(stage_id: str) -> None:
     """Show only the Core operations registered for a lifecycle stage."""
     from vre.core.operations import list_stage_operations
 
@@ -303,12 +332,19 @@ def _list_stage_operations(stage_id: str) -> None:
             print(f"     Produces evidence: {', '.join(map(str, expected))}")
 
 
-def _print_stage_help(stage_id: str, topic: str | None = None) -> None:
+def _list_stage_operations(stage_id: str) -> None:
+    output = StringIO()
+    with redirect_stdout(output):
+        _list_stage_operations_plain(stage_id)
+    _print_styled_text(output.getvalue())
+
+
+def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
     """Show the commands available in the active lifecycle-stage context."""
     commands = {
         "operations": "List Core operations registered for this stage.",
-        "plan": "Select an operation, collect its required inputs and create a plan.",
-        "run": "Plan an operation, review the handoff and continue through Task workflow.",
+        "plan": "Prepare and save an operation plan. Does not create or start a Task.",
+        "run": "Prepare a plan, create its Task, then offer operator start and policy gates.",
         "task": (
             "Manage stage Tasks; use task review to accept or reject "
             "completed artifacts as Evidence."
@@ -337,15 +373,22 @@ def _print_stage_help(stage_id: str, topic: str | None = None) -> None:
     if topic is None:
         print("\nExamples:")
         print("  operations    List operations available in this stage")
-        print("  plan          Select an operation and prepare its plan")
-        print("  run           Plan and continue to Task handoff")
+        print("  plan          Prepare/save a plan only; no Worker execution")
+        print("  run           Prepare plan -> create Task -> optional operator start")
         print("  task          Review Tasks associated with this stage")
         print("  activity      Review plans, findings and evidence")
         print("  back          Return to the global APTT Shell")
         print("\nUse 'help <command>' for a focused command description.")
 
 
-def _list_stage_activity(stage_id: str) -> None:
+def _print_stage_help(stage_id: str, topic: str | None = None) -> None:
+    output = StringIO()
+    with redirect_stdout(output):
+        _print_stage_help_plain(stage_id, topic)
+    _print_styled_text(output.getvalue())
+
+
+def _list_stage_activity_plain(stage_id: str) -> None:
     """Summarize one stage's plans and its shared Engagement activity."""
     from vre.application.context import WorkspaceContextService
     from vre.core.operations import list_stage_operations
@@ -403,7 +446,16 @@ def _list_stage_activity(stage_id: str) -> None:
             )
 
 
-def _guided_stage_plan(stage_id: str, session, dispatch) -> None:
+def _list_stage_activity(stage_id: str) -> None:
+    output = StringIO()
+    with redirect_stdout(output):
+        _list_stage_activity_plain(stage_id)
+    _print_styled_text(output.getvalue())
+
+
+def _guided_stage_plan(
+    stage_id: str, session, dispatch, *, plan_result: list[str] | None = None
+) -> None:
     """Collect Core operation inputs interactively without exposing UUIDs or JSON flags."""
     from vre.core.operations import list_stage_operations
 
@@ -412,7 +464,7 @@ def _guided_stage_plan(stage_id: str, session, dispatch) -> None:
         print("No registered Core operations for this stage yet.")
         return
 
-    print("AVAILABLE OPERATIONS")
+    _print_styled_text("OPERATIONS // SELECT ONE\n")
     for index, item in enumerate(operations, start=1):
         print(f"  {index}. {item['title']} [{item['operation_id']}]")
         summary = item.get("summary")
@@ -449,7 +501,7 @@ def _guided_stage_plan(stage_id: str, session, dispatch) -> None:
     elif len(entry_points) == 1:
         entry_point = str(entry_points[0])
     else:
-        print("ENTRY POINTS")
+        _print_styled_text("ENTRY POINTS\n")
         for index, value in enumerate(entry_points, start=1):
             print(f"  {index}. {value}")
         choice = session.prompt([("class:prompt", "Entry point [1] > ")]).strip()
@@ -487,16 +539,44 @@ def _guided_stage_plan(stage_id: str, session, dispatch) -> None:
             return
         inputs[key] = answer
 
-    print(f"Planning: {operation['title']}")
+    print(f"PLAN PREPARATION // {operation['title']}")
     dispatch([
         "operations", "plan",
         "--operation-id", str(operation["operation_id"]),
         "--entry-point", entry_point,
         "--inputs-json", json.dumps(inputs, ensure_ascii=False),
     ])
+    if plan_result is not None:
+        try:
+            from vre.application.context import WorkspaceContextService
+            from vre.storage import list_core_operation_plans
+
+            active = WorkspaceContextService().restore().engagement
+            if active is not None:
+                candidates = list_core_operation_plans(
+                    str(active.engagement_id), limit=100
+                )
+                for candidate in candidates:
+                    request = candidate.get("request", {})
+                    if (
+                        candidate.get("operation_id") == operation["operation_id"]
+                        and isinstance(request, dict)
+                        and request.get("entry_point") == entry_point
+                        and request.get("inputs") == inputs
+                    ):
+                        plan_result.append(str(candidate["plan_id"]))
+                        break
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError):
+            pass
 
 
-def _guided_stage_task(stage_id: str, session, *, start_after_handoff: bool = False) -> None:
+def _guided_stage_task(
+    stage_id: str,
+    session,
+    *,
+    start_after_handoff: bool = False,
+    plan_id: str | None = None,
+) -> None:
     """Create a Task from a ready stage plan; optionally queue it after confirmation."""
     from vre.application.context import WorkspaceContextService
     from vre.core.operations import list_core_operations
@@ -532,7 +612,8 @@ def _guided_stage_task(stage_id: str, session, *, start_after_handoff: bool = Fa
     plans = list_core_operation_plans(engagement_id, limit=100)
     ready = [
         item for item in plans
-        if item["operation_id"] in operations
+        if (plan_id is None or str(item.get("plan_id")) == plan_id)
+        and item["operation_id"] in operations
         and item["operation_id"] in worker_tools
         and isinstance(item.get("plan"), dict)
         and item["plan"].get("status") == "ready_for_analysis"
@@ -544,11 +625,16 @@ def _guided_stage_task(stage_id: str, session, *, start_after_handoff: bool = Fa
         )
         return
 
-    print("READY TASK PLANS")
+    if plan_id is not None:
+        _print_styled_text("TASK HANDOFF // USING THE PLAN JUST CREATED\n")
+    else:
+        _print_styled_text("READY TASK PLANS // SELECT A SAVED PLAN\n")
     for index, item in enumerate(ready, start=1):
         operation = operations[item["operation_id"]]
         print(f"  {index}. {operation['title']}")
-    selected = session.prompt([("class:prompt", "Select plan [1] > ")]).strip()
+    selected = "" if plan_id is not None else session.prompt(
+        [("class:prompt", "Select plan [1] > ")]
+    ).strip()
     if not selected:
         stored_plan = ready[0]
     elif selected.isdigit() and 1 <= int(selected) <= len(ready):
@@ -630,7 +716,8 @@ def _guided_stage_task(stage_id: str, session, *, start_after_handoff: bool = Fa
         third_party=third_party,
     )
     task = result["task"]
-    print(f"Created Task: {task['task_id']}")
+    _print_styled_text("TASK CREATED // HANDOFF COMPLETE\n")
+    print(f"Task: {task['task_id']}")
     print(f"Tool: {worker_tools[operation_id]} · Status: {task['status']}")
     if not start_after_handoff:
         print("Worker was not started. Review and start the Task from Task Manager.")
@@ -906,7 +993,7 @@ def _guided_task_action(action: str, session, dispatch) -> None:
         return f"{task_type} · {task.target} · {task.tool_id} · {status_of(task)}"
 
     if action == "list":
-        print("TASK MANAGER")
+        _print_styled_text("TASK MANAGER\n")
         for index, task in enumerate(tasks, start=1):
             print(f"  {index}. {label_of(task)}")
         return
@@ -947,7 +1034,7 @@ def _guided_task_action(action: str, session, dispatch) -> None:
         if not reviewable:
             print("No completed Core Task artifacts are awaiting review in this assessment.")
             return
-        print("COMPLETED CORE TASKS // ARTIFACT REVIEW")
+        _print_styled_text("COMPLETED CORE TASKS // ARTIFACT REVIEW\n")
         for index, item in enumerate(reviewable, start=1):
             candidate, _plan, operation, artifacts = item
             op_title = str(operation.get("title", "Core operation"))
@@ -962,14 +1049,14 @@ def _guided_task_action(action: str, session, dispatch) -> None:
             return
         candidate, plan, operation, artifacts = chosen
         if candidate.result:
-            print("WORKER RESULT // NOT YET ACCEPTED AS EVIDENCE")
+            _print_styled_text("WORKER RESULT // NOT YET ACCEPTED AS EVIDENCE\n")
             result_preview = json.dumps(
                 candidate.result, ensure_ascii=False, indent=2, default=str
             )
             print(result_preview[:8000])
             if len(result_preview) > 8000:
                 print("[Worker result preview truncated at 8000 characters.]")
-        print("CURRENT-ATTEMPT ARTIFACTS")
+        _print_styled_text("CURRENT-ATTEMPT ARTIFACTS\n")
         for index, item in enumerate(artifacts, start=1):
             artifact_name = str(item.get("name", "unnamed"))
             media_type = str(item.get("media_type", "unknown"))
@@ -1021,7 +1108,7 @@ def _guided_task_action(action: str, session, dispatch) -> None:
                 "'task artifacts' before running 'task review' again."
             )
             return
-        print("ARTIFACT CONTENT PREVIEW // INTEGRITY VERIFIED")
+        _print_styled_text("ARTIFACT CONTENT PREVIEW // INTEGRITY VERIFIED\n")
         preview = raw_content.decode("utf-8", errors="replace")
         print(preview[:12000])
         if len(preview) > 12000:
@@ -1176,6 +1263,114 @@ def _guided_task_action(action: str, session, dispatch) -> None:
     elif action == "cancel":
         print("Cancellation was recorded; a running Worker must acknowledge it.")
 
+
+def _format_shell_result(arguments: Sequence[str], output: str) -> str:
+    """Format CLI output for the persistent shell without blanket success coloring."""
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", output)
+    command = " ".join(str(item) for item in arguments)
+    description = {
+        "operations list": "Browse the registered Core operation catalog.",
+        "operations plan": "Evaluate prerequisites and save a plan; does not execute it.",
+        "operations refresh": "Rebuild follow-up candidates from verified Engagement evidence.",
+        "stages list": "Browse all available lifecycle stages.",
+        "stages open": "Enter a lifecycle stage and switch the Shell context.",
+        "projects list": "List saved projects.",
+    }.get(" ".join(str(item) for item in arguments[:2]), "")
+    body = plain.strip("\n")
+    if not body:
+        return ""
+    try:
+        payload = json.loads(body)
+    except (json.JSONDecodeError, TypeError):
+        payload = None
+
+    lines: list[str] = []
+    if command.startswith("operations list") and isinstance(payload, list):
+        lines.append(f"OPERATIONS // {len(payload)} REGISTERED")
+        for index, item in enumerate(payload, start=1):
+            if not isinstance(item, dict):
+                continue
+            lines.append(f"  {index}. {item.get('title', item.get('operation_id', 'Operation'))}")
+            lines.append(f"     ID: {item.get('operation_id', 'n/a')}")
+            if item.get("summary") or item.get("description"):
+                lines.append(f"     Purpose: {item.get('summary') or item.get('description')}")
+            if item.get("phase"):
+                lines.append(f"     Stage: {item['phase']}")
+            if item.get("action_category"):
+                lines.append(f"     Action: {item['action_category']}")
+            if item.get("entry_points"):
+                lines.append(f"     Inputs: {', '.join(map(str, item['entry_points']))}")
+            if item.get("expected_evidence"):
+                evidence = ", ".join(map(str, item["expected_evidence"]))
+                lines.append(f"     Evidence produced: {evidence}")
+    elif command.startswith("operations plan") and isinstance(payload, dict):
+        lines.extend([
+            "PLAN SAVED // NOT EXECUTED",
+            f"Operation: {payload.get('selected_operation', 'n/a')}",
+            f"Stage: {payload.get('selected_phase', 'n/a')}",
+            f"Entry point: {payload.get('entry_point', 'n/a')}",
+            f"Plan status: {payload.get('status', 'unknown')}",
+        ])
+        gate = payload.get("execution_gate", {})
+        if isinstance(gate, dict):
+            lines.append(f"Action: {gate.get('action_category', 'n/a')}")
+            lines.append(f"Scope mode: {gate.get('scope_mode', 'n/a')}")
+        missing = payload.get("missing_prerequisites", ())
+        if missing:
+            lines.append("Missing prerequisites:")
+            lines.extend(
+                f"  - {item.get('key', item) if isinstance(item, dict) else item}"
+                for item in missing
+            )
+        else:
+            lines.append("Prerequisites: satisfied for analysis")
+        evidence = payload.get("expected_evidence", ())
+        if evidence:
+            lines.append("Expected Evidence: " + ", ".join(map(str, evidence)))
+        lines.append(
+            "Next: run — create a Task from this plan and continue through policy checks."
+        )
+    elif isinstance(payload, dict):
+        lines.append("COMMAND RESULT")
+        for key, value in payload.items():
+            if isinstance(value, (dict, list)):
+                compact = json.dumps(value, ensure_ascii=False, default=str)
+                if len(compact) > 500:
+                    compact = compact[:497] + "..."
+                lines.append(f"{key.replace('_', ' ').title()}: {compact}")
+            else:
+                lines.append(f"{key.replace('_', ' ').title()}: {value}")
+    elif isinstance(payload, list):
+        lines.append(f"RESULTS // {len(payload)} ITEMS")
+        for item in payload:
+            lines.append("  - " + json.dumps(item, ensure_ascii=False, default=str))
+    else:
+        lines.extend(plain.rstrip().splitlines())
+
+    lines.insert(0, f"COMMAND // {command}")
+    if description:
+        lines.insert(1, description)
+    rendered_lines: list[str] = []
+    for line in lines:
+        folded = line.casefold()
+        if line.startswith((
+            "COMMAND //", "OPERATIONS //", "PLAN SAVED", "RESULTS //",
+            "COMMAND RESULT",
+        )):
+            color = "\033[38;5;203m"
+        elif any(token in folded for token in ("error", "failed", "invalid", "denied", "aborted")):
+            color = "\033[38;5;196m"
+        elif any(
+            token in folded
+            for token in ("succeeded", "success", "queued", "accepted", "satisfied")
+        ):
+            color = "\033[38;5;114m"
+        else:
+            color = "\033[38;5;223m"
+        rendered_lines.append(f"{color}{line}\033[0m")
+    return "\n".join(rendered_lines) + "\n"
+
+
 def run_shell(
     parser: argparse.ArgumentParser,
     dispatch: Callable[[Sequence[str] | None], object],
@@ -1192,8 +1387,6 @@ def run_shell(
         # Guided flows also retain direct stdin/stdout for their prompts.
         direct_output = (
             argv[:1] == ["info"]
-            or "-h" in argv
-            or "--help" in argv
             or argv[:2] in (["campaign", "start"], ["campaign", "open"])
             or argv[:2] == ["tools", "configure"]
         )
@@ -1211,21 +1404,16 @@ def run_shell(
                 dispatch_exit = exc
         rendered = output.getvalue()
         if rendered:
-            # Parse ANSI as formatted terminal output instead of writing escape
-            # sequences through a prompt_toolkit session's stdout abstraction.
-            print_formatted_text(
-                ANSI(rendered),
-                style=_STYLE,
-                end="",
-            )
+            rendered = _format_shell_result(argv, rendered)
+            print_formatted_text(ANSI(rendered), style=_STYLE, end="")
         if dispatch_exit is not None:
             raise dispatch_exit
         return result
 
-    def run_shell_action(action, *args) -> bool:
+    def run_shell_action(action, *args, **kwargs) -> bool:
         """Keep guided workflows and command dispatch cancellable in-place."""
         try:
-            action(*args)
+            action(*args, **kwargs)
             return True
         except SystemExit as exc:
             if exc.code not in (None, 0):
@@ -1318,11 +1506,21 @@ def run_shell(
             if len(stage_arguments) == 2 and stage_arguments[1] == "run":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
                     active_stage_id = stage_arguments[0]
-                    if run_shell_action(_guided_stage_plan, active_stage_id, session, dispatch):
-                        run_shell_action(
-                            _guided_stage_task, active_stage_id, session,
-                            start_after_handoff=True,
-                        )
+                    selected_plan: list[str] = []
+                    if run_shell_action(
+                        _guided_stage_plan, active_stage_id, session, dispatch,
+                        plan_result=selected_plan,
+                    ):
+                        if selected_plan:
+                            run_shell_action(
+                                _guided_stage_task, active_stage_id, session,
+                                start_after_handoff=True, plan_id=selected_plan[0],
+                            )
+                        else:
+                            print(
+                                "The new plan could not be matched to its saved record; "
+                                "Task handoff was stopped to avoid using an older plan."
+                            )
             elif len(stage_arguments) == 2 and stage_arguments[1] == "plan":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
                     active_stage_id = stage_arguments[0]
@@ -1370,11 +1568,21 @@ def run_shell(
             elif command == "plan":
                 run_shell_action(_guided_stage_plan, active_stage_id, session, dispatch)
             elif command == "run":
-                if run_shell_action(_guided_stage_plan, active_stage_id, session, dispatch):
-                    run_shell_action(
-                        _guided_stage_task, active_stage_id, session,
-                        start_after_handoff=True,
-                    )
+                selected_plan: list[str] = []
+                if run_shell_action(
+                    _guided_stage_plan, active_stage_id, session, dispatch,
+                    plan_result=selected_plan,
+                ):
+                    if selected_plan:
+                        run_shell_action(
+                            _guided_stage_task, active_stage_id, session,
+                            start_after_handoff=True, plan_id=selected_plan[0],
+                        )
+                    else:
+                        print(
+                            "The new plan could not be matched to its saved record; "
+                            "Task handoff was stopped to avoid using an older plan."
+                        )
             elif command == "task":
                 run_shell_action(_guided_stage_task, active_stage_id, session)
             else:
@@ -1384,37 +1592,36 @@ def run_shell(
             if active_stage_id is not None:
                 _print_stage_help(active_stage_id)
             else:
-                print(parser.format_help())
-                print("CLI SHELL BUILT-INS")
-                print("  help [command]  Show CLI or focused command help.")
-                print("  clear           Clear the terminal.")
-                print("  back            Return from a lifecycle stage to the global Shell.")
-                print("  exit / quit     Close CLI Shell.")
-                print(
-                    "  update          Run scripts/update.sh, refresh the installed "
-                    "APTT version, then reopen CLI Shell."
-                )
-                print(
-                    "  self-update     Alias for update. Built into CLI Shell; "
-                    "not a one-shot aptt command."
-                )
-                print(
-                    "Inside a lifecycle stage, use 'help' for stage commands "
-                    "and 'back' to return here."
-                )
+                help_output = StringIO()
+                with redirect_stdout(help_output):
+                    print(parser.format_help())
+                    print("CLI SHELL BUILT-INS")
+                    print("  help [command]  Show CLI or focused command help.")
+                    print("  clear           Clear the terminal.")
+                    print("  back            Return from a lifecycle stage to the global Shell.")
+                    print("  exit / quit     Close CLI Shell.")
+                    print(
+                        "  update          Run scripts/update.sh, refresh the installed "
+                        "APTT version, then reopen CLI Shell."
+                    )
+                    print(
+                        "  self-update     Alias for update. Built into CLI Shell; "
+                        "not a one-shot aptt command."
+                    )
+                    print(
+                        "Inside a lifecycle stage, use 'help' for stage commands "
+                        "and 'back' to return here."
+                    )
+                _print_styled_text(help_output.getvalue())
             continue
         if command.startswith("help "):
             help_arguments = shlex.split(command)[1:]
             if help_arguments and help_arguments[0] in {"update", "self-update"}:
-                print("APTT CLI SHELL // update")
-                print(
-                    "Runs the host-side scripts/update.sh updater. It performs "
-                    "the installation update, refreshes the launcher and "
-                    "dependencies as required, then reopens CLI Shell."
-                )
-                print(
-                    "Usage: update (or self-update). This is a Shell built-in; "
-                    "run it from the interactive CLI Shell, not as 'aptt update'."
+                _print_styled_text(
+                    "APTT CLI SHELL // update\n"
+                    "Runs scripts/update.sh, refreshes the installation and "
+                    "reopens CLI Shell.\n"
+                    "Usage: update (or self-update) inside the interactive Shell.\n"
                 )
                 continue
             if active_stage_id is not None and help_arguments[0] in {
@@ -1422,14 +1629,18 @@ def run_shell(
             }:
                 _print_stage_help(active_stage_id, help_arguments[0])
                 continue
+            help_output = StringIO()
             try:
-                parser.parse_args([*help_arguments, "--help"])
+                with redirect_stdout(help_output):
+                    parser.parse_args([*help_arguments, "--help"])
             except SystemExit as exc:
                 if exc.code not in (None, 0):
                     print(
                         f"\033[38;5;196mHelp lookup failed: {exc.code}\033[0m",
                         file=sys.stderr,
                     )
+            if help_output.getvalue():
+                _print_styled_text(help_output.getvalue())
             continue
         if command == "clear":
             os.system("cls" if os.name == "nt" else "clear")
