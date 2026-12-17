@@ -662,18 +662,12 @@ _RU = {
     "No additional approval": "Без дополнительного подтверждения",
     "Third-party unknown": "Сторонняя цель: неизвестно",
     "Third-party: yes": "Сторонняя цель: да", "Third-party: no": "Сторонняя цель: нет",
-    "Type HANDOFF to create a Task (not execute it)": (
-        "Введите HANDOFF для создания задачи (без запуска)"
-    ),
     "Select a saved plan": "Выберите сохранённый план",
     "Select an active Engagement and saved plan.": (
         "Выберите активную кампанию и сохранённый план."
     ),
     "Task target, tool and actor are required.": (
         "Укажите цель задачи, инструмент и оператора."
-    ),
-    "Type HANDOFF exactly; no Task was created.": (
-        "Введите HANDOFF точно; задача не создана."
     ),
     "Task created; execution was not started": (
         "Задача создана; выполнение не запускалось"
@@ -713,9 +707,6 @@ _RU = {
     "Reject": "Отклонить",
     "Evidence category": "Категория доказательства",
     "Reviewer": "Проверяющий", "Review rationale": "Обоснование проверки",
-    "Type REVIEW to append an immutable review": (
-        "Введите REVIEW для добавления неизменяемой записи проверки"
-    ),
     "Record artifact review": "Записать результат проверки",
     "Select a saved plan and verified artifact first.": (
         "Сначала выберите сохранённый план и проверенный артефакт."
@@ -3772,11 +3763,6 @@ class OperatorWorkspaceApp(App[None]):
                             ],
                             value="50", allow_blank=False, id="planner-priority",
                         )
-                    yield Input(
-                        placeholder=self._tr(
-                            "Type HANDOFF to create a Task (not execute it)"
-                        ),
-                        id="planner-handoff-confirm")
                     yield Button(self._tr("Create Task from ready plan"), id="planner-handoff",
                         variant="warning")
                     yield Static("", id="planner-task-results")
@@ -3801,8 +3787,6 @@ class OperatorWorkspaceApp(App[None]):
                             placeholder=self._tr("Review rationale"),
                             id="planner-review-rationale",
                         )
-                    yield Input(placeholder=self._tr("Type REVIEW to append an immutable review"),
-                        id="planner-review-confirm")
                     yield Button(self._tr("Record artifact review"), id="planner-review-save",
                         variant="success")
                     yield Static("", id="planner-review-history")
@@ -5738,9 +5722,6 @@ class OperatorWorkspaceApp(App[None]):
         if engagement is None or plan_id is Select.NULL:
             self._set_notice(self._tr("Select an active Engagement and saved plan."))
             return
-        if self.query_one("#planner-handoff-confirm", Input).value.strip() != "HANDOFF":
-            self._set_notice(self._tr("Type HANDOFF exactly; no Task was created."))
-            return
         target = self.query_one("#planner-target", Input).value.strip()
         tool_id = self.query_one("#planner-tool-select", Select).value
         actor = self.query_one("#planner-actor", Input).value.strip()
@@ -5777,7 +5758,6 @@ class OperatorWorkspaceApp(App[None]):
                 }[str(self.query_one("#planner-third-party", Select).value)],
                 priority=int(self.query_one("#planner-priority", Select).value),
             )
-            self.query_one("#planner-handoff-confirm", Input).value = ""
             self._set_notice(
                 f"{self._tr('Task created; execution was not started')}: "
                 f"{result['task']['task_id']} · "
@@ -5794,7 +5774,6 @@ class OperatorWorkspaceApp(App[None]):
         decision = self.query_one("#planner-review-decision", Select).value
         actor = self.query_one("#planner-review-actor", Input).value.strip()
         rationale = self.query_one("#planner-review-rationale", Input).value.strip()
-        confirmation = self.query_one("#planner-review-confirm", Input).value.strip()
         if (
             not engagement_id
             or plan_id is Select.NULL
@@ -5804,9 +5783,6 @@ class OperatorWorkspaceApp(App[None]):
             return
         if not actor or not rationale:
             self._set_notice(self._tr("Reviewer and rationale are required."))
-            return
-        if confirmation != "REVIEW":
-            self._set_notice(self._tr("Type REVIEW exactly; no review was recorded."))
             return
         try:
             stored = self.operation_plan_getter(engagement_id, str(plan_id))
@@ -5829,7 +5805,6 @@ class OperatorWorkspaceApp(App[None]):
                 actor=actor,
                 rationale=rationale,
             )
-            self.query_one("#planner-review-confirm", Input).value = ""
             self._set_notice(f"{self._tr('Artifact review recorded')}: {review['review_id']}")
             self._select_operation_plan(str(plan_id))
             if decision == "accepted":
@@ -8058,10 +8033,8 @@ class OperatorWorkspaceApp(App[None]):
             "scope-policy-json-file": "Optional scope policy JSON file",
             "scope-created-by": "Created by",
             "planner-actor": "Created by",
-            "planner-handoff-confirm": "Type HANDOFF to create a Task (not execute it)",
             "planner-review-actor": "Reviewer",
             "planner-review-rationale": "Review rationale",
-            "planner-review-confirm": "Type REVIEW to append an immutable review",
             "tools-search": "Search tool, ID, domain, action or platform",
             "tools-target": "Target IP, CIDR or DNS hostname",
             "tools-nmap-scripts": "NSE script selector (comma-separated)",

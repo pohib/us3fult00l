@@ -784,6 +784,7 @@ def _configure_stage_operation(
 ) -> None:
     """Open the configured adapter editor for an operation in the active stage."""
     from prompt_toolkit.shortcuts import radiolist_dialog
+
     from vre.core.operations import list_stage_operations
 
     operations = list_stage_operations(stage_id)

@@ -2375,7 +2375,6 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             assert app.query_one("#planner-tool-select", Select).value == "nmap"
             assert app.query_one("#planner-approval", Select).value == "false"
             app.query_one("#planner-priority", Select).value = "75"
-            app.query_one("#planner-handoff-confirm", Input).value = "HANDOFF"
             app.query_one("#main").scroll_to_widget(
                 app.query_one("#planner-handoff"), animate=False
             )
@@ -2392,7 +2391,6 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             app.query_one("#planner-evidence-category", Select).value = "network.hosts"
             app.query_one("#planner-review-actor", Input).value = "reviewer"
             app.query_one("#planner-review-rationale", Input).value = "Validated source and scope."
-            app.query_one("#planner-review-confirm", Input).value = "REVIEW"
             app.query_one("#main").scroll_to_widget(
                 app.query_one("#planner-review-save"), animate=False
             )

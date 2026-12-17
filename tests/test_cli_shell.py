@@ -2539,8 +2539,8 @@ def test_shell_run_queues_task_without_extra_confirmation(monkeypatch, capsys):
 def test_operation_configuration_routes_to_the_selected_tool(monkeypatch):
     from types import SimpleNamespace
 
-    from vre.core import operations
     from vre.cli.shell import _configure_stage_operation
+    from vre.core import operations
 
     monkeypatch.setattr(
         operations,
