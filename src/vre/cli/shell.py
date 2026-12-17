@@ -2570,7 +2570,10 @@ def run_shell(
             elif len(stage_arguments) == 2 and stage_arguments[1] == "task":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
                     active_stage_id = stage_arguments[0]
-                    run_shell_action(_guided_stage_task, active_stage_id, session)
+                    run_shell_action(
+                        _guided_task_action, "list", session, dispatch,
+                        stage_id=active_stage_id,
+                    )
             elif len(stage_arguments) == 2 and stage_arguments[0] == "plan":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[1]]):
                     active_stage_id = stage_arguments[1]
@@ -2578,7 +2581,10 @@ def run_shell(
             elif len(stage_arguments) == 2 and stage_arguments[0] == "task":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[1]]):
                     active_stage_id = stage_arguments[1]
-                    run_shell_action(_guided_stage_task, active_stage_id, session)
+                    run_shell_action(
+                        _guided_task_action, "list", session, dispatch,
+                        stage_id=active_stage_id,
+                    )
             elif len(stage_arguments) == 1 and stage_arguments[0] != "list":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
                     active_stage_id = stage_arguments[0]

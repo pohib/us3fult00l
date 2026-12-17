@@ -160,11 +160,16 @@ def _worker_task_and_report(*, target: str = "192.0.2.10"):
         engagement_id="engagement-1",
         attempt=2,
         status="succeeded",
+        tool_id="nmap",
+        target=target,
         result={
             "report_id": 41,
             "parsed": {
-                "hosts": [{"address": "192.0.2.10"}],
-                "services": [{"host": "192.0.2.10", "port": 443}],
+                "hosts": [{"address": "192.0.2.10", "hostname": "edge.example.test"}],
+                "services": [{
+                    "host": "192.0.2.10", "port": 443, "protocol": "tcp",
+                    "service": "https",
+                }],
             },
         },
     )

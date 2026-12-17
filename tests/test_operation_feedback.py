@@ -255,7 +255,10 @@ def test_worker_feedback_uses_lineage_checked_normalized_report_when_raw_source_
     task, plan, engagement, task_result = _completed_task()
     task.result["parsed"] = {
         "hosts": [{"address": "192.0.2.10"}],
-        "services": [{"host": "192.0.2.10", "port": 443}],
+        "services": [{
+            "host": "192.0.2.10", "port": 443, "protocol": "tcp",
+            "service": "https",
+        }],
     }
     task_result["result"] = task.result
     report = {

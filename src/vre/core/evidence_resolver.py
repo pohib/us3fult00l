@@ -40,7 +40,9 @@ def resolve_core_worker_report_evidence(
         or not isinstance(task_attempt, int)
         or task_attempt < 1
         or task_engagement != engagement_id
+        or getattr(task, "tool_id", None) != "nmap"
         or not isinstance(task_result, dict)
+        or getattr(task, "target", None) != target
     ):
         raise ValueError("Worker report fallback requires the succeeded current Task attempt.")
     report_data = (
@@ -76,6 +78,41 @@ def resolve_core_worker_report_evidence(
         or not hosts and not services
     ):
         raise ValueError("Normalized Worker report has no host or service inventory.")
+
+    parsed_hosts = parsed_result.get("hosts")
+    parsed_services = parsed_result.get("services")
+    if not isinstance(parsed_hosts, list) or not isinstance(parsed_services, list):
+        raise ValueError("Completed Worker Task has incomplete normalized host/service data.")
+
+    def host_identity(item: object) -> tuple[str, str]:
+        if not isinstance(item, dict):
+            raise ValueError("Worker report contains an invalid host identity.")
+        return (
+            str(item.get("address") or "").strip(),
+            str(item.get("hostname") or "").strip().casefold(),
+        )
+
+    if {host_identity(item) for item in hosts} != {
+        host_identity(item) for item in parsed_hosts
+    }:
+        raise ValueError("Normalized report hosts do not match the completed Task result.")
+
+    def service_identity(item: object) -> tuple[str, str, str, str]:
+        if not isinstance(item, dict):
+            raise ValueError("Worker report contains an invalid service identity.")
+        fingerprint = item.get("fingerprint")
+        record = fingerprint if isinstance(fingerprint, dict) else item
+        return (
+            str(record.get("host") or "").strip(),
+            str(record.get("port") or ""),
+            str(record.get("protocol") or "").casefold(),
+            str(record.get("service") or record.get("name") or "").casefold(),
+        )
+
+    if {service_identity(item) for item in services} != {
+        service_identity(item) for item in parsed_services
+    }:
+        raise ValueError("Normalized report services do not match the completed Task result.")
 
     host_groups: list[set[str]] = []
     for host in hosts:
