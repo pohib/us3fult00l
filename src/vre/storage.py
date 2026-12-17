@@ -6869,6 +6869,16 @@ def save_core_operation_plan(
     if len(plan_payload.encode("utf-8")) > 1_000_000:
         raise ValueError("Core plan result exceeds the 1 MB persistence limit.")
     digest = hashlib.sha256(plan_payload.encode("utf-8")).hexdigest()
+    missing_prerequisites = plan.get("missing_prerequisites", [])
+    if not isinstance(missing_prerequisites, list):
+        raise ValueError("Core operation plan missing prerequisites must be a list.")
+    for prerequisite in missing_prerequisites:
+        if (
+            isinstance(prerequisite, dict)
+            and prerequisite.get("kind") == "evidence"
+            and not str(prerequisite.get("key") or "").strip()
+        ):
+            raise ValueError("Core operation evidence prerequisites require a key.")
     plan_id = str(uuid4())
     now = datetime.now(UTC)
     with _connect() as connection:
@@ -6890,17 +6900,12 @@ def save_core_operation_plan(
                 request_payload, plan_payload, digest, actor, now.isoformat(),
             ),
         )
-    missing_prerequisites = plan.get("missing_prerequisites", [])
-    if not isinstance(missing_prerequisites, list):
-        raise ValueError("Core operation plan missing prerequisites must be a list.")
     evidence_gaps: list[dict[str, object]] = []
     domain = operation_id.split(".", 1)[0][:64] or "general"
     for prerequisite in missing_prerequisites:
         if not isinstance(prerequisite, dict) or prerequisite.get("kind") != "evidence":
             continue
-        key = str(prerequisite.get("key") or "").strip()
-        if not key:
-            raise ValueError("Core operation evidence prerequisites require a key.")
+        key = str(prerequisite["key"]).strip()
         identity = hashlib.sha256(
             f"{engagement_id}\\0{operation_id}\\0{key}".encode("utf-8")
         ).hexdigest()[:32]
