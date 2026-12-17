@@ -1,0 +1,65 @@
+"""Regression coverage for shared operation execution previews."""
+
+from vre.application.operation_execution import (
+    format_operation_execution_preview,
+    operation_execution_preview,
+)
+
+
+def test_nmap_operation_preview_uses_real_adapter_argv_without_execution(tmp_path):
+    from vre.application.tool_profiles import ToolOptionProfileStore
+    from vre.tools.registry import create_default_tool_registry
+
+    registry = create_default_tool_registry()
+    capability = registry.get("nmap")
+    store = ToolOptionProfileStore(tmp_path / "profiles.json")
+    assert capability is not None
+    store.save_profile(
+        capability,
+        {
+            "service_version": True,
+            "ports": "22,80,443",
+            "timing": "T3",
+            "retries": 2,
+        },
+    )
+
+    preview = operation_execution_preview("nmap", profile_store=store)
+
+    assert preview["adapter"] == "NmapAdapter"
+    assert preview["profile"] == "quick_tcp"
+    assert preview["argv"] == [
+        "nmap", "-T3", "-sV", "-p", "22,80,443", "-oX", "-", "--reason", "<target>"
+    ]
+    assert preview["target"] == "<target>"
+
+
+def test_operation_preview_reports_adapter_defaults_for_each_worker_tool():
+    expected = {
+        "subfinder": "SubfinderAdapter",
+        "dnsx": "DnsxAdapter",
+        "httpx": "HttpxAdapter",
+        "nuclei": "NucleiAdapter",
+    }
+    for tool_id, adapter_name in expected.items():
+        preview = operation_execution_preview(tool_id)
+        assert preview["adapter"] == adapter_name
+        assert preview["argv"]
+        assert "<target>" in preview["command"]
+
+
+def test_core_only_operation_preview_explains_missing_external_adapter():
+    lines = format_operation_execution_preview(None)
+    assert any("no external Worker adapter" in line for line in lines)
+
+
+def test_operation_preview_is_shared_and_never_invokes_process(monkeypatch):
+    from vre.tools.adapter import SubprocessExecutor
+
+    def fail_if_called(*_args, **_kwargs):
+        raise AssertionError("Execution preview must never invoke subprocesses.")
+
+    monkeypatch.setattr(SubprocessExecutor, "run", fail_if_called)
+    lines = format_operation_execution_preview("nmap")
+    assert any("Preview only" in line for line in lines)
+    assert any("Effective argv:" in line for line in lines)

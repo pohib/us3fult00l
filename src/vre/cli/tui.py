@@ -4744,7 +4744,11 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr(stage['note'])}"
         )
         if available:
-            operation_details = []
+            from vre.application.operation_execution import (
+            WORKER_TOOL_BY_OPERATION,
+            format_operation_execution_preview,
+        )
+        operation_details = []
             for item in available:
                 operation_details.append(
                     f"• {self._tr(str(item['title']))} — {item['operation_id']}"
@@ -4807,6 +4811,13 @@ class OperatorWorkspaceApp(App[None]):
                         f"  {self._tr('Produces evidence')}: "
                         + ", ".join(map(str, expected_evidence))
                     )
+                tool_id = WORKER_TOOL_BY_OPERATION.get(
+                    str(item["operation_id"])
+                )
+                operation_details.extend(
+                    "  " + self._tr(line)
+                    for line in format_operation_execution_preview(tool_id)
+                )
             detail += (
                 "\n\n" + self._tr("Available operations") + ":\n"
                 + "\n".join(operation_details)

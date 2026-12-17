@@ -37,13 +37,10 @@ _STYLE = Style.from_dict({
     "completion-menu.completion.current": "bg:#651b2a #fff4e3",
 })
 
-_WORKER_TOOL_BY_OPERATION = {
-    "network.service_inventory": "nmap",
-    "network.subdomain_enumeration": "subfinder",
-    "network.dns_resolution": "dnsx",
-    "web.endpoint_inventory": "httpx",
-    "web.vulnerability_scan": "nuclei",
-}
+from vre.application.operation_execution import (
+    WORKER_TOOL_BY_OPERATION as _WORKER_TOOL_BY_OPERATION,
+    format_operation_execution_preview,
+)
 
 
 def _command_tree(
@@ -759,6 +756,8 @@ def _list_stage_operations_plain(stage_id: str) -> None:
         expected = item.get("expected_evidence", ())
         if expected:
             print(f"     Produces evidence: {', '.join(map(str, expected))}")
+        for detail_line in format_operation_execution_preview(worker_tool):
+            print(f"     {detail_line}")
 
 
 def _format_operation_catalog_output(output: str) -> str:
