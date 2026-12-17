@@ -3830,9 +3830,6 @@ def test_core_operation_refresh_event_is_append_only_idempotent_and_engagement_s
         created_by="operator",
         third_party=False,
     )
-    transition_task_record(
-        task.task_id, TaskAction.OPERATOR_START, actor="operator"
-    )
     claimed = claim_next_task(
         worker_id="core-refresh-worker",
         actor="core-refresh-worker",

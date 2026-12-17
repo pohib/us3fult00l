@@ -4690,6 +4690,22 @@ def record_core_operation_refresh_event(
         ).fetchone()
         if task is None:
             raise ValueError(f"Unknown task: {task_id}")
+        if refresh_key != f"{task_id}:{expected_attempt}":
+            raise ValueError("Core refresh key must bind the exact Task attempt.")
+        if (
+            payload.get("engagement_id", task["engagement_id"])
+            != task["engagement_id"]
+            or payload.get("source_task_id", task_id) != task_id
+            or payload.get("source_attempt", expected_attempt) != expected_attempt
+        ):
+            raise ValueError("Core refresh payload does not match its Task lineage.")
+        expected_payload_status = (
+            "completed"
+            if event_type == "core_operation_candidates_refreshed"
+            else "failed"
+        )
+        if payload.get("status") != expected_payload_status:
+            raise ValueError("Core refresh payload status does not match its event type.")
         if (
             task["status"] != TaskStatus.SUCCEEDED.value
             or task["attempt"] != expected_attempt

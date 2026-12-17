@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
 from typing import Any
 
 from vre.core.evidence_resolver import resolve_core_evidence_sources
