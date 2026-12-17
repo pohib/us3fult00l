@@ -7,7 +7,7 @@ Status applies to each named capability, not an entire stage. **Implemented and 
 | 01 Engagement Setup | Project, Engagement, Scope policy, strategy, entry point | Models, storage, operating and Scope services | Partial | M0, M4, M6 |
 | 02 External Reconnaissance | Targets, assets, observations, scanner evidence, tasks | Parsers, asset model, network evidence, bounded Nmap | Partial | M1, M2, M5, M6, M7 |
 | 03 Vulnerability Research | CVE/CWE, applicability, findings, source evidence | Research, correlation, NVD/KEV/OSV/vendor sources | Partial | M1, M2, M3, M4 |
-| 04 PoC Engineering | PoC, revision, validation, execution attempt | Public PoC source metadata only | Partial | M2, M3, M4, M6 |
+| 04 PoC Engineering | PoC, revision, validation, execution attempt | Public references; immutable PoC revisions; revision-bound static validation; CLI/API/TUI | Partial | M2, M3, M4, M6 |
 | 05 Initial Access | PoC revision, task, attempt, Access Context | Scope/task foundations; no complete access subsystem | Target | M0, M2, M3, M6 |
 | 06 Internal Reconnaissance | Access Context, vantage, internal assets | Selected Docker/Kubernetes/network import and analysis | Partial | M1, M2, M5, M7 |
 | 07 Privilege Escalation Research | Identity, privilege evidence, candidate path | Selected Kubernetes RBAC/privilege analysis | Partial | M1, M2, M4, M5, M7 |
