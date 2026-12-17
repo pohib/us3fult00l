@@ -2956,7 +2956,7 @@ def _guided_task_action(
             print(str(payload.get("error", "Unknown planner refresh error")))
         return
 
-    if action in {"show", "results", "events", "artifacts"}:
+    if action in {"open", "show", "results", "events", "artifacts"}:
         task = _select_task(tasks, selector, session, label_of)
         if task is None:
             return
@@ -2964,7 +2964,7 @@ def _guided_task_action(
         if action == "results":
             _print_task_results(task, engagement_id)
             return
-        if action == "show":
+        if action in {"show", "open"}:
             print("TASK DETAILS")
             print(f"  Task: {str(task.task_id)[:8]}")
             print(f"  Type: {getattr(task.task_type, 'value', task.task_type)}")
@@ -2986,14 +2986,35 @@ def _guided_task_action(
             artifacts = list_task_artifacts(task_id)
             print(f"  Artifacts: {len(artifacts)}")
             _print_task_results(task, engagement_id)
-            events = list_task_events(task_id, limit=20)
-            print(f"LIFECYCLE // LAST {min(len(events), 20)} EVENTS")
-            for event in events[-20:]:
+            event_limit = 200 if action == "open" else 20
+            events = list_task_events(task_id, limit=event_limit)
+            if action == "open":
+                print(f"TASK HISTORY // {len(events)} EVENTS")
+            else:
+                print(f"LIFECYCLE // LAST {min(len(events), 20)} EVENTS")
+            for event in events if action == "open" else events[-20:]:
                 to_status = event.to_status or "—"
                 print(
                     f"  {event.event_type}: {event.from_status or '—'} → "
                     f"{to_status} · {event.created_at}"
                 )
+                if action == "open" and event.payload:
+                    summary = {
+                        key: value for key, value in event.payload.items()
+                        if key in {"reason", "error", "worker_id", "attempt"}
+                    }
+                    if summary:
+                        print("      " + json.dumps(summary, ensure_ascii=False, default=str))
+            if action == "open":
+                print("TASK ARTIFACTS")
+                for index, artifact in enumerate(list_task_artifacts(task_id), start=1):
+                    print(
+                        f"  {index}. {artifact.get('name', 'unnamed')} · "
+                        f"{artifact.get('media_type', 'unknown')} · "
+                        f"{artifact.get('size_bytes', 0)} bytes · "
+                        f"attempt {artifact.get('attempt', 'n/a')}"
+                    )
+                    print(f"     SHA-256: {artifact.get('sha256', 'unavailable')}")
             return
         if action == "events":
             events = list_task_events(task_id, limit=200)
@@ -3078,40 +3099,6 @@ def _guided_task_action(
             return
 
     task_id = str(task.task_id)
-    if action == "open":
-        dispatch(["tasks", "show", task_id])
-        print(f"ATTEMPT // {getattr(task, 'attempt', 1)}")
-        print("TASK HISTORY")
-        for event in list_task_events(task_id):
-            from_status = getattr(event, "from_status", None)
-            to_status = getattr(event, "to_status", "unknown")
-            from_value = getattr(from_status, "value", from_status) or "created"
-            to_value = getattr(to_status, "value", to_status)
-            created_at = getattr(event, "created_at", "")
-            event_type = getattr(event, "event_type", "event")
-            actor = getattr(event, "actor", "unknown")
-            print(
-                f"  {created_at} · {event_type} · {from_value} → {to_value} · {actor}"
-            )
-            payload = getattr(event, "payload", {})
-            if isinstance(payload, dict) and payload.get("error"):
-                print(f"    Error: {payload['error']}")
-        artifacts = list_task_artifacts(task_id)
-        print(f"TASK ARTIFACTS // {len(artifacts)}")
-        for artifact in artifacts:
-            print(
-                f"  {artifact.get('name', 'unnamed')} · "
-                f"{artifact.get('media_type', 'unknown')} · "
-                f"{artifact.get('size_bytes', 0)} bytes · "
-                f"attempt {artifact.get('attempt', 'n/a')}"
-            )
-            if artifact.get("sha256"):
-                print(f"    SHA-256: {artifact['sha256']}")
-        if task.result:
-            _print_task_results(task, engagement_id)
-        elif status_of(task) == "failed":
-            print("No normalized result was produced; inspect the error and partial artifacts above.")
-        return
     if action in {"show", "events"}:
         dispatch(["tasks", action, task_id])
         return
