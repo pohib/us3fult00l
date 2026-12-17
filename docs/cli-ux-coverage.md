@@ -296,3 +296,19 @@ The wizard is a configuration interface, not an authorization shortcut. Unscoped
 The `engagement_setup` stage intentionally has no Core operation registry entries. Its `task`, `results`, `findings`, `activity` and `status` views therefore operate on the active Engagement's shared records rather than filtering everything out through an empty operation list. The other eleven stages retain their operation-scoped Task/finding views. Stage help includes the common settings command and the command families documented by each stage's guide.
 
 The interactive Shell now keeps raw artifact export separate from normalized result inspection and uses the same standalone context/configuration records as the other clients. This closes a CLI usability gap; it does not imply that all 23 Core operations have Worker adapters or that evidence-driven stages perform active access/persistence/lateral-movement actions.
+
+
+## Operator usability gaps — source audit 2026-12-18
+
+The inventory above records implemented workflows, but the following operator-facing gaps were confirmed by inspecting `shell.py`, `main.py`, `tool_profiles.py`, `nmap.py`, `registry.py`, `worker.py`, and `adapter.py`. They are open work, not completed features:
+
+- `operations` lists the tool/adapter and operation metadata, but does not display the effective profile, exact flags/argv, or expose a complete per-operation configuration editor.
+- Tool profiles currently store one validated option set per tool. There is no named preset library. Nmap exposes nine adapter profiles and schema options for `-sV`, `-sC`, `-O`, ports, retries, timing T0–T5 and NSE selectors; ARP discovery (`-PR`) is not exposed. Arbitrary flags are not accepted, by design of the current schema.
+- Task selection is numbered, but the Shell asks for the chosen number on a separate input line. The explicit command is `tasks show`; a dedicated Sliver-style `task open` picker is absent.
+- Parser-backed `NestedCompleter` completion exists; a dynamic `use` popup listing all available choices is not implemented.
+- Handoff needs an immediate stage-aware guide showing Task state, Worker startup for the actual deployment, progress/watch, results/artifacts, errors, cancel and retry. The static `guide` command does not yet provide this complete per-handoff lifecycle.
+- Timeout handling loses partial stdout/stderr: `SubprocessExecutor` terminates the process, cancels reader tasks and raises `ExecutionTimedOut`; the Worker failure path therefore may leave zero artifacts. Tool-specific stderr/error diagnosis is not yet a unified operator-facing result.
+- No APTT-native read-only conversational loop exists. File/stdin/paste analysis, deterministic Planner recommendations and the optional Open WebUI analyze API are building blocks only; they do not implement iterative command suggestion → external execution by the operator → output/error ingestion → evidence registration → next-step suggestion.
+- The current PySide6 GUI remains an early API-backed shell. The documented Tauri migration and complete GUI/CLI workflow parity remain future work; GUI packaging jobs are skipped in CI.
+
+Use [current-state-audit.md](current-state-audit.md) for the complete stage-by-stage maturity and Worker/timeout details. These gaps must be addressed before treating the operator experience as complete.
