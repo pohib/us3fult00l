@@ -6907,7 +6907,7 @@ def save_core_operation_plan(
             continue
         key = str(prerequisite["key"]).strip()
         identity = hashlib.sha256(
-            f"{engagement_id}\\0{operation_id}\\0{key}".encode("utf-8")
+            f"{engagement_id}\\0{operation_id}\\0{key}".encode()
         ).hexdigest()[:32]
         description = str(prerequisite.get("description") or key)
         evidence_gaps.append({
