@@ -309,7 +309,10 @@ def _print_stage_help(stage_id: str, topic: str | None = None) -> None:
         "operations": "List Core operations registered for this stage.",
         "plan": "Select an operation, collect its required inputs and create a plan.",
         "run": "Plan an operation, review the handoff and continue through Task workflow.",
-        "task": "Manage stage Tasks; use task review to accept or reject completed artifacts as Evidence.",
+        "task": (
+            "Manage stage Tasks; use task review to accept or reject "
+            "completed artifacts as Evidence."
+        ),
         "activity": "Show plans, Tasks, findings and evidence for the active Engagement.",
         "history": "Show this stage's recent activity and plan history.",
         "back": "Return to the global APTT Shell command context.",
