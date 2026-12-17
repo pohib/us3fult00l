@@ -39,9 +39,10 @@ def resolve_core_worker_report_evidence(
         or task_engagement != engagement_id
         or getattr(task, "tool_id", None) != "nmap"
         or not isinstance(task_result, dict)
-        or getattr(task, "target", None) != target
     ):
         raise ValueError("Worker report fallback requires the succeeded current Task attempt.")
+    if getattr(task, "target", None) != target:
+        raise ValueError("Worker report target does not match the original Task target.")
     report_data = (
         report.model_dump(mode="json")
         if hasattr(report, "model_dump")

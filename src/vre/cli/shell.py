@@ -442,6 +442,10 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
             "Prepare a plan, create a Task, and ask whether to queue it. The Worker "
             "executes only after Task dispatch rechecks Scope and policy."
         ),
+        "followups": (
+            "Select a recommendation from the latest successful Planner snapshot, "
+            "re-evaluate it with current inputs, then optionally create and queue a Task."
+        ),
         "task": (
             "Manage stage Tasks; use task review to accept or reject "
             "completed artifacts as Evidence."
@@ -477,6 +481,7 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
         print("  operations    List operations available in this stage")
         print("  plan          Prepare/save a plan only; no Worker execution")
         print("  run           Prepare plan -> create Task -> optional operator start")
+        print("  followups     Turn a Planner recommendation into a fresh plan/Task")
         print("  task          List Tasks associated with this stage")
         print("  task results  View discovered hosts, services and findings")
         print("  task refresh  Retry Planner feedback for a completed Task")
@@ -876,7 +881,13 @@ def _list_stage_activity(stage_id: str) -> None:
 
 
 def _guided_stage_plan(
-    stage_id: str, session, dispatch, *, plan_result: list[str] | None = None
+    stage_id: str,
+    session,
+    dispatch,
+    *,
+    plan_result: list[str] | None = None,
+    selected_operation_id: str | None = None,
+    selected_entry_point: str | None = None,
 ) -> None:
     """Collect Core operation inputs interactively without exposing UUIDs or JSON flags."""
     from vre.core.operations import list_stage_operations
@@ -886,45 +897,68 @@ def _guided_stage_plan(
         print("No registered Core operations for this stage yet.")
         return
 
-    catalog = StringIO()
-    with redirect_stdout(catalog):
-        print("OPERATIONS // SELECT ONE")
-        for index, item in enumerate(operations, start=1):
-            print(f"  {index}. {item['title']} [{item['operation_id']}]")
-            summary = item.get("summary")
-            if summary:
-                print(f"     Purpose: {summary}")
-            required_evidence = [
-                prerequisite.get("key", "")
-                for prerequisite in item.get("prerequisites", ())
-                if prerequisite.get("kind") == "evidence"
-            ]
-            if required_evidence:
-                print(
-                    "     Evidence prerequisites: "
-                    + ", ".join(map(str, required_evidence))
-                )
-    _print_operation_catalog(catalog.getvalue())
-    selected = session.prompt([("class:prompt", "Select operation [1] > ")]).strip()
-    if not selected:
-        operation = operations[0]
-    elif selected.isdigit() and 1 <= int(selected) <= len(operations):
-        operation = operations[int(selected) - 1]
-    else:
-        matches = [
-            item for item in operations
-            if selected.casefold() in {
-                str(item["operation_id"]).casefold(),
-                str(item["title"]).casefold(),
-            }
-        ]
-        if len(matches) != 1:
-            print("Select one operation by its number or exact name.")
+    if selected_operation_id is not None:
+        operation = next(
+            (
+                item for item in operations
+                if str(item["operation_id"]) == selected_operation_id
+            ),
+            None,
+        )
+        if operation is None:
+            print("The selected Planner operation is no longer registered in this stage.")
             return
-        operation = matches[0]
+        _print_styled_text(
+            f"SELECTED FOLLOW-UP // {operation['title']} "
+            f"[{operation['operation_id']}]\\n"
+        )
+    else:
+        catalog = StringIO()
+        with redirect_stdout(catalog):
+            print("OPERATIONS // SELECT ONE")
+            for index, item in enumerate(operations, start=1):
+                print(f"  {index}. {item['title']} [{item['operation_id']}]")
+                summary = item.get("summary")
+                if summary:
+                    print(f"     Purpose: {summary}")
+                required_evidence = [
+                    prerequisite.get("key", "")
+                    for prerequisite in item.get("prerequisites", ())
+                    if prerequisite.get("kind") == "evidence"
+                ]
+                if required_evidence:
+                    print(
+                        "     Evidence prerequisites: "
+                        + ", ".join(map(str, required_evidence))
+                    )
+        _print_operation_catalog(catalog.getvalue())
+        selected = session.prompt([("class:prompt", "Select operation [1] > ")]).strip()
+        if not selected:
+            operation = operations[0]
+        elif selected.isdigit() and 1 <= int(selected) <= len(operations):
+            operation = operations[int(selected) - 1]
+        else:
+            matches = [
+                item for item in operations
+                if selected.casefold() in {
+                    str(item["operation_id"]).casefold(),
+                    str(item["title"]).casefold(),
+                }
+            ]
+            if len(matches) != 1:
+                print("Select one operation by its number or exact name.")
+                return
+            operation = matches[0]
 
     entry_points = list(operation["entry_points"])
-    if "*" in entry_points:
+    if selected_entry_point is not None and (
+        "*" in entry_points or selected_entry_point in entry_points
+    ):
+        entry_point = selected_entry_point
+    elif selected_entry_point is not None:
+        print("The Planner entry point is no longer supported by this operation.")
+        return
+    elif "*" in entry_points:
         entry_point = "*"
     elif len(entry_points) == 1:
         entry_point = str(entry_points[0])
@@ -996,6 +1030,149 @@ def _guided_stage_plan(
                         break
         except (KeyError, OSError, RuntimeError, TypeError, ValueError):
             pass
+
+
+def _guided_stage_followups(
+    stage_id: str | None, session, dispatch
+) -> str | None:
+    """Turn a persisted Planner recommendation into a fresh guided plan and Task."""
+    from vre.application.context import WorkspaceContextService
+    from vre.core.operations import list_core_operations
+    from vre.storage import list_engagement_core_operation_refreshes
+
+    engagement = WorkspaceContextService().restore().engagement
+    if engagement is None:
+        print("No active assessment. Open a stage or campaign first.")
+        return None
+    engagement_id = str(engagement.engagement_id)
+    refreshes = list_engagement_core_operation_refreshes(engagement_id, limit=50)
+    successful = next(
+        (
+            item for item in refreshes
+            if item.get("event_type") == "core_operation_candidates_refreshed"
+        ),
+        None,
+    )
+    if successful is None:
+        print(
+            "No successful Planner snapshot exists for this Engagement. "
+            "Complete a Worker Task first, or refresh operations from the global CLI."
+        )
+        return None
+    if refreshes and refreshes[0].get(
+        "event_type"
+    ) == "core_operation_candidates_refresh_failed":
+        print(
+            "NOTICE // The latest refresh failed; showing the most recent "
+            "successful Planner snapshot."
+        )
+
+    operations = {
+        str(item["operation_id"]): item
+        for item in list_core_operations()
+    }
+    phase_to_stage = {
+        "lateral_movement_research": "lateral_movement_pivot_research",
+    }
+    candidates = []
+    for item in successful.get("payload", {}).get("candidates", []):
+        if not isinstance(item, dict):
+            continue
+        operation_id = str(item.get("operation_id", ""))
+        operation = operations.get(operation_id)
+        if operation is None:
+            continue
+        candidate_phase = str(item.get("phase") or operation.get("phase") or "")
+        candidate_stage = phase_to_stage.get(candidate_phase, candidate_phase)
+        if stage_id is not None and candidate_stage != stage_id:
+            continue
+        if item.get("status") not in {"ready_for_analysis", "needs_prerequisites"}:
+            continue
+        candidates.append((item, operation, candidate_stage))
+
+    if not candidates:
+        stage_label = stage_id or "all stages"
+        print(
+            f"No actionable follow-up recommendations are available for {stage_label}. "
+            "Use 'activity' to inspect the latest Task and 'operations status' "
+            "to review operation states."
+        )
+        return None
+
+    _print_styled_text("PLANNER FOLLOW-UPS // SELECT A RECOMMENDATION\n")
+    for index, (candidate, operation, candidate_stage) in enumerate(candidates, start=1):
+        missing = candidate.get("missing_prerequisites", [])
+        missing_keys = [
+            str(item.get("key", ""))
+            for item in missing if isinstance(item, dict)
+        ]
+        print(
+            f"  {index}. {operation['title']} · "
+            f"{candidate.get('status')} · {candidate_stage}"
+        )
+        print(f"     Operation: {candidate['operation_id']}")
+        print(
+            "     Missing: "
+            + (", ".join(missing_keys) if missing_keys else "none")
+        )
+    selected = session.prompt([
+        ("class:prompt", "Select follow-up [1] (Enter = first, 0 = cancel) > ")
+    ]).strip()
+    if selected == "0":
+        print("Follow-up selection cancelled.")
+        return None
+    if not selected:
+        chosen = candidates[0]
+    elif selected.isdigit() and 1 <= int(selected) <= len(candidates):
+        chosen = candidates[int(selected) - 1]
+    else:
+        matches = [
+            item for item in candidates
+            if selected.casefold() in {
+                str(item[0].get("operation_id", "")).casefold(),
+                str(item[1].get("title", "")).casefold(),
+            }
+        ]
+        if len(matches) != 1:
+            print("Select one follow-up by number or exact operation name.")
+            return None
+        chosen = matches[0]
+
+    candidate, _operation, selected_stage = chosen
+    selected_operation_id = str(candidate["operation_id"])
+    selected_entry_point = str(candidate.get("entry_point") or "")
+    selected_plan: list[str] = []
+    _guided_stage_plan(
+        selected_stage,
+        session,
+        dispatch,
+        plan_result=selected_plan,
+        selected_operation_id=selected_operation_id,
+        selected_entry_point=selected_entry_point or None,
+    )
+    if not selected_plan:
+        print("The follow-up plan was not saved; no Task was created.")
+        return selected_stage
+    worker_tools = {
+        "network.service_inventory": "nmap",
+        "network.subdomain_enumeration": "subfinder",
+        "network.dns_resolution": "dnsx",
+        "web.endpoint_inventory": "httpx",
+        "web.vulnerability_scan": "nuclei",
+    }
+    if selected_operation_id not in worker_tools:
+        print(
+            "Plan saved. No executable Worker adapter is registered for this "
+            "operation; no Task was created."
+        )
+        return selected_stage
+    _guided_stage_task(
+        selected_stage,
+        session,
+        start_after_handoff=True,
+        plan_id=selected_plan[0],
+    )
+    return selected_stage
 
 
 def _guided_stage_task(
@@ -2490,6 +2667,7 @@ def run_shell(
 
     dispatch = shell_dispatch
     tree = _command_tree(parser)
+    tree.setdefault("followups", {})
     command_names = set(tree)
     active_stage_id: str | None = None
     config_home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
@@ -2552,10 +2730,9 @@ def run_shell(
             if len(task_arguments) > 2:
                 print("Usage: task <command> [task_number|target|id_prefix]")
                 continue
-            if action == "list" or (
-                action in {"show", "results", "events", "artifacts", "refresh"}
-                and selector
-            ):
+            if action == "list" or action in {
+                "show", "results", "events", "artifacts", "refresh"
+            }:
                 task_output = StringIO()
                 with redirect_stdout(task_output):
                     run_shell_action(
@@ -2639,6 +2816,11 @@ def run_shell(
             else:
                 run_shell_action(dispatch, ["stages", *stage_arguments])
             continue
+        if command == "followups" and active_stage_id is None:
+            selected_stage = _guided_stage_followups(None, session, dispatch)
+            if selected_stage is not None:
+                active_stage_id = selected_stage
+            continue
         if command in {"operations status", "operations watch"}:
             if command.endswith("status"):
                 _list_operation_status(active_stage_id)
@@ -2680,13 +2862,15 @@ def run_shell(
             print("Open a stage first with 'stage open <stage_id>'.")
             continue
         if active_stage_id is not None and command in {
-            "operations", "plan", "run", "task", "activity", "history",
+            "operations", "plan", "run", "followups", "task", "activity", "history",
             "status", "watch"
         }:
             if command == "operations":
                 _list_stage_operations(active_stage_id)
             elif command == "plan":
                 run_shell_action(_guided_stage_plan, active_stage_id, session, dispatch)
+            elif command == "followups":
+                _guided_stage_followups(active_stage_id, session, dispatch)
             elif command == "run":
                 selected_plan: list[str] = []
                 if run_shell_action(
@@ -2737,6 +2921,7 @@ def run_shell(
                     )
                     print("  status          Show operation, Task and finding status.")
                     print("  watch [seconds] Poll live persisted operation status.")
+                    print("  followups       Select a Planner recommendation and prepare its Task.")
                     print(
                         "Inside a lifecycle stage, use 'help' for stage commands "
                         "and 'back' to return here."
@@ -2752,6 +2937,16 @@ def run_shell(
                     "reopens CLI Shell.\n"
                     "Usage: update (or self-update) inside the interactive Shell, "
                     "not as 'aptt update'.\n"
+                )
+                continue
+            if help_arguments and help_arguments[0] == "followups":
+                _print_help_output(
+                    "APTT CLI SHELL // followups\n"
+                    "Select a recommendation from the latest successful Planner "
+                    "snapshot, collect any missing inputs, save a fresh plan and "
+                    "continue through the normal Task/Scope lifecycle.\n"
+                    "Usage: followups (global) or followups (inside a stage).\n"
+                    "No Task is created or executed automatically.\n"
                 )
                 continue
             if help_arguments and help_arguments[0] == "task":
@@ -2787,7 +2982,7 @@ def run_shell(
                 continue
             if active_stage_id is not None and help_arguments[0] in {
                 "operations", "plan", "run", "task", "activity", "history",
-                "status", "watch", "back", "help"
+                "status", "watch", "followups", "back", "help"
             }:
                 _print_stage_help(active_stage_id, help_arguments[0])
                 continue

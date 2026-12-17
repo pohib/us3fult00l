@@ -506,7 +506,7 @@ def test_shell_task_start_selects_by_number_without_uuid(monkeypatch, capsys):
 
     captured = {}
     monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
-    monkeypatch.setattr(vre.storage, "list_tasks", lambda _id: [task])
+    monkeypatch.setattr(vre.storage, "list_tasks", lambda _id, **_kwargs: [task])
     monkeypatch.setattr(
         vre.storage,
         "transition_task_record",
@@ -564,15 +564,13 @@ def test_shell_task_artifacts_can_be_selected_and_downloaded_without_uuid_input(
 
     class FakeSession:
         def __init__(self):
-            self.answers = iter(
-                ["1", "1", "yes", str(destination), "yes"]
-            )
+            self.answers = iter(["1", "yes", str(destination), "yes"])
 
         def prompt(self, *_args, **_kwargs):
             return next(self.answers)
 
     monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
-    monkeypatch.setattr(vre.storage, "list_tasks", lambda _id: [task])
+    monkeypatch.setattr(vre.storage, "list_tasks", lambda _id, **_kwargs: [task])
     monkeypatch.setattr(vre.storage, "list_task_artifacts", lambda _id: [artifact])
     monkeypatch.setattr(
         vre.storage, "get_task_artifact",
@@ -868,8 +866,23 @@ def test_stage_activity_shows_stage_plans_and_shared_engagement_records(
             }
         ],
     )
-    monkeypatch.setattr(storage, "list_tasks", lambda _engagement_id, limit: [object()])
-    monkeypatch.setattr(storage, "get_engagement_findings", lambda _engagement_id: [object()])
+    activity_task = SimpleNamespace(
+        task_id="task-1",
+        input={"aptt_core_operation": {"operation_id": "network.service_inventory"}},
+        target="192.0.2.10",
+        tool_id="nmap",
+        status="queued",
+        result={"report_id": 42},
+        worker_id="worker-1",
+        heartbeat_at=None,
+    )
+    monkeypatch.setattr(
+        storage, "list_tasks", lambda _engagement_id, limit: [activity_task]
+    )
+    monkeypatch.setattr(
+        storage, "get_engagement_findings",
+        lambda _engagement_id: [SimpleNamespace(last_report_id=42)],
+    )
     monkeypatch.setattr(
         storage, "list_engagement_evidence_records",
         lambda _engagement_id, limit: [object(), object()],
@@ -878,6 +891,7 @@ def test_stage_activity_shows_stage_plans_and_shared_engagement_records(
         storage,
         "list_engagement_core_operation_refreshes",
         lambda _engagement_id, limit: [{
+            "task_id": "task-1",
             "event_type": "core_operation_candidates_refreshed",
             "payload": {
                 "candidate_count": 4,
@@ -896,7 +910,7 @@ def test_stage_activity_shows_stage_plans_and_shared_engagement_records(
     assert "Plans: 1" in output
     assert "Tasks: 1" in output
     assert "Findings: 1" in output
-    assert "Evidence records: 2" in output
+    assert "Engagement evidence records: 2" in output
     assert "Latest plan: Service inventory · needs_prerequisites" in output
     assert "Unresolved prerequisites: network_target" in output
     assert "LATEST PLANNER REFRESH // WORKER COMPLETION" in output
@@ -1206,7 +1220,7 @@ def test_shell_guides_review_of_completed_core_task_artifact(monkeypatch, capsys
         def prompt(self, *_args, **_kwargs):
             return next(self.answers)
     monkeypatch.setattr(context, 'WorkspaceContextService', ContextService)
-    monkeypatch.setattr(vre.storage, 'list_tasks', lambda _id: [task])
+    monkeypatch.setattr(vre.storage, 'list_tasks', lambda _id, **_kwargs: [task])
     artifact_content = b'<nmaprun><host /></nmaprun>'
     artifact_sha256 = hashlib.sha256(artifact_content).hexdigest()
     monkeypatch.setattr(vre.storage, 'list_task_artifacts', lambda _id: [{
@@ -1593,8 +1607,7 @@ def test_task_artifacts_selector_is_routed_inline_in_stage_shell():
     from vre.cli import shell as shell_module
 
     source = inspect.getsource(shell_module.run_shell)
-    assert '"artifacts", "refresh"' in source
-    assert 'and selector' in source
+    assert '"show", "results", "events", "artifacts", "refresh"' in source
 
 
 def test_stage_activity_displays_latest_reconnaissance_result_without_export():
@@ -1605,3 +1618,94 @@ def test_stage_activity_displays_latest_reconnaissance_result_without_export():
     source = inspect.getsource(shell_module._list_stage_activity_plain)
     assert "LATEST RECONNAISSANCE RESULT // NO DOWNLOAD REQUIRED" in source
     assert "_print_task_results(latest_task" in source
+
+
+def test_guided_followups_rebuild_selected_candidate_and_handoff(monkeypatch):
+    from types import SimpleNamespace
+
+    from vre.application import context
+    from vre.cli import shell as shell_module
+    from vre.core import operations
+
+    monkeypatch.setattr(
+        context,
+        "WorkspaceContextService",
+        lambda: SimpleNamespace(
+            restore=lambda: SimpleNamespace(
+                engagement=SimpleNamespace(engagement_id="engagement-1")
+            )
+        ),
+    )
+    candidate = {
+        "operation_id": "network.service_inventory",
+        "phase": "external_reconnaissance",
+        "entry_point": "ip",
+        "status": "ready_for_analysis",
+        "missing_prerequisites": [],
+    }
+    monkeypatch.setattr(
+        "vre.storage.list_engagement_core_operation_refreshes",
+        lambda *_args, **_kwargs: [{
+            "event_type": "core_operation_candidates_refreshed",
+            "payload": {"candidates": [candidate]},
+        }],
+    )
+    monkeypatch.setattr(
+        operations,
+        "list_core_operations",
+        lambda: [{
+            "operation_id": "network.service_inventory",
+            "title": "Network service inventory",
+            "phase": "external_reconnaissance",
+        }],
+    )
+    planned = {}
+    handed_off = {}
+
+    def fake_plan(stage_id, session, dispatch, **kwargs):
+        planned.update(stage_id=stage_id, **kwargs)
+        kwargs["plan_result"].append("plan-1")
+
+    def fake_task(stage_id, session, **kwargs):
+        handed_off.update(stage_id=stage_id, **kwargs)
+    monkeypatch.setattr(shell_module, "_guided_stage_plan", fake_plan)
+    monkeypatch.setattr(shell_module, "_guided_stage_task", fake_task)
+
+    selected_stage = shell_module._guided_stage_followups(
+        None,
+        SimpleNamespace(prompt=lambda *_args, **_kwargs: "1"),
+        lambda _args: None,
+    )
+
+    assert selected_stage == "external_reconnaissance"
+    assert planned["selected_operation_id"] == "network.service_inventory"
+    assert planned["selected_entry_point"] == "ip"
+    assert handed_off == {
+        "stage_id": "external_reconnaissance",
+        "start_after_handoff": True,
+        "plan_id": "plan-1",
+    }
+
+
+def test_stage_help_exposes_guided_planner_followups():
+    from contextlib import redirect_stdout
+    from io import StringIO
+
+    from vre.cli.shell import _print_stage_help_plain
+
+    output = StringIO()
+    with redirect_stdout(output):
+        _print_stage_help_plain("external_reconnaissance")
+    rendered = output.getvalue()
+    assert "followups" in rendered
+    assert "latest successful Planner snapshot" in rendered
+
+
+def test_followups_command_is_a_persistent_shell_builtin():
+    import inspect
+
+    from vre.cli.shell import run_shell
+
+    source = inspect.getsource(run_shell)
+    assert 'if command == "followups" and active_stage_id is None:' in source
+    assert '"followups"' in source
