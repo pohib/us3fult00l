@@ -8,10 +8,12 @@ import os
 import re
 import shlex
 import sys
+import time
 from collections.abc import Callable, Sequence
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 from prompt_toolkit import PromptSession, print_formatted_text
@@ -140,7 +142,7 @@ def _command_tree(
     if include_builtins:
         for name in (
             "help", "clear", "exit", "quit", "back", "plan", "run", "activity",
-            "update", "self-update",
+            "update", "self-update", "status", "watch",
         ):
             result.setdefault(name, None)
         # Nested help lookups follow the same grammar as the CLI itself.
@@ -148,6 +150,9 @@ def _command_tree(
         help_tree = result["help"]
         if isinstance(help_tree, dict):
             help_tree.update({"update": None, "self-update": None, "back": None})
+        operations_tree = result.get("operations")
+        if isinstance(operations_tree, dict):
+            operations_tree.update({"status": None, "watch": None})
     return result
 
 
@@ -264,6 +269,47 @@ class _CommandLexer:
 
 
 
+def _format_help_output(output: str) -> str:
+    """Color command names and their descriptions as separate help columns."""
+    rendered: list[str] = []
+    for line in output.splitlines(keepends=True):
+        content = line.rstrip("\r\n")
+        ending = "\n" if line.endswith("\n") else ""
+        if not content:
+            rendered.append(ending)
+            continue
+        if content.startswith("usage:"):
+            rendered.append(
+                f"\033[38;5;180musage:\033[0m"
+                f"\033[38;5;223m{content[6:]}\033[0m{ending}"
+            )
+            continue
+        if content.startswith("APTT STAGE //"):
+            rendered.append(f"\033[38;5;203m{content}\033[0m{ending}")
+            continue
+        if content.strip().endswith(":") and not content.startswith("  "):
+            rendered.append(f"\033[38;5;203m{content}\033[0m{ending}")
+            continue
+        match = re.match(r"^(\s{2,})(\S+)(\s+)(.*)$", content)
+        if match and len(match.group(1)) <= 4:
+            indent, command_name, separator, description = match.groups()
+            rendered.append(
+                f"{indent}\033[38;5;114m{command_name}\033[0m"
+                f"{separator}\033[38;5;223m{description}\033[0m{ending}"
+            )
+            continue
+        if content.startswith("Examples:") or content.startswith("CLI SHELL BUILT-INS"):
+            rendered.append(f"\033[38;5;180m{content}\033[0m{ending}")
+            continue
+        rendered.append(f"\033[38;5;223m{content}\033[0m{ending}")
+    return "".join(rendered)
+
+
+def _print_help_output(output: str) -> None:
+    """Print help with independently styled command, heading and description text."""
+    print_formatted_text(ANSI(_format_help_output(output)), style=_STYLE, end="")
+
+
 def _print_styled_text(output: str) -> None:
     """Apply consistent stage/help colors while keeping ordinary text neutral."""
     rendered: list[str] = []
@@ -336,11 +382,45 @@ def _list_stage_operations_plain(stage_id: str) -> None:
             print(f"     Produces evidence: {', '.join(map(str, expected))}")
 
 
+def _format_operation_catalog_output(output: str) -> str:
+    """Distinguish operation names, stable IDs and explanatory metadata."""
+    rendered: list[str] = []
+    for line in output.splitlines(keepends=True):
+        content = line.rstrip("\r\n")
+        ending = "\n" if line.endswith("\n") else ""
+        if content.startswith(("OPERATIONS //", "ENTRY POINTS")):
+            rendered.append(f"\033[38;5;203m{content}\033[0m{ending}")
+            continue
+        match = re.match(r"^(\s*\d+\.\s+)(.*?)(\s+\[([^\]]+)\])$", content)
+        if match:
+            number, title, identifier, _operation_id = match.groups()
+            rendered.append(
+                f"\033[38;5;245m{number}\033[0m"
+                f"\033[38;5;114m{title}\033[0m"
+                f"\033[38;5;180m{identifier}\033[0m{ending}"
+            )
+            continue
+        if content.lstrip().startswith(("Purpose:", "Entry points:", "Required inputs:",
+                                         "Required evidence:", "Assessment profiles:",
+                                         "Action category:", "Produces evidence:",
+                                         "Evidence prerequisites:")):
+            rendered.append(f"\033[38;5;223m{content}\033[0m{ending}")
+            continue
+        rendered.append(f"\033[38;5;223m{content}\033[0m{ending}")
+    return "".join(rendered)
+
+
+def _print_operation_catalog(output: str) -> None:
+    print_formatted_text(
+        ANSI(_format_operation_catalog_output(output)), style=_STYLE, end=""
+    )
+
+
 def _list_stage_operations(stage_id: str) -> None:
     output = StringIO()
     with redirect_stdout(output):
         _list_stage_operations_plain(stage_id)
-    _print_styled_text(output.getvalue())
+    _print_operation_catalog(output.getvalue())
 
 
 def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
@@ -348,16 +428,21 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
     commands = {
         "operations": "List Core operations registered for this stage.",
         "plan": (
-            "Select an operation, collect inputs, evaluate prerequisites and save a plan. "
-            "Does not create or start a Task."
+            "Prepare and save an immutable plan after collecting inputs and checking "
+            "prerequisites. It does not create a Task, queue a Worker, or execute a tool."
         ),
-        "run": "Prepare a plan, create its Task, then offer operator start and policy gates.",
+        "run": (
+            "Prepare a plan, create a Task, and ask whether to queue it. The Worker "
+            "executes only after Task dispatch rechecks Scope and policy."
+        ),
         "task": (
             "Manage stage Tasks; use task review to accept or reject "
             "completed artifacts as Evidence."
         ),
         "activity": "Show plans, Tasks, findings and evidence for the active Engagement.",
         "history": "Show this stage's recent activity and plan history.",
+        "status": "Show operation Tasks, live states, artifacts and persisted findings.",
+        "watch": "Poll operation status and newly persisted findings until Ctrl+C.",
         "back": "Return to the global APTT Shell command context.",
         "help": "Show this stage command reference.",
     }
@@ -384,6 +469,10 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
         print("  run           Prepare plan -> create Task -> optional operator start")
         print("  task          Review Tasks associated with this stage")
         print("  activity      Review plans, findings and evidence")
+        print("  status        Show every operation's latest Task and findings")
+        print("  watch         Refresh status automatically until Ctrl+C")
+        print("  operations status   Show all registered operations and Task states")
+        print("  operations watch    Poll operation states until Ctrl+C")
         print("  back          Return to the global APTT Shell")
         print("\nUse 'help <command>' for a focused command description.")
 
@@ -392,7 +481,7 @@ def _print_stage_help(stage_id: str, topic: str | None = None) -> None:
     output = StringIO()
     with redirect_stdout(output):
         _print_stage_help_plain(stage_id, topic)
-    _print_styled_text(output.getvalue())
+    _print_help_output(output.getvalue())
 
 
 def _list_stage_activity_plain(stage_id: str) -> None:
@@ -476,6 +565,225 @@ def _list_stage_activity_plain(stage_id: str) -> None:
             )
 
 
+def _list_operation_status_plain(stage_id: str | None = None) -> None:
+    """Show every registered operation and its latest persisted Task activity."""
+    from vre.application.context import WorkspaceContextService
+    from vre.core.operations import list_core_operations, list_stage_operations
+    from vre.storage import (
+        get_engagement_findings,
+        get_engagement_report_source,
+        list_core_operation_plans,
+        list_task_artifacts,
+        list_task_events,
+        list_tasks,
+    )
+
+    engagement = WorkspaceContextService().restore().engagement
+    if engagement is None:
+        print("No active assessment. Open a stage or campaign first.")
+        return
+    engagement_id = str(engagement.engagement_id)
+    operations = (
+        list_stage_operations(stage_id)
+        if stage_id is not None else list_core_operations()
+    )
+    tasks = list_tasks(engagement_id, limit=500)
+    plans = list_core_operation_plans(engagement_id, limit=500)
+    findings = get_engagement_findings(engagement_id)
+    operation_ids = {str(item["operation_id"]) for item in operations}
+    tasks_by_operation: dict[str, list[Any]] = {}
+    other_tasks = []
+    for task in tasks:
+        lineage = task.input.get("aptt_core_operation")
+        operation_id = (
+            str(lineage.get("operation_id"))
+            if isinstance(lineage, dict) and lineage.get("operation_id")
+            else ""
+        )
+        if operation_id in operation_ids:
+            tasks_by_operation.setdefault(operation_id, []).append(task)
+        elif not operation_id and stage_id is None:
+            other_tasks.append(task)
+
+    plans_by_operation: dict[str, list[dict[str, object]]] = {}
+    for plan in plans:
+        operation_id = str(plan.get("operation_id", ""))
+        if operation_id in operation_ids:
+            plans_by_operation.setdefault(operation_id, []).append(plan)
+
+    report_cache: dict[int, dict[str, object] | None] = {}
+    print(
+        "OPERATIONS STATUS // "
+        + (stage_id if stage_id is not None else "ALL STAGES")
+    )
+    print(
+        f"Registered operations: {len(operations)} · "
+        f"Tasks: {len(tasks)} · Findings: {len(findings)}"
+    )
+    if not operations:
+        print("No registered operations in this stage.")
+        return
+
+    for index, operation in enumerate(operations, start=1):
+        operation_id = str(operation["operation_id"])
+        operation_tasks = tasks_by_operation.get(operation_id, [])
+        operation_plans = plans_by_operation.get(operation_id, [])
+        latest_task = operation_tasks[0] if operation_tasks else None
+        latest_plan = operation_plans[0] if operation_plans else None
+        task_status = (
+            getattr(latest_task.status, "value", latest_task.status)
+            if latest_task is not None else "not_started"
+        )
+        plan_status = (
+            latest_plan.get("plan", {}).get("status", "unknown")
+            if latest_plan is not None else "no_plan"
+        )
+        print(f"{index:02d}. {operation['title']} [{operation_id}]")
+        print(
+            f"    Stage: {operation.get('phase', 'n/a')} · "
+            f"Plans: {len(operation_plans)} · Tasks: {len(operation_tasks)} · "
+            f"Latest: {task_status} · Plan: {plan_status}"
+        )
+        if latest_task is None:
+            continue
+        task_id = str(latest_task.task_id)
+        print(
+            f"    Task: {task_id[:8]} · {latest_task.tool_id} · "
+            f"{latest_task.target} · attempt {latest_task.attempt}"
+        )
+        if latest_task.worker_id:
+            print(f"    Worker: {latest_task.worker_id}")
+        if latest_task.heartbeat_at is not None:
+            print(f"    Last heartbeat: {latest_task.heartbeat_at}")
+        if latest_task.error:
+            print(f"    Error: {latest_task.error}")
+        artifacts = list_task_artifacts(task_id)
+        if artifacts:
+            print(
+                "    Artifacts: "
+                + ", ".join(
+                    f"{item['name']} ({item['size_bytes']} B)"
+                    for item in artifacts[:5]
+                )
+            )
+        result = latest_task.result if isinstance(latest_task.result, dict) else {}
+        parsed = result.get("parsed")
+        if isinstance(parsed, dict):
+            hosts = parsed.get("hosts", [])
+            services = parsed.get("services", [])
+            task_findings = parsed.get("findings", [])
+            print(
+                f"    Result: hosts={len(hosts) if isinstance(hosts, list) else 0}, "
+                f"services={len(services) if isinstance(services, list) else 0}, "
+                f"scanner findings={len(task_findings) if isinstance(task_findings, list) else 0}"
+            )
+        elif result:
+            summary = {
+                key: value for key, value in result.items()
+                if key in {
+                    "observations", "ip_addresses", "hostname_targets",
+                    "asset_relationships", "assets_observed", "service_assets",
+                    "exit_code", "report_id",
+                }
+            }
+            if summary:
+                print(
+                    "    Result: "
+                    + ", ".join(f"{key}={value}" for key, value in summary.items())
+                )
+        report_id = result.get("report_id")
+        if isinstance(report_id, int) and not isinstance(report_id, bool):
+            if report_id not in report_cache:
+                report_cache[report_id] = get_engagement_report_source(
+                    engagement_id, report_id
+                )
+            source_available = report_cache[report_id] is not None
+            print(
+                "    Report source: "
+                + ("integrity-checked and available" if source_available else "unavailable")
+            )
+            linked_findings = [
+                item for item in findings if item.last_report_id == report_id
+            ]
+            print(f"    Findings from report {report_id}: {len(linked_findings)}")
+            for finding in linked_findings[:8]:
+                print(
+                    f"      [{finding.status}] "
+                    f"{finding.finding.severity or 'unrated'} · "
+                    f"{finding.finding.title}"
+                )
+        events = list_task_events(task_id, limit=200)
+        for event in events[-3:]:
+            status_value = getattr(event.to_status, "value", event.to_status)
+            print(
+                f"    Event: {event.event_type} → {status_value} "
+                f"at {event.created_at}"
+            )
+    if other_tasks:
+        print("OTHER ENGAGEMENT TASKS")
+        for task in other_tasks[:10]:
+            status_value = getattr(task.status, "value", task.status)
+            print(
+                f"  {str(task.task_id)[:8]} · {task.tool_id} · "
+                f"{status_value} · {task.target}"
+            )
+    refreshes = []
+    try:
+        from vre.storage import list_engagement_core_operation_refreshes
+
+        refreshes = list_engagement_core_operation_refreshes(engagement_id, limit=5)
+    except (OSError, RuntimeError, ValueError):
+        pass
+    if refreshes:
+        latest = refreshes[0]
+        payload = latest.get("payload", {})
+        if latest.get("event_type") == "core_operation_candidates_refreshed":
+            summary = payload.get("summary", {})
+            print(
+                "PLANNER FEEDBACK: completed · "
+                f"{summary.get('ready_count', 0)} ready follow-up operation(s)"
+            )
+        else:
+            print(
+                "PLANNER FEEDBACK: failed · "
+                + str(payload.get("error", "Unknown planner refresh error"))
+            )
+
+
+def _list_operation_status(stage_id: str | None = None) -> None:
+    output = StringIO()
+    try:
+        with redirect_stdout(output):
+            _list_operation_status_plain(stage_id)
+    except Exception as exc:
+        output.write(f"Could not load operation status: {type(exc).__name__}: {exc}\n")
+    _print_styled_text(output.getvalue())
+
+
+def _watch_operation_status(stage_id: str | None = None, interval: int = 2) -> None:
+    """Poll persisted Task, artifact, finding and Planner state until interrupted."""
+    if isinstance(interval, bool) or not 1 <= interval <= 30:
+        raise ValueError("Watch interval must be between 1 and 30 seconds.")
+    previous: str | None = None
+    print(
+        f"WATCH // refresh every {interval}s · press Ctrl+C to return to the Shell"
+    )
+    while True:
+        output = StringIO()
+        try:
+            with redirect_stdout(output):
+                _list_operation_status_plain(stage_id)
+        except Exception as exc:
+            output.write(
+                f"Could not load operation status: {type(exc).__name__}: {exc}\\n"
+            )
+        current = output.getvalue()
+        if current != previous:
+            _print_styled_text(current)
+            previous = current
+        time.sleep(interval)
+
+
 def _list_stage_activity(stage_id: str) -> None:
     output = StringIO()
     with redirect_stdout(output):
@@ -494,19 +802,25 @@ def _guided_stage_plan(
         print("No registered Core operations for this stage yet.")
         return
 
-    _print_styled_text("OPERATIONS // SELECT ONE\n")
-    for index, item in enumerate(operations, start=1):
-        print(f"  {index}. {item['title']} [{item['operation_id']}]")
-        summary = item.get("summary")
-        if summary:
-            print(f"     {summary}")
-        required_evidence = [
-            prerequisite.get("key", "")
-            for prerequisite in item.get("prerequisites", ())
-            if prerequisite.get("kind") == "evidence"
-        ]
-        if required_evidence:
-            print("     Evidence prerequisites: " + ", ".join(map(str, required_evidence)))
+    catalog = StringIO()
+    with redirect_stdout(catalog):
+        print("OPERATIONS // SELECT ONE")
+        for index, item in enumerate(operations, start=1):
+            print(f"  {index}. {item['title']} [{item['operation_id']}]")
+            summary = item.get("summary")
+            if summary:
+                print(f"     Purpose: {summary}")
+            required_evidence = [
+                prerequisite.get("key", "")
+                for prerequisite in item.get("prerequisites", ())
+                if prerequisite.get("kind") == "evidence"
+            ]
+            if required_evidence:
+                print(
+                    "     Evidence prerequisites: "
+                    + ", ".join(map(str, required_evidence))
+                )
+    _print_operation_catalog(catalog.getvalue())
     selected = session.prompt([("class:prompt", "Select operation [1] > ")]).strip()
     if not selected:
         operation = operations[0]
@@ -1484,11 +1798,24 @@ def _format_shell_result(arguments: Sequence[str], output: str) -> str:
     rendered_lines: list[str] = []
     for line in lines:
         folded = line.casefold()
+        operation_row = re.match(
+            r"^(\s*\d+\.\s+)(.*?)(\s+\[([^\]]+)\])$", line
+        )
+        if operation_row:
+            number, title, identifier, operation_id = operation_row.groups()
+            rendered_lines.append(
+                f"\033[38;5;245m{number}\033[0m"
+                f"\033[38;5;114m{title}\033[0m"
+                f"\033[38;5;180m{identifier}\033[0m"
+            )
+            continue
         if line.startswith((
             "COMMAND //", "OPERATIONS //", "PLAN SAVED", "RESULTS //",
             "COMMAND RESULT", "PLANNER REFRESH //", "TASK RESULTS //", "APTT //",
         )) or line.isupper():
             color = "\033[38;5;203m"
+        elif line.lstrip().startswith(("ID:", "Purpose:", "Stage:", "Action:")):
+            color = "\033[38;5;180m"
         elif any(
             token in folded
             for token in ("error", "failed", "invalid", "denied", "aborted", "blocked")
@@ -1682,6 +2009,12 @@ def run_shell(
             else:
                 run_shell_action(dispatch, ["stages", *stage_arguments])
             continue
+        if command in {"operations status", "operations watch"}:
+            if command.endswith("status"):
+                _list_operation_status(active_stage_id)
+            else:
+                run_shell_action(_watch_operation_status, active_stage_id, 2)
+            continue
         if command == "evidence add":
             run_shell_action(_guided_evidence_action, "add", session, dispatch)
             continue
@@ -1696,11 +2029,29 @@ def run_shell(
                     "The selected Project/Engagement workspace is preserved."
                 )
             continue
+        if command == "status":
+            _list_operation_status(active_stage_id)
+            continue
+        if command.startswith("watch"):
+            watch_arguments = shlex.split(command)
+            interval = 2
+            if len(watch_arguments) > 2:
+                print("Usage: watch [refresh_seconds]")
+                continue
+            if len(watch_arguments) == 2:
+                try:
+                    interval = int(watch_arguments[1])
+                except ValueError:
+                    print("Watch interval must be an integer from 1 to 30.")
+                    continue
+            run_shell_action(_watch_operation_status, active_stage_id, interval)
+            continue
         if active_stage_id is None and command in {"plan", "run", "activity"}:
             print("Open a stage first with 'stage open <stage_id>'.")
             continue
         if active_stage_id is not None and command in {
-            "operations", "plan", "run", "task", "activity", "history"
+            "operations", "plan", "run", "task", "activity", "history",
+            "status", "watch"
         }:
             if command == "operations":
                 _list_stage_operations(active_stage_id)
@@ -1724,6 +2075,10 @@ def run_shell(
                         )
             elif command == "task":
                 run_shell_action(_guided_stage_task, active_stage_id, session)
+            elif command == "status":
+                _list_operation_status(active_stage_id)
+            elif command == "watch":
+                run_shell_action(_watch_operation_status, active_stage_id, 2)
             else:
                 _list_stage_activity(active_stage_id)
             continue
@@ -1747,16 +2102,18 @@ def run_shell(
                         "  self-update     Alias for update. Built into CLI Shell; "
                         "not a one-shot aptt command."
                     )
+                    print("  status          Show operation, Task and finding status.")
+                    print("  watch [seconds] Poll live persisted operation status.")
                     print(
                         "Inside a lifecycle stage, use 'help' for stage commands "
                         "and 'back' to return here."
                     )
-                _print_styled_text(help_output.getvalue())
+                _print_help_output(help_output.getvalue())
             continue
         if command.startswith("help "):
             help_arguments = shlex.split(command)[1:]
             if help_arguments and help_arguments[0] in {"update", "self-update"}:
-                _print_styled_text(
+                _print_help_output(
                     "APTT CLI SHELL // update\n"
                     "Runs scripts/update.sh, refreshes the installation and "
                     "reopens CLI Shell.\n"
@@ -1764,8 +2121,37 @@ def run_shell(
                     "not as 'aptt update'.\n"
                 )
                 continue
+            if help_arguments and help_arguments[0] in {"status", "watch"}:
+                _print_help_output(
+                    "APTT CLI SHELL // operation monitoring\n"
+                    "status\n"
+                    "  Show registered operations, saved plans, Task lifecycle states, "
+                    "Worker heartbeats, artifacts and normalized findings.\n"
+                    "watch [seconds]\n"
+                    "  Poll the same persisted state until Ctrl+C. Default interval: "
+                    "2 seconds; allowed interval: 1–30 seconds.\n"
+                    "Findings appear as soon as the Worker persists normalized results; "
+                    "scanner subprocess output is currently retained as Task Artifacts "
+                    "after the adapter finishes.\n"
+                )
+                continue
+            if len(help_arguments) >= 2 and help_arguments[:2] in (
+                ["operations", "status"], ["operations", "watch"]
+            ):
+                _print_help_output(
+                    "APTT CLI SHELL // operations "
+                    + help_arguments[1]
+                    + "\n"
+                    + (
+                        "Show every registered Core operation and its latest Task state.\n"
+                        if help_arguments[1] == "status"
+                        else "Poll operation and finding state until Ctrl+C.\n"
+                    )
+                )
+                continue
             if active_stage_id is not None and help_arguments[0] in {
-                "operations", "plan", "run", "task", "activity", "history", "back", "help"
+                "operations", "plan", "run", "task", "activity", "history",
+                "status", "watch", "back", "help"
             }:
                 _print_stage_help(active_stage_id, help_arguments[0])
                 continue
@@ -1780,7 +2166,7 @@ def run_shell(
                         file=sys.stderr,
                     )
             if help_output.getvalue():
-                _print_styled_text(help_output.getvalue())
+                _print_help_output(help_output.getvalue())
             continue
         if command == "clear":
             os.system("cls" if os.name == "nt" else "clear")

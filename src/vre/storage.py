@@ -6736,7 +6736,7 @@ def get_engagement_sbom_document(
 def get_engagement_report_source(
     engagement_id: str, report_id: int
 ) -> dict[str, object] | None:
-    """Load a non-SBOM imported report and its original bytes within one engagement."""
+    """Load report source bytes with engagement and Task-artifact provenance."""
     with _connect() as connection:
         row = connection.execute(
             """
@@ -6744,13 +6744,1050 @@ def get_engagement_report_source(
                    report.report_json::text AS report_json_text,
                    artifact.sha256, artifact.normalized_report_sha256,
                    artifact.media_type, artifact.source_name,
-                   artifact.content, artifact.size_bytes
+                   artifact.content, artifact.size_bytes,
+                   NULL::VARCHAR(36) AS source_task_id,
+                   NULL::INTEGER AS source_attempt
             FROM reports AS report
             JOIN report_source_artifacts AS artifact ON artifact.report_id = report.id
             WHERE report.engagement_id = ? AND report.id = ?
             """,
             (engagement_id, report_id),
         ).fetchone()
+        source_kind = "report_source_artifact"
+        if row is None:
+            # Older Worker reports kept the exact scanner bytes as Task Artifacts
+            # but did not duplicate them in report_source_artifacts.
+            row = connection.execute(
+                """
+                SELECT report.id AS report_id, report.engagement_id,
+                       report.report_json,
+                       report.report_json::text AS report_json_text,
+                       artifact.sha256, artifact.media_type,
+                       artifact.name AS source_name, artifact.content,
+                       artifact.size_bytes, artifact.task_id AS source_task_id,
+                       artifact.attempt AS source_attempt
+                FROM reports AS report
+                JOIN tasks AS source_task
+                  ON source_task.task_id = report.report_json ->> 'origin_task_id'
+                 AND source_task.engagement_id = report.engagement_id
+                 AND source_task.status = 'succeeded'
+                 AND source_task.attempt = CASE
+                       WHEN jsonb_typeof(report.report_json -> 'origin_task_attempt') = 'number'
+                       THEN (report.report_json ->> 'origin_task_attempt')::INTEGER
+                       ELSE NULL
+                     END
+                JOIN task_artifacts AS artifact
+                  ON artifact.task_id = source_task.task_id
+                 AND artifact.engagement_id = report.engagement_id
+                 AND artifact.attempt = CASE
+                       WHEN jsonb_typeof(report.report_json -> 'origin_task_attempt') = 'number'
+                       THEN (report.report_json ->> 'origin_task_attempt')::INTEGER
+                       ELSE NULL
+                     END
+                 AND artifact.sha256 = report.report_json ->> 'source_sha256'
+                WHERE report.engagement_id = ? AND report.id = ?
+                ORDER BY artifact.created_at, artifact.artifact_id
+                LIMIT 1
+                """,
+                (engagement_id, report_id),
+            ).fetchone()
+            source_kind = "task_artifact"
+    if row is None:
+        return None
+    content = row["content"]
+    report_payload = _json_load(row["report_json"])
+    if (
+        not isinstance(content, (bytes, bytearray, memoryview))
+        or len(content) != row["size_bytes"]
+        or hashlib.sha256(bytes(content)).hexdigest() != row["sha256"]
+    ):
+        raise RuntimeError(
+            "Stored engagement report failed its source SHA-256 integrity check."
+        )
+    if not isinstance(report_payload, dict):
+        raise RuntimeError("Stored engagement report metadata is malformed.")
+    if source_kind == "report_source_artifact":
+        if (
+            not isinstance(row["normalized_report_sha256"], str)
+            or _json_text_sha256(row["report_json_text"])
+            != row["normalized_report_sha256"]
+        ):
+            raise RuntimeError(
+                "Stored engagement report normalized metadata integrity check failed."
+            )
+    elif (
+        report_payload.get("origin_task_id") != row["source_task_id"]
+        or report_payload.get("origin_task_attempt") != row["source_attempt"]
+        or report_payload.get("source_sha256") != row["sha256"]
+    ):
+        raise RuntimeError(
+            "Worker report Task Artifact lineage or source digest does not match."
+        )
+    return {
+        "report_id": row["report_id"],
+        "engagement_id": row["engagement_id"],
+        "sha256": row["sha256"],
+        "media_type": row["media_type"],
+        "source_name": row["source_name"],
+        "content": bytes(content),
+        "size_bytes": row["size_bytes"],
+        "source_kind": source_kind,
+        "source_task_id": row["source_task_id"],
+        "source_attempt": row["source_attempt"],
+        "report": report_payload,
+    }
+
+
+def get_engagement_network_report(
+    engagement_id: str, report_id: int
+) -> dict[str, object] | None:
+    """Backward-compatible alias for the generic non-SBOM report-source loader."""
+    return get_engagement_report_source(engagement_id, report_id)
+
+
+def get_sbom_document(report_id: int) -> dict[str, object] | None:
+    """Retrieve original SBOM bytes and verify their content-addressed integrity."""
+    with _connect() as connection:
+        row = connection.execute(
+            """
+            SELECT artifact.sha256, artifact.media_type, artifact.content,
+                   artifact.size_bytes, link.source_name, link.document_json
+            FROM sbom_report_artifacts AS link
+            JOIN sbom_artifacts AS artifact ON artifact.sha256 = link.sha256
+            WHERE link.report_id = ?
+            """,
+            (report_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    content = row["content"]
+    if (
+        not isinstance(content, (bytes, bytearray, memoryview))
+        or len(content) != row["size_bytes"]
+        or hashlib.sha256(bytes(content)).hexdigest() != row["sha256"]
+    ):
+        raise RuntimeError("Stored SBOM artifact failed its SHA-256 integrity check.")
+    return {
+        "sha256": row["sha256"],
+        "media_type": row["media_type"],
+        "content": bytes(content),
+        "size_bytes": row["size_bytes"],
+        "source_name": row["source_name"],
+        "document": _json_load(row["document_json"]),
+    }
+
+
+def save_kubernetes_assessment_analysis(
+    engagement_id: str,
+    *,
+    cluster_id: str,
+    previous_source_sha256: str,
+    current_source_sha256: str,
+    audit_source_sha256: str,
+    previous_source_size_bytes: int,
+    current_source_size_bytes: int,
+    audit_source_size_bytes: int,
+    previous_captured_at: datetime,
+    current_captured_at: datetime,
+    analyzer_version: str,
+    analysis: dict[str, object],
+    created_by: str = "operator",
+) -> dict[str, object]:
+    """Append one immutable, provenance-backed Kubernetes assessment result."""
+    actor = created_by.strip()
+    if not actor or len(actor) > 256:
+        raise ValueError("Kubernetes analysis actor must contain 1 to 256 characters.")
+    if not cluster_id.strip() or len(cluster_id) > 256:
+        raise ValueError("Kubernetes analysis cluster ID must contain 1 to 256 characters.")
+    for digest in (previous_source_sha256, current_source_sha256, audit_source_sha256):
+        if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
+            raise ValueError("Kubernetes analysis source hashes must be lowercase SHA-256.")
+    if min(
+        previous_source_size_bytes, current_source_size_bytes, audit_source_size_bytes
+    ) <= 0:
+        raise ValueError("Kubernetes analysis source sizes must be positive.")
+    if (
+        previous_captured_at.tzinfo is None or previous_captured_at.utcoffset() is None
+        or current_captured_at.tzinfo is None or current_captured_at.utcoffset() is None
+        or current_captured_at <= previous_captured_at
+    ):
+        raise ValueError(
+            "Kubernetes analysis requires an increasing timezone-aware capture window."
+        )
+    if not analyzer_version.strip() or len(analyzer_version) > 32:
+        raise ValueError("Kubernetes analyzer version must contain 1 to 32 characters.")
+    if analysis.get("analysis_type") != "kubernetes_inventory_rbac_temporal":
+        raise ValueError("Unsupported Kubernetes assessment analysis type.")
+    if analysis.get("cluster_id") != cluster_id:
+        raise ValueError("Kubernetes analysis cluster identity does not match provenance.")
+    if analysis.get("findings_created") is not False or analysis.get(
+        "attack_graph_edges_created"
+    ) is not False:
+        raise ValueError("Kubernetes analysis persistence cannot accept promoted hypotheses.")
+
+    analysis_payload = json.dumps(
+        analysis, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    analysis_sha256 = hashlib.sha256(analysis_payload.encode("utf-8")).hexdigest()
+    analysis_id = str(uuid4())
+    created_at = datetime.now(UTC)
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None or engagement["status"] != "active":
+            raise ValueError("Kubernetes assessment history requires an active engagement.")
+        connection.execute(
+            """
+            INSERT INTO kubernetes_assessment_analyses (
+                analysis_id, engagement_id, cluster_id,
+                previous_source_sha256, current_source_sha256, audit_source_sha256,
+                analysis_sha256, previous_source_size_bytes, current_source_size_bytes,
+                audit_source_size_bytes,
+                previous_captured_at, current_captured_at, analyzer_version,
+                analysis_json, created_by, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                analysis_id, engagement_id, cluster_id,
+                previous_source_sha256, current_source_sha256, audit_source_sha256,
+                analysis_sha256, previous_source_size_bytes, current_source_size_bytes,
+                audit_source_size_bytes, previous_captured_at, current_captured_at,
+                analyzer_version, analysis_payload, actor, created_at,
+            ),
+        )
+    return {
+        "analysis_id": analysis_id,
+        "engagement_id": engagement_id,
+        "cluster_id": cluster_id,
+        "previous_source_sha256": previous_source_sha256,
+        "current_source_sha256": current_source_sha256,
+        "audit_source_sha256": audit_source_sha256,
+        "analysis_sha256": analysis_sha256,
+        "previous_source_size_bytes": previous_source_size_bytes,
+        "current_source_size_bytes": current_source_size_bytes,
+        "audit_source_size_bytes": audit_source_size_bytes,
+        "previous_captured_at": previous_captured_at,
+        "current_captured_at": current_captured_at,
+        "analyzer_version": analyzer_version,
+        "created_by": actor,
+        "created_at": created_at,
+        "analysis": analysis,
+    }
+
+
+def _kubernetes_analysis_record(row: Any, *, include_analysis: bool) -> dict[str, object]:
+    record: dict[str, object] = {
+        "analysis_id": row["analysis_id"],
+        "engagement_id": row["engagement_id"],
+        "cluster_id": row["cluster_id"],
+        "previous_source_sha256": row["previous_source_sha256"],
+        "current_source_sha256": row["current_source_sha256"],
+        "audit_source_sha256": row["audit_source_sha256"],
+        "analysis_sha256": row["analysis_sha256"],
+        "previous_source_size_bytes": row["previous_source_size_bytes"],
+        "current_source_size_bytes": row["current_source_size_bytes"],
+        "audit_source_size_bytes": row["audit_source_size_bytes"],
+        "previous_captured_at": row["previous_captured_at"],
+        "current_captured_at": row["current_captured_at"],
+        "analyzer_version": row["analyzer_version"],
+        "created_by": row["created_by"],
+        "created_at": row["created_at"],
+    }
+    if include_analysis:
+        analysis = _json_load(row["analysis_json"])
+        payload = json.dumps(
+            analysis, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        if hashlib.sha256(payload).hexdigest() != row["analysis_sha256"]:
+            raise RuntimeError("Stored Kubernetes assessment result failed SHA-256 integrity.")
+        record["analysis"] = analysis
+    return record
+
+
+def list_kubernetes_assessment_analyses(
+    engagement_id: str, *, cluster_id: str | None = None, limit: int = 100
+) -> list[dict[str, object]]:
+    """List immutable Kubernetes analysis metadata in one engagement."""
+    bounded_limit = max(1, min(limit, 500))
+    with _connect() as connection:
+        if cluster_id is None:
+            rows = connection.execute(
+                """
+                SELECT * FROM kubernetes_assessment_analyses
+                WHERE engagement_id = ?
+                ORDER BY created_at DESC, analysis_id DESC LIMIT ?
+                """,
+                (engagement_id, bounded_limit),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                """
+                SELECT * FROM kubernetes_assessment_analyses
+                WHERE engagement_id = ? AND cluster_id = ?
+                ORDER BY created_at DESC, analysis_id DESC LIMIT ?
+                """,
+                (engagement_id, cluster_id, bounded_limit),
+            ).fetchall()
+    return [_kubernetes_analysis_record(row, include_analysis=False) for row in rows]
+
+
+def save_core_operation_plan(
+    engagement_id: str,
+    *,
+    request: dict[str, object],
+    plan: dict[str, object],
+    created_by: str = "operator",
+) -> dict[str, object]:
+    """Append one immutable Core operation planning snapshot."""
+    actor = created_by.strip()
+    if not actor or len(actor) > 256:
+        raise ValueError("Core plan actor must contain 1 to 256 characters.")
+    if plan.get("engagement_id") != engagement_id:
+        raise ValueError("Core plan engagement identity does not match its request.")
+    operation_id = str(plan.get("selected_operation") or "").strip()
+    entry_point = str(plan.get("entry_point") or "").strip()
+    if not operation_id or len(operation_id) > 128:
+        raise ValueError("Core plan requires a valid selected operation.")
+    if not entry_point or len(entry_point) > 128:
+        raise ValueError("Core plan requires a valid entry point.")
+    request_payload = json.dumps(
+        request, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    plan_payload = json.dumps(
+        plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    if len(request_payload.encode("utf-8")) > 256_000:
+        raise ValueError("Core plan request exceeds the 256 KB persistence limit.")
+    if len(plan_payload.encode("utf-8")) > 1_000_000:
+        raise ValueError("Core plan result exceeds the 1 MB persistence limit.")
+    digest = hashlib.sha256(plan_payload.encode("utf-8")).hexdigest()
+    missing_prerequisites = plan.get("missing_prerequisites", [])
+    if not isinstance(missing_prerequisites, list):
+        raise ValueError("Core operation plan missing prerequisites must be a list.")
+    for prerequisite in missing_prerequisites:
+        if (
+            isinstance(prerequisite, dict)
+            and prerequisite.get("kind") == "evidence"
+            and not str(prerequisite.get("key") or "").strip()
+        ):
+            raise ValueError("Core operation evidence prerequisites require a key.")
+    plan_id = str(uuid4())
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None or engagement["status"] != "active":
+            raise ValueError("Core operation planning requires an active engagement.")
+        connection.execute(
+            """
+            INSERT INTO core_operation_plans (
+                plan_id, engagement_id, operation_id, entry_point,
+                request_json, plan_json, plan_sha256, created_by, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                plan_id, engagement_id, operation_id, entry_point,
+                request_payload, plan_payload, digest, actor, now.isoformat(),
+            ),
+        )
+    evidence_gaps: list[dict[str, object]] = []
+    domain = operation_id.split(".", 1)[0][:64] or "general"
+    for prerequisite in missing_prerequisites:
+        if not isinstance(prerequisite, dict) or prerequisite.get("kind") != "evidence":
+            continue
+        key = str(prerequisite["key"]).strip()
+        identity = hashlib.sha256(
+            f"{engagement_id}\\0{operation_id}\\0{key}".encode()
+        ).hexdigest()[:32]
+        description = str(prerequisite.get("description") or key)
+        evidence_gaps.append({
+            "gap_id": f"opgap-{identity}",
+            "domain": domain,
+            "source_type": "core_operation_plan",
+            "source_ref": f"core-plan:{plan_id}",
+            "gap_type": "operation_prerequisite",
+            "status": "unresolved",
+            "required_evidence": [key],
+            "conditions": [{
+                "type": "missing_operation_prerequisite",
+                "description": description,
+            }],
+            "provenance": {
+                "plan_id": plan_id,
+                "operation_id": operation_id,
+                "entry_point": entry_point,
+                "plan_sha256": digest,
+                "prerequisite_key": key,
+                "automatic_resolution": False,
+            },
+            "confirmation_status": "not_confirmed",
+        })
+    if evidence_gaps:
+        sync_engagement_evidence_gaps(
+            engagement_id,
+            evidence_gaps,
+            source_record_type="core_operation_plan",
+            source_record_id=plan_id,
+            source_record_sha256=digest,
+            actor=actor,
+        )
+    return {
+        "plan_id": plan_id,
+        "engagement_id": engagement_id,
+        "operation_id": operation_id,
+        "entry_point": entry_point,
+        "request": request,
+        "plan": plan,
+        "plan_sha256": digest,
+        "created_by": actor,
+        "created_at": now.isoformat(),
+    }
+
+
+def _core_operation_plan_record(row: Any) -> dict[str, object]:
+    plan = _json_load(row["plan_json"])
+    payload = json.dumps(
+        plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    if hashlib.sha256(payload).hexdigest() != row["plan_sha256"]:
+        raise RuntimeError("Stored Core operation plan failed SHA-256 integrity.")
+    return {
+        "plan_id": row["plan_id"],
+        "engagement_id": row["engagement_id"],
+        "operation_id": row["operation_id"],
+        "entry_point": row["entry_point"],
+        "request": _json_load(row["request_json"]),
+        "plan": plan,
+        "plan_sha256": row["plan_sha256"],
+        "created_by": row["created_by"],
+        "created_at": (
+            row["created_at"].isoformat()
+            if isinstance(row["created_at"], datetime)
+            else row["created_at"]
+        ),
+    }
+
+
+def get_core_operation_plan(
+    engagement_id: str, plan_id: str
+) -> dict[str, object] | None:
+    """Load one immutable planning snapshot scoped to its engagement."""
+    with _connect() as connection:
+        row = connection.execute(
+            """
+            SELECT * FROM core_operation_plans
+            WHERE engagement_id = ? AND plan_id = ?
+            """,
+            (engagement_id, plan_id),
+        ).fetchone()
+    return _core_operation_plan_record(row) if row is not None else None
+
+
+def list_core_operation_plans(
+    engagement_id: str, *, operation_id: str | None = None, limit: int = 100
+) -> list[dict[str, object]]:
+    """List bounded immutable planning history within one engagement."""
+    bounded_limit = max(1, min(limit, 500))
+    with _connect() as connection:
+        if operation_id is None:
+            rows = connection.execute(
+                """
+                SELECT * FROM core_operation_plans
+                WHERE engagement_id = ?
+                ORDER BY created_at DESC, plan_id DESC LIMIT ?
+                """,
+                (engagement_id, bounded_limit),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                """
+                SELECT * FROM core_operation_plans
+                WHERE engagement_id = ? AND operation_id = ?
+                ORDER BY created_at DESC, plan_id DESC LIMIT ?
+                """,
+                (engagement_id, operation_id, bounded_limit),
+            ).fetchall()
+    return [_core_operation_plan_record(row) for row in rows]
+
+
+def create_task_from_core_operation_plan(
+    engagement_id: str,
+    plan_id: str,
+    *,
+    created_by: str,
+    third_party: bool | None,
+    approval_required: bool = False,
+) -> TaskRecord:
+    """Create a supported Worker Task from an immutable, ready Core plan.
+
+    Only explicitly mapped Subfinder, dnsx, HTTPX, bounded Nuclei, and Nmap operations are accepted.
+    Scope is evaluated by create_task at queue time and again by each Worker.
+    """
+    plan_record = get_core_operation_plan(engagement_id, plan_id)
+    if plan_record is None:
+        raise ValueError("Core operation plan was not found in this engagement.")
+    plan = plan_record["plan"]
+    if plan.get("status") != "ready_for_analysis":
+        raise ValueError(
+            "Core operation plan is not ready; resolve its prerequisites "
+            "before Task handoff."
+        )
+    operation_id = plan_record["operation_id"]
+    request = plan_record["request"]
+    operator_inputs = (
+        request.get("operator_inputs") if isinstance(request, dict) else None
+    )
+    if not isinstance(operator_inputs, dict):
+        raise ValueError("Saved Core plan has no operator input mapping.")
+
+    if operation_id == "network.subdomain_enumeration":
+        target = operator_inputs.get("domain")
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("Saved Core plan has no explicit root DNS domain.")
+        from vre.tools.subfinder import SubfinderAdapter
+
+        try:
+            normalized_target = SubfinderAdapter.normalize_target(target.strip())
+        except ValueError as exc:
+            raise ValueError(
+                f"Core plan domain is not supported by Subfinder: {exc}"
+            ) from exc
+        action = ScopeAction.PASSIVE_COLLECTION
+        expected_action = action.value
+        task_type = "subdomain_enumeration"
+        tool_id = "subfinder"
+        task_input = {}
+    elif operation_id == "web.endpoint_inventory":
+        target = operator_inputs.get("base_url")
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("Saved Core plan has no explicit application base URL.")
+        from vre.tools.httpx import HttpxAdapter
+
+        try:
+            normalized_target, _port, _protocol = HttpxAdapter.normalize_target(
+                target.strip()
+            )
+        except ValueError as exc:
+            raise ValueError(
+                f"Core plan base URL is not an HTTPX origin: {exc}"
+            ) from exc
+        action = ScopeAction.LOW_IMPACT_DISCOVERY
+        expected_action = action.value
+        task_type = "web_endpoint_inventory"
+        tool_id = "httpx"
+        task_input = {}
+    elif operation_id == "network.dns_resolution":
+        target = operator_inputs.get("domain")
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("Saved Core plan has no explicit DNS domain.")
+        from vre.tools.dnsx import DnsxAdapter
+
+        try:
+            normalized_target = DnsxAdapter.normalize_target(target.strip())
+        except ValueError as exc:
+            raise ValueError(
+                f"Core plan domain is not supported by dnsx: {exc}"
+            ) from exc
+        action = ScopeAction.LOW_IMPACT_DISCOVERY
+        expected_action = action.value
+        task_type = "dns_resolution"
+        tool_id = "dnsx"
+        task_input = {}
+    elif operation_id == "web.vulnerability_scan":
+        target = operator_inputs.get("base_url")
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("Saved Core plan has no explicit application URL.")
+        from vre.tools.nuclei import NucleiAdapter
+
+        try:
+            normalized_target = NucleiAdapter.normalize_target(target.strip())
+            NucleiAdapter().build_command(target=normalized_target)
+        except (ValueError, UnicodeError) as exc:
+            raise ValueError(
+                f"Core plan URL is not supported by bounded Nuclei scanning: {exc}"
+            ) from exc
+        action = ScopeAction.ACTIVE_SCANNING
+        expected_action = action.value
+        task_type = "web_vulnerability_scan"
+        tool_id = "nuclei"
+        task_input = {}
+    elif operation_id == "network.service_inventory":
+        target = operator_inputs.get("target")
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("Saved Core plan has no explicit network target.")
+        from vre.tools.nmap import NmapAdapter
+
+        try:
+            normalized_target = NmapAdapter.normalize_target(target.strip())
+            NmapAdapter().build_command(
+                target=normalized_target, options={"profile": "quick_tcp"}
+            )
+        except (ValueError, UnicodeError) as exc:
+            raise ValueError(
+                f"Core plan target is not supported by bounded Nmap discovery: {exc}"
+            ) from exc
+        action = ScopeAction.ACTIVE_SCANNING
+        expected_action = action.value
+        task_type = "network_discovery"
+        tool_id = "nmap"
+        task_input = {"profile": "quick_tcp", "enrich": True}
+    else:
+        raise ValueError(
+            "No executable Worker adapter is mapped to this Core operation yet."
+        )
+
+    execution_gate = plan.get("execution_gate")
+    if (
+        not isinstance(execution_gate, dict)
+        or execution_gate.get("action_category") != expected_action
+    ):
+        raise ValueError(
+            "Core plan action category does not match the selected Worker adapter."
+        )
+    from vre.core.operating import impact_profile_allows_action
+
+    engagement = get_engagement(engagement_id)
+    if engagement is None or engagement.status != "active":
+        raise ValueError("Core plan Task handoff requires an active engagement.")
+    if not impact_profile_allows_action(
+        engagement.execution_impact_profile, action
+    ):
+        raise ValueError(
+            f"Current Engagement impact profile blocks {action.value}."
+        )
+    lineage = {
+        "plan_id": plan_record["plan_id"],
+        "plan_sha256": plan_record["plan_sha256"],
+        "operation_id": operation_id,
+        "entry_point": plan_record["entry_point"],
+    }
+    task_input.update({
+        "aptt_core_operation": lineage,
+        "core_operation_inputs": dict(operator_inputs),
+        "core_expected_evidence": list(plan.get("expected_evidence", [])),
+    })
+    return create_task(
+        engagement_id=engagement_id,
+        task_type=task_type,
+        target=normalized_target,
+        action=action,
+        tool_id=tool_id,
+        idempotency_key=f"core-plan-{plan_record['plan_id']}",
+        created_by=created_by,
+        input_data=task_input,
+        approval_required=approval_required,
+        third_party=third_party,
+    )
+
+
+def review_core_task_artifact(
+    engagement_id: str, plan_id: str, artifact_id: str, *,
+    decision: str, evidence_category: str | None,
+    allowed_categories: Sequence[str], actor: str, rationale: str,
+) -> dict[str, object]:
+    """Append an operator review after validating exact plan/task/artifact lineage."""
+    normalized_actor, normalized_rationale = actor.strip(), rationale.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Review actor must contain 1 to 256 characters.")
+    if not normalized_rationale or len(normalized_rationale) > 4000:
+        raise ValueError("Review rationale must contain 1 to 4000 characters.")
+    if decision not in {"accepted", "rejected"}:
+        raise ValueError("Review decision must be accepted or rejected.")
+    if (
+        decision == "accepted"
+        and evidence_category not in set(allowed_categories)
+    ):
+        raise ValueError(
+            "Accepted artifact requires an evidence category produced by this operation."
+        )
+    if decision == "rejected" and evidence_category is not None:
+        raise ValueError("Rejected artifact cannot be assigned an evidence category.")
+    plan = get_core_operation_plan(engagement_id, plan_id)
+    if plan is None:
+        raise ValueError("Core operation plan was not found in this engagement.")
+    expected_lineage = {
+        "plan_id": plan_id, "plan_sha256": plan["plan_sha256"],
+        "operation_id": plan["operation_id"], "entry_point": plan["entry_point"],
+    }
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT a.artifact_id, a.task_id, a.engagement_id, a.content, a.sha256, "
+            "a.size_bytes, a.attempt AS artifact_attempt, t.attempt AS task_attempt, "
+            "t.status, t.input_json FROM task_artifacts a "
+            "JOIN tasks t ON t.task_id = a.task_id "
+            "WHERE a.artifact_id = ? AND a.engagement_id = ?",
+            (artifact_id, engagement_id),
+        ).fetchone()
+        if row is None:
+            raise ValueError("Task artifact was not found in this engagement.")
+        task_input = _json_load(row["input_json"])
+        if (
+            not isinstance(task_input, dict)
+            or task_input.get("aptt_core_operation") != expected_lineage
+        ):
+            raise ValueError("Task artifact does not belong to the selected Core plan.")
+        if row["status"] != TaskStatus.SUCCEEDED.value:
+            raise ValueError("Only artifacts from succeeded Tasks can be reviewed.")
+        if (
+            row["artifact_attempt"] is None
+            or row["artifact_attempt"] != row["task_attempt"]
+        ):
+            raise ValueError(
+                "Only artifacts produced by the Task's successful current attempt can be reviewed."
+            )
+        content = row["content"]
+        if not isinstance(content, (bytes, bytearray, memoryview)):
+            raise RuntimeError("Core Task artifact content is unavailable.")
+        raw_content = bytes(content)
+        digest = hashlib.sha256(raw_content).hexdigest()
+        if digest != row["sha256"] or len(raw_content) != row["size_bytes"]:
+            raise RuntimeError("Core operation Task artifact failed SHA-256 integrity.")
+        review_id, now = str(uuid4()), datetime.now(UTC)
+        connection.execute(
+            "INSERT INTO core_task_artifact_reviews "
+            "(review_id, engagement_id, plan_id, task_id, artifact_id, decision, "
+            "evidence_category, artifact_sha256, actor, rationale, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (review_id, engagement_id, plan_id, row["task_id"], artifact_id,
+             decision, evidence_category, digest, normalized_actor,
+             normalized_rationale, now.isoformat()),
+        )
+    return {
+        "review_id": review_id, "engagement_id": engagement_id, "plan_id": plan_id,
+        "task_id": row["task_id"], "artifact_id": artifact_id, "decision": decision,
+        "evidence_category": evidence_category, "artifact_sha256": digest,
+        "attempt": row["artifact_attempt"], "current_attempt": True,
+        "actor": normalized_actor, "rationale": normalized_rationale,
+        "created_at": now.isoformat(), "integrity_verified": True,
+    }
+
+
+def list_core_task_artifact_reviews(
+    engagement_id: str, plan_id: str
+) -> dict[str, object]:
+    """Return append-only review history and current category grants for one plan."""
+    if get_core_operation_plan(engagement_id, plan_id) is None:
+        raise ValueError("Core operation plan was not found in this engagement.")
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT r.review_id, r.engagement_id, r.plan_id, r.task_id, r.artifact_id, "
+            "r.decision, r.evidence_category, r.artifact_sha256, r.actor, r.rationale, "
+            "r.created_at, a.attempt AS artifact_attempt, t.attempt AS task_attempt, "
+            "(a.attempt IS NOT NULL AND a.attempt = t.attempt) AS current_attempt "
+            "FROM core_task_artifact_reviews r "
+            "JOIN task_artifacts a ON a.artifact_id = r.artifact_id "
+            "AND a.task_id = r.task_id AND a.engagement_id = r.engagement_id "
+            "JOIN tasks t ON t.task_id = r.task_id AND t.engagement_id = r.engagement_id "
+            "WHERE r.engagement_id = ? AND r.plan_id = ? "
+            "ORDER BY r.created_at, r.review_id", (engagement_id, plan_id),
+        ).fetchall()
+    history: list[dict[str, object]] = []
+    latest: dict[str, dict[str, object]] = {}
+    for row in rows:
+        item = dict(row)
+        if isinstance(item["created_at"], datetime):
+            item["created_at"] = item["created_at"].isoformat()
+        history.append(item)
+        latest[str(item["artifact_id"])] = item
+    grants = [
+        {
+            "evidence_category": item["evidence_category"], "artifact_id": item["artifact_id"],
+            "artifact_sha256": item["artifact_sha256"], "task_id": item["task_id"],
+            "attempt": item["artifact_attempt"],
+            "current_attempt": item["current_attempt"],
+            "review_id": item["review_id"], "reviewed_by": item["actor"],
+            "reviewed_at": item["created_at"], "review_status": "operator_accepted",
+        }
+        for item in latest.values()
+        if item["decision"] == "accepted" and item["evidence_category"]
+    ]
+    return {"history": history, "current_evidence_grants": grants}
+
+
+def resolve_core_task_artifact_evidence(
+    engagement_id: str,
+) -> dict[str, dict[str, object]]:
+    """Resolve accepted reviews only when the complete persisted lineage is intact."""
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT r.review_id, r.plan_id, r.task_id, r.artifact_id, r.decision, "
+            "r.evidence_category, r.artifact_sha256, r.actor, r.created_at, "
+            "a.content, a.sha256, a.size_bytes, a.engagement_id AS artifact_engagement_id, "
+            "a.task_id AS artifact_task_id, a.attempt AS artifact_attempt, "
+            "t.attempt AS task_attempt, t.status, t.engagement_id AS task_engagement_id, "
+            "t.target, t.input_json, p.plan_sha256, p.plan_json, p.request_json, "
+            "p.operation_id AS plan_operation_id, p.entry_point AS plan_entry_point "
+            "FROM core_task_artifact_reviews r "
+            "JOIN task_artifacts a ON a.artifact_id = r.artifact_id "
+            "AND a.engagement_id = r.engagement_id AND a.task_id = r.task_id "
+            "JOIN tasks t ON t.task_id = r.task_id AND t.engagement_id = r.engagement_id "
+            "JOIN core_operation_plans p ON p.plan_id = r.plan_id "
+            "AND p.engagement_id = r.engagement_id "
+            "WHERE r.engagement_id = ? ORDER BY r.created_at, r.review_id",
+            (engagement_id,),
+        ).fetchall()
+    latest: dict[str, Any] = {}
+    for row in rows:
+        latest[str(row["artifact_id"])] = row
+
+    resolved: dict[str, dict[str, object]] = {}
+    for artifact_id, row in latest.items():
+        # A later rejection revokes an earlier acceptance. It is not enough
+        # that any historical review for this artifact was accepted.
+        if row["decision"] != "accepted" or not row["evidence_category"]:
+            continue
+        if (
+            row["artifact_engagement_id"] != engagement_id
+            or row["task_engagement_id"] != engagement_id
+            or row["artifact_task_id"] != row["task_id"]
+        ):
+            continue
+
+        content = row["content"]
+        if not isinstance(content, (bytes, bytearray, memoryview)):
+            raise RuntimeError("Reviewed Core Task artifact content is unavailable.")
+        raw_content = bytes(content)
+        digest = hashlib.sha256(raw_content).hexdigest()
+        if (
+            digest != row["sha256"]
+            or digest != row["artifact_sha256"]
+            or len(raw_content) != row["size_bytes"]
+            or row["status"] != TaskStatus.SUCCEEDED.value
+            or row["artifact_attempt"] is None
+            or row["artifact_attempt"] != row["task_attempt"]
+        ):
+            raise RuntimeError("Reviewed Core Task artifact failed provenance integrity checks.")
+
+        # Revalidate the immutable plan snapshot at resolution time. The review
+        # row alone is not sufficient proof that the Task still has exact lineage.
+        plan_payload = _json_load(row["plan_json"])
+        canonical_plan = json.dumps(
+            plan_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        if hashlib.sha256(canonical_plan).hexdigest() != row["plan_sha256"]:
+            raise RuntimeError("Stored Core operation plan failed SHA-256 integrity.")
+        expected_lineage = {
+            "plan_id": row["plan_id"],
+            "plan_sha256": row["plan_sha256"],
+            "operation_id": row["plan_operation_id"],
+            "entry_point": row["plan_entry_point"],
+        }
+        task_input = _json_load(row["input_json"])
+        lineage = (
+            task_input.get("aptt_core_operation")
+            if isinstance(task_input, dict) else None
+        )
+        if lineage != expected_lineage:
+            continue
+
+        saved_request = _json_load(row["request_json"])
+        planned_inputs = (
+            saved_request.get("inputs") if isinstance(saved_request, dict) else None
+        )
+        operator_inputs = task_input.get("operator_inputs")
+        # Task context must match the inputs evaluated by the immutable plan.
+        if (
+            not isinstance(planned_inputs, dict)
+            or not isinstance(operator_inputs, dict)
+            or operator_inputs != planned_inputs
+        ):
+            continue
+
+        # Independently bind the Task target for operations where it represents
+        # the same primary context as the planner input.
+        operation_id = str(row["plan_operation_id"])
+        target_input_key = task_target_input_key(operation_id)
+        expected_target = planned_inputs.get(target_input_key) if target_input_key else None
+        target_mismatch = str(row["target"]).strip() != str(expected_target).strip()
+        if expected_target not in (None, "") and target_mismatch:
+            continue
+
+        category = str(row["evidence_category"])
+        record = resolved.setdefault(
+            category, {"resolver": "operator_reviewed_core_task_artifact", "sources": []}
+        )
+        record["sources"].append({
+            "engagement_id": engagement_id, "plan_id": row["plan_id"],
+            "task_id": row["task_id"], "artifact_id": artifact_id,
+            "attempt": row["artifact_attempt"],
+            "artifact_sha256": digest, "review_id": row["review_id"],
+            "reviewed_by": row["actor"],
+            "reviewed_at": row["created_at"].isoformat()
+            if isinstance(row["created_at"], datetime) else row["created_at"],
+            "operation_id": lineage["operation_id"],
+            "entry_point": lineage["entry_point"],
+            "target": row["target"],
+            "domain": operator_inputs.get("domain"),
+            "base_url": operator_inputs.get("base_url"),
+            "source_ref": operator_inputs.get("source_ref"),
+            "cluster_id": operator_inputs.get("cluster_id"),
+            "integrity_verified": True, "semantic_review_status": "operator_accepted",
+        })
+    return resolved
+
+
+def list_core_operation_task_results(
+    engagement_id: str, plan_id: str
+) -> list[dict[str, object]]:
+    """Return persisted Task results and integrity-checked artifacts for one Core plan.
+
+    Result JSON is lifecycle-persisted but is not independently signed. Artifact
+    bytes are re-hashed before being exposed as verified immutable outputs.
+    """
+    plan = get_core_operation_plan(engagement_id, plan_id)
+    if plan is None:
+        raise ValueError("Core operation plan was not found in this engagement.")
+    expected_lineage = {
+        "plan_id": plan_id,
+        "plan_sha256": plan["plan_sha256"],
+        "operation_id": plan["operation_id"],
+        "entry_point": plan["entry_point"],
+    }
+    with _connect() as connection:
+        task_rows = connection.execute(
+            "SELECT task_id, task_type, target, tool_id, status, input_json, "
+            "result_json, error_text, attempt, created_by, created_at, updated_at, "
+            "finished_at FROM tasks WHERE engagement_id = ? ORDER BY created_at, task_id",
+            (engagement_id,),
+        ).fetchall()
+
+    results: list[dict[str, object]] = []
+    for task_row in task_rows:
+        task_input = _json_load(task_row["input_json"])
+        if not isinstance(task_input, dict):
+            continue
+        lineage = task_input.get("aptt_core_operation")
+        if lineage != expected_lineage:
+            continue
+        plan_payload = plan.get("plan")
+        expected_verified_evidence = (
+            plan_payload.get("verified_evidence", [])
+            if isinstance(plan_payload, dict) else None
+        )
+        expected_evidence = (
+            plan_payload.get("expected_evidence", [])
+            if isinstance(plan_payload, dict) else None
+        )
+        if (
+            task_input.get("verified_evidence") != expected_verified_evidence
+            or task_input.get("expected_evidence") != expected_evidence
+        ):
+            raise RuntimeError(
+                "Core operation Task evidence lineage differs from its immutable plan."
+            )
+        with _connect() as connection:
+            artifact_rows = connection.execute(
+                "SELECT artifact_id, name, media_type, content, sha256, size_bytes, "
+                "attempt, created_at, created_by FROM task_artifacts "
+                "WHERE task_id = ? AND engagement_id = ? ORDER BY created_at, artifact_id",
+                (task_row["task_id"], engagement_id),
+            ).fetchall()
+        artifacts: list[dict[str, object]] = []
+        for artifact in artifact_rows:
+            content = artifact["content"]
+            actual_digest = (
+                hashlib.sha256(bytes(content)).hexdigest()
+                if isinstance(content, (bytes, bytearray, memoryview))
+                else None
+            )
+            integrity_verified = (
+                actual_digest == artifact["sha256"]
+                and len(bytes(content)) == artifact["size_bytes"]
+            ) if actual_digest is not None else False
+            if not integrity_verified:
+                raise RuntimeError(
+                    "Core operation Task artifact failed SHA-256 integrity."
+                )
+            created_at = artifact["created_at"]
+            artifacts.append({
+                "artifact_id": artifact["artifact_id"],
+                "name": artifact["name"],
+                "media_type": artifact["media_type"],
+                "sha256": artifact["sha256"],
+                "size_bytes": artifact["size_bytes"],
+                "attempt": artifact["attempt"],
+                "current_attempt": artifact["attempt"] == task_row["attempt"],
+                "created_at": (
+                    created_at.isoformat()
+                    if isinstance(created_at, datetime)
+                    else created_at
+                ),
+                "created_by": artifact["created_by"],
+                "integrity_verified": True,
+                "semantic_review_status": "not_reviewed",
+            })
+        result = _json_load(task_row["result_json"]) if task_row["result_json"] else None
+        results.append({
+            "task_id": task_row["task_id"],
+            "task_type": task_row["task_type"],
+            "target": task_row["target"],
+            "tool_id": task_row["tool_id"],
+            "status": task_row["status"],
+            "result": result,
+            "result_provenance_status": "task_lifecycle_persisted_not_independently_signed",
+            "error": task_row["error_text"],
+            "attempt": task_row["attempt"],
+            "created_by": task_row["created_by"],
+            "created_at": (
+                task_row["created_at"].isoformat()
+                if isinstance(task_row["created_at"], datetime)
+                else task_row["created_at"]
+            ),
+            "updated_at": (
+                task_row["updated_at"].isoformat()
+                if isinstance(task_row["updated_at"], datetime)
+                else task_row["updated_at"]
+            ),
+            "finished_at": (
+                task_row["finished_at"].isoformat()
+                if isinstance(task_row["finished_at"], datetime)
+                else task_row["finished_at"]
+            ) if task_row["finished_at"] is not None else None,
+            "plan_lineage": expected_lineage,
+            "verified_evidence_lineage": task_input["verified_evidence"],
+            "expected_evidence": task_input["expected_evidence"],
+            "artifacts": artifacts,
+            "evidence_eligible": False,
+            "evidence_eligibility_reason": (
+                "Task results and artifact integrity are visible, but semantic "
+                "review is required before they can satisfy Core prerequisites."
+            ),
+        })
+    return results
+
+
+def get_kubernetes_assessment_analysis(
+    engagement_id: str, analysis_id: str
+) -> dict[str, object] | None:
+    """Load one full immutable Kubernetes assessment result within its engagement."""
+    with _connect() as connection:
+        row = connection.execute(
+            """
+            SELECT * FROM kubernetes_assessment_analyses
+            WHERE engagement_id = ? AND analysis_id = ?
+            """,
+            (engagement_id, analysis_id),
+        ).fetchone()
+    return (
+        _kubernetes_analysis_record(row, include_analysis=True)
+        if row is not None else None
+    )
+
+                       THEN (report.report_json ->> 'origin_task_attempt')::INTEGER
+                       ELSE NULL
+                     END
+                 AND artifact.sha256 = report.report_json ->> 'source_sha256'
+                WHERE report.engagement_id = ? AND report.id = ?
+                ORDER BY artifact.created_at, artifact.artifact_id
+                LIMIT 1
+                """,
+                (engagement_id, report_id),
+            ).fetchone()
+            source_kind = "task_artifact"
     if row is None:
         return None
     content = row["content"]
@@ -6761,12 +7798,26 @@ def get_engagement_report_source(
         or hashlib.sha256(bytes(content)).hexdigest() != row["sha256"]
     ):
         raise RuntimeError("Stored engagement report failed its source SHA-256 integrity check.")
-    if (
-        not isinstance(report_payload, dict)
-        or not isinstance(row["normalized_report_sha256"], str)
-        or _json_text_sha256(row["report_json_text"]) != row["normalized_report_sha256"]
-    ):
-        raise RuntimeError("Stored engagement report normalized metadata integrity check failed.")
+    if not isinstance(report_payload, dict):
+        raise RuntimeError("Stored engagement report metadata is malformed.")
+    if source_kind == "report_source_artifact":
+        if (
+            not isinstance(row["normalized_report_sha256"], str)
+            or _json_text_sha256(row["report_json_text"])
+            != row["normalized_report_sha256"]
+        ):
+            raise RuntimeError(
+                "Stored engagement report normalized metadata integrity check failed."
+            )
+    else:
+        if (
+            report_payload.get("origin_task_id") != row["source_task_id"]
+            or report_payload.get("origin_task_attempt") != row["source_attempt"]
+            or report_payload.get("source_sha256") != row["sha256"]
+        ):
+            raise RuntimeError(
+                "Worker report Task Artifact lineage or source digest does not match."
+            )
     return {
         "report_id": row["report_id"],
         "engagement_id": row["engagement_id"],
@@ -6775,6 +7826,9 @@ def get_engagement_report_source(
         "source_name": row["source_name"],
         "content": bytes(content),
         "size_bytes": row["size_bytes"],
+        "source_kind": source_kind,
+        "source_task_id": row["source_task_id"],
+        "source_attempt": row["source_attempt"],
         "report": report_payload,
     }
 

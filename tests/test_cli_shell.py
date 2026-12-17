@@ -1357,3 +1357,103 @@ def test_shell_formats_artifact_review_and_planner_followups():
     assert "PLANNER REFRESH // AFTER ARTIFACT REVIEW" in output
     assert "network.dns_resolution: ready_for_analysis" in output
     assert "artifact-secret" not in output
+
+
+def test_help_output_uses_distinct_command_and_description_styles():
+    from vre.cli.shell import _format_help_output
+
+    rendered = _format_help_output(
+        "APTT STAGE // external_reconnaissance\n"
+        "Available commands:\n"
+        "  operations List registered operations.\n"
+        "  plan       Save a plan without starting a Task.\n"
+        "  run        Create and queue a Task.\n"
+    )
+
+    assert "\x1b[38;5;114moperations\x1b[0m" in rendered
+    assert "\x1b[38;5;223mList registered operations." in rendered
+    assert "\x1b[38;5;114mplan\x1b[0m" in rendered
+    assert "\x1b[38;5;114mrun\x1b[0m" in rendered
+
+
+def test_operation_status_lists_task_state_and_finding_details(monkeypatch, capsys):
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from vre.cli.shell import _list_operation_status_plain
+
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    task = SimpleNamespace(
+        task_id="12345678-1234-1234-1234-123456789012",
+        input={"aptt_core_operation": {"operation_id": "network.service_inventory"}},
+        status=SimpleNamespace(value="running"),
+        tool_id="nmap",
+        target="192.0.2.10",
+        attempt=1,
+        worker_id="worker-1",
+        heartbeat_at=datetime.now(UTC),
+        error=None,
+        result={"report_id": 42, "parsed": {
+            "hosts": [{"address": "192.0.2.10"}],
+            "services": [], "findings": [],
+        }},
+    )
+    finding = SimpleNamespace(
+        last_report_id=42,
+        status="new",
+        finding=SimpleNamespace(severity="high", title="Example finding"),
+    )
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(engagement=engagement),
+    )
+    monkeypatch.setattr(
+        "vre.core.operations.list_core_operations",
+        lambda: [{
+            "operation_id": "network.service_inventory",
+            "title": "Network service inventory",
+            "phase": "external_reconnaissance",
+        }],
+    )
+    monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [task])
+    monkeypatch.setattr("vre.storage.list_core_operation_plans", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr("vre.storage.get_engagement_findings", lambda *_args: [finding])
+    monkeypatch.setattr("vre.storage.list_task_artifacts", lambda *_args: [])
+    monkeypatch.setattr("vre.storage.list_task_events", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(
+        "vre.storage.get_engagement_report_source", lambda *_args: {"report_id": 42}
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_engagement_core_operation_refreshes", lambda *_args, **_kwargs: []
+    )
+
+    _list_operation_status_plain()
+    output = capsys.readouterr().out
+    assert "OPERATIONS STATUS // ALL STAGES" in output
+    assert "Latest: running" in output
+    assert "worker-1" in output
+    assert "Findings from report 42: 1" in output
+    assert "Example finding" in output
+
+
+def test_operation_watch_rejects_unsafe_poll_intervals():
+    import pytest
+
+    from vre.cli.shell import _watch_operation_status
+
+    with pytest.raises(ValueError, match="between 1 and 30"):
+        _watch_operation_status(interval=0)
+
+
+def test_operation_catalog_separates_title_identifier_and_purpose():
+    from vre.cli.shell import _format_operation_catalog_output
+
+    rendered = _format_operation_catalog_output(
+        "OPERATIONS // SELECT ONE\n"
+        "  1. Network service inventory [network.service_inventory]\n"
+        "     Purpose: Prepare a bounded Nmap inventory.\n"
+    )
+
+    assert "\x1b[38;5;114mNetwork service inventory\x1b[0m" in rendered
+    assert "\x1b[38;5;180m [network.service_inventory]\x1b[0m" in rendered
+    assert "\x1b[38;5;223m     Purpose: Prepare a bounded Nmap inventory." in rendered

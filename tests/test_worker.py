@@ -18,6 +18,7 @@ from vre.storage import (
     create_project,
     create_task,
     get_engagement_findings,
+    get_engagement_report_source,
     get_report,
     get_task,
     list_asset_observations,
@@ -345,6 +346,36 @@ def test_worker_executes_nmap_and_persists_raw_and_normalized_artifacts(monkeypa
     report = get_report(report_id)
     assert report is not None
     assert report.engagement_id == engagement.engagement_id
+    source_record = get_engagement_report_source(engagement.engagement_id, report_id)
+    assert source_record is not None
+    assert source_record["content"] == raw_xml
+    # Simulate a legacy Worker report whose raw bytes only exist as a Task Artifact.
+    from vre.storage import _connect
+
+    with _connect() as connection:
+        connection.execute(
+            "DELETE FROM report_source_artifacts WHERE report_id = ?",
+            (report_id,),
+        )
+    source_record = get_engagement_report_source(engagement.engagement_id, report_id)
+    assert source_record is not None
+    assert source_record["source_kind"] == "task_artifact"
+    assert source_record["source_task_id"] == task.task_id
+    assert source_record["source_attempt"] == 1
+    assert source_record["content"] == raw_xml
+    from vre.core.evidence_resolver import resolve_core_evidence_sources
+
+    resolved_evidence = resolve_core_evidence_sources(
+        engagement.engagement_id,
+        [{
+            "source_type": "network_report_artifact",
+            "source_id": str(report_id),
+            "target": task.target,
+        }],
+        load_kubernetes_analysis=lambda *_args: None,
+        load_network_report=get_engagement_report_source,
+    )
+    assert {"network.hosts", "network.services"} <= set(resolved_evidence)
     assert report.origin_task_id == task.task_id
     assert report.origin_task_attempt == 1
     assert report.components[0].purl == "pkg:generic/openssl@3.0.2"
@@ -1765,6 +1796,11 @@ def test_worker_executes_nuclei_and_persists_canonical_engagement_findings(monke
     report = get_report(completed.result["report_id"])
     assert report is not None
     assert report.parser == "nuclei_json"
+    report_source = get_engagement_report_source(
+        engagement.engagement_id, completed.result["report_id"]
+    )
+    assert report_source is not None
+    assert report_source["content"] == raw
     assert report.origin_task_id == task.task_id
     assert len(report.findings) == 1
     finding = report.findings[0]

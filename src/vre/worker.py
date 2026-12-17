@@ -784,7 +784,8 @@ class TaskWorker:
             actor=self.config.worker_id)
         report = ResearchReport(engagement_id=task.engagement_id, origin_task_id=task.task_id,
             origin_task_attempt=task.attempt, parser=parsed.parser, source_name=artifact,
-            source_sha256=hashlib.sha256(result.process.stdout).hexdigest(), services=[],
+            source_sha256=hashlib.sha256(result.process.stdout).hexdigest(),
+            source_content=output, services=[],
             findings=parsed.findings, warnings=[*parsed.warnings,
             "Nuclei template matches are scanner observations; exploitation is not confirmed."])
         report_id = await asyncio.to_thread(save_report, report)
@@ -1261,10 +1262,14 @@ class TaskWorker:
             origin_task_attempt=task.attempt,
             parser=result.parsed.parser,
             source_name=result.parsed.source_name,
-            source_sha256=result.parsed.source_sha256,
+            source_sha256=(
+                result.parsed.source_sha256
+                or hashlib.sha256(process.stdout).hexdigest()
+            ),
             source_content=(
                 result.parsed.source_content
-                if result.parsed.sbom_document is not None else None
+                if result.parsed.source_content is not None
+                else process.stdout.decode("utf-8", errors="strict")
             ),
             services=service_results,
             hosts=result.parsed.hosts,
