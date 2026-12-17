@@ -148,6 +148,46 @@ class TaskWorker:
         if self._active:
             await asyncio.gather(*self._active, return_exceptions=True)
 
+    async def _persist_partial_process_output(
+        self, task: TaskRecord, error: BaseException
+    ) -> None:
+        """Retain bounded subprocess output before a failed/cancelled Task is finalized."""
+        partial = getattr(error, "partial_result", None)
+        if partial is None:
+            return
+        artifacts = (
+            (
+                f"{task.tool_id}-{task.task_id}-attempt-{task.attempt}.partial.stdout.txt",
+                "text/plain; charset=utf-8",
+                getattr(partial, "stdout", b""),
+            ),
+            (
+                f"{task.tool_id}-{task.task_id}-attempt-{task.attempt}.partial.stderr.txt",
+                "text/plain; charset=utf-8",
+                getattr(partial, "stderr", b""),
+            ),
+        )
+        for name, media_type, content in artifacts:
+            if not isinstance(content, bytes) or not content:
+                continue
+            try:
+                await asyncio.to_thread(
+                    save_task_artifact,
+                    task.task_id,
+                    expected_attempt=task.attempt,
+                    name=name,
+                    media_type=media_type,
+                    content=content,
+                    actor=self.config.worker_id,
+                )
+            except (OSError, RuntimeError, ValueError):
+                _LOGGER.exception(
+                    "Could not persist partial %s output for Task %s attempt %s",
+                    task.tool_id,
+                    task.task_id,
+                    task.attempt,
+                )
+
     async def _execute_claimed(self, task: TaskRecord) -> None:
         """Run one claimed task while renewing its lease and watching cancellation."""
         execution = asyncio.create_task(self._execute_supported_task(task))
@@ -161,7 +201,15 @@ class TaskWorker:
             if monitor in done:
                 monitor_result = monitor.result()
                 if monitor_result == "cancelled":
-                    await asyncio.gather(execution, return_exceptions=True)
+                    execution_outcome = await asyncio.gather(
+                        execution, return_exceptions=True
+                    )
+                    if execution_outcome and isinstance(
+                        execution_outcome[0], BaseException
+                    ):
+                        await self._persist_partial_process_output(
+                            task, execution_outcome[0]
+                        )
                     await asyncio.to_thread(
                         transition_task_record,
                         task.task_id,
@@ -215,7 +263,15 @@ class TaskWorker:
                 )
         except asyncio.CancelledError:
             execution.cancel()
-            await asyncio.gather(execution, return_exceptions=True)
+            execution_outcome = await asyncio.gather(
+                execution, return_exceptions=True
+            )
+            if execution_outcome and isinstance(
+                execution_outcome[0], BaseException
+            ):
+                await self._persist_partial_process_output(
+                    task, execution_outcome[0]
+                )
             raise
         except ExecutionDenied as exc:
             if not monitor.done():
@@ -237,6 +293,7 @@ class TaskWorker:
             if not monitor.done():
                 monitor.cancel()
                 await asyncio.gather(monitor, return_exceptions=True)
+            await self._persist_partial_process_output(task, exc)
             try:
                 await asyncio.to_thread(
                     transition_task_record,
