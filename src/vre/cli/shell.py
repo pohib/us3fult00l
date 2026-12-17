@@ -755,7 +755,10 @@ def _list_stage_findings_plain(stage_id: str) -> None:
                 print(f"      {str(description).splitlines()[0][:220]}")
     if not canonical and not scanner_observations:
         print("No findings or scanner observations have been recorded for this stage.")
-        print("A successful inventory may still contain hosts/services; use 'results' to inspect it.")
+        print(
+            "A successful inventory may still contain hosts/services; "
+            "use 'results' to inspect it."
+        )
 
 
 def _list_stage_findings(stage_id: str) -> None:
