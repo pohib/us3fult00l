@@ -4,6 +4,18 @@ The Worker executes five bounded tool integrations through concrete adapters: Nm
 
 ## Start the Worker
 
+After a Task is handed off, use the Task Manager commands shown by the CLI:
+`task start <task>` for manual mode, `task approve <task>` when explicit approval is required,
+then `task open <task>`, `task events <task>`, `task results <task>`, and
+`task artifacts <task>` to inspect its lifecycle and outputs. Use `task watch` for progress,
+`task cancel <task>` to request cancellation, and `task retry <task>` after a failure.
+
+For the standard Docker Compose deployment, the persistent `worker` service is the queue
+consumer; do not start a second native Worker from the CLI container. Check it with
+`docker compose ps worker`, follow logs with `docker compose logs -f worker`, and start it
+if stopped with `docker compose up -d worker`. A one-shot consumer can be run with
+`docker compose run --rm worker aptt worker --once --engagement-id <engagement-id>`.
+
 The native Worker uses the same PostgreSQL database and migrations as the API and CLI. Apply migrations before starting it. In the standard Docker Compose installation, the Worker service is already started by the installer; do not launch a second Worker unless you intentionally want an additional consumer. The native command below is for a direct Python/source deployment or a deliberately separate Worker process:
 
 ```bash

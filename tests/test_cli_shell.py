@@ -2359,3 +2359,93 @@ def test_worker_handoff_guide_prints_stage_aware_commands(capsys):
     assert "aptt worker --once --engagement-id engagement-123" in output
     assert "task open 12345678" in output
     assert "stage external_reconnaissance activity" in output
+
+def test_task_open_shows_details_attempt_history_and_partial_artifacts(
+    monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    from vre.application import context
+    from vre.cli.shell import _guided_task_action
+
+    engagement = SimpleNamespace(engagement_id="engagement-open-test")
+    task = SimpleNamespace(
+        task_id="12345678-1234-5678-1234-567812345678",
+        status="failed",
+        task_type="network_discovery",
+        target="192.168.1.103",
+        tool_id="nmap",
+        attempt=2,
+        created_at="2026-12-18T00:00:00Z",
+        started_at="2026-12-18T00:00:01Z",
+        finished_at="2026-12-18T00:01:01Z",
+        worker_id="worker-test",
+        heartbeat_at="2026-12-18T00:01:00Z",
+        error="Process exceeded 60 seconds.",
+        result=None,
+        input={},
+    )
+
+    class ContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+
+    monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
+    monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [task])
+    monkeypatch.setattr(
+        "vre.storage.list_task_events",
+        lambda *_args, **_kwargs: [
+            SimpleNamespace(
+                event_type="task_failed",
+                from_status="running",
+                to_status="failed",
+                created_at="2026-12-18T00:01:01Z",
+                actor="worker-test",
+                payload={"error": "Process exceeded 60 seconds.", "attempt": 2},
+            )
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_task_artifacts",
+        lambda *_args, **_kwargs: [{
+            "name": "nmap-partial.stdout.txt",
+            "media_type": "text/plain",
+            "size_bytes": 64,
+            "attempt": 2,
+            "sha256": "a" * 64,
+        }],
+    )
+
+    _guided_task_action("open", None, lambda _args: None)
+
+    output = capsys.readouterr().out
+    assert "TASK DETAILS" in output
+    assert "Attempt: 2" in output
+    assert "TASK HISTORY" in output
+    assert "Process exceeded 60 seconds." in output
+    assert "nmap-partial.stdout.txt" in output
+    assert "No normalized result was produced" in output
+
+
+def test_worker_handoff_guide_uses_compose_worker_when_database_host_is_postgres(
+    monkeypatch, capsys
+):
+    from vre.cli.shell import _print_worker_handoff_guide
+
+    monkeypatch.setenv(
+        "APTT_DATABASE_URL",
+        "postgresql+psycopg://aptt:secret@postgres:5432/aptt",
+    )
+    _print_worker_handoff_guide(
+        "external_reconnaissance",
+        "engagement-compose",
+        "12345678-1234-5678-1234-567812345678",
+        "nmap",
+        "queued",
+    )
+    output = capsys.readouterr().out
+    assert "Docker Compose" in output
+    assert "docker compose logs -f worker" in output
+    assert "docker compose up -d worker" in output
+    assert "docker compose run --rm worker aptt worker --once" in output
+    assert "aptt worker --engagement-id" not in output

@@ -1844,10 +1844,23 @@ def _print_worker_handoff_guide(
         print("The Task is queued or already claimed; no additional start action is needed.")
     else:
         print(f"Inspect the current Task state before proceeding: task open {task_ref}")
-    print("Start a persistent Worker in another terminal:")
-    print(f"  aptt worker --engagement-id {engagement_id}")
-    print("Run at most one queued Task:")
-    print(f"  aptt worker --once --engagement-id {engagement_id}")
+    database_url = os.environ.get("APTT_DATABASE_URL", "")
+    compose_deployment = "postgres:5432" in database_url
+    if compose_deployment:
+        print("Deployment: Docker Compose. The 'worker' service is the persistent queue consumer.")
+        print("Check Worker: docker compose ps worker")
+        print("Worker logs:  docker compose logs -f worker")
+        print("Start if stopped: docker compose up -d worker")
+        print("Run one Task:")
+        print(
+            "  docker compose run --rm worker aptt worker --once "
+            f"--engagement-id {engagement_id}"
+        )
+    else:
+        print("Deployment: native/source. Start a persistent Worker in another terminal:")
+        print(f"  aptt worker --engagement-id {engagement_id}")
+        print("Run at most one queued Task:")
+        print(f"  aptt worker --once --engagement-id {engagement_id}")
     print("Monitor progress:       task watch")
     print(f"Open details/history:    task open {task_ref}")
     print(f"Inspect lifecycle events: task events {task_ref}")
