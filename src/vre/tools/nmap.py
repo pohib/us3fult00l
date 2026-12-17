@@ -192,6 +192,22 @@ class NmapAdapter:
                     or (index > 0 and profile_options[index - 1] == "--max-retries")
                 )
             ) + ("--max-retries", retries)
+        host_timeout = options.get("host_timeout")
+        if host_timeout is not None:
+            if (
+                not isinstance(host_timeout, str)
+                or len(host_timeout) > 16
+                or not re.fullmatch(r"[1-9][0-9]*(?:ms|s|m|h)", host_timeout)
+            ):
+                raise ValueError(
+                    "Nmap host_timeout must be a positive duration such as 30s, 2m, or 1h."
+                )
+            profile_options = (*profile_options, "--host-timeout", host_timeout)
+        arp_discovery = options.get("arp_discovery")
+        if arp_discovery is not None and not isinstance(arp_discovery, bool):
+            raise ValueError("Nmap arp_discovery must be a boolean or omitted.")
+        if arp_discovery is True:
+            profile_options = (*profile_options, "-PR")
         target_argument = normalized_target
         resolved_targets = options.get("resolved_targets")
         if resolved_targets is not None:

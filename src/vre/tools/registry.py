@@ -245,6 +245,23 @@ BUILTIN_TOOL_CAPABILITIES = (
                 impact="active",
             ),
             ToolOption(
+                key="arp_discovery", flag="-PR",
+                description=(
+                    "Use ARP discovery on local Ethernet networks; Nmap may use it "
+                    "automatically for directly connected IPv4 targets."
+                ),
+                default=False, impact="active", privilege="raw-sockets",
+            ),
+            ToolOption(
+                key="host_timeout", flag="--host-timeout",
+                description=(
+                    "Stop work on a host after a duration such as 30s, 2m, or 1h."
+                ),
+                value_type="string", default=None,
+                pattern=r"^[1-9][0-9]*(?:ms|s|m|h)$",
+                impact="active",
+            ),
+            ToolOption(
                 key="scripts", flag="--script",
                 description="Select NSE categories or script names (comma-separated).",
                 value_type="string", default=None,

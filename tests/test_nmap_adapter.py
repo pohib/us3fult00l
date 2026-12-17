@@ -409,3 +409,32 @@ def test_nmap_automatic_option_values_preserve_profile_defaults() -> None:
     )
 
     assert "-sV" in command.args
+
+def test_nmap_adapter_exposes_arp_discovery_and_host_timeout():
+    command = NmapAdapter().build_command(
+        target="192.0.2.10",
+        options={
+            "profile": "top_tcp",
+            "arp_discovery": True,
+            "host_timeout": "2m",
+        },
+    )
+    assert "-PR" in command.args
+    assert command.args[command.args.index("--host-timeout") + 1] == "2m"
+
+
+@pytest.mark.parametrize("duration", ["0s", "-1s", "30", "1d", "30s;id", "999999999999999s"])
+def test_nmap_adapter_rejects_invalid_host_timeout(duration):
+    with pytest.raises(ValueError, match="host_timeout"):
+        NmapAdapter().build_command(
+            target="192.0.2.10",
+            options={"profile": "top_tcp", "host_timeout": duration},
+        )
+
+
+def test_nmap_adapter_rejects_non_boolean_arp_discovery():
+    with pytest.raises(ValueError, match="arp_discovery"):
+        NmapAdapter().build_command(
+            target="192.0.2.10",
+            options={"profile": "top_tcp", "arp_discovery": "-PR"},
+        )
