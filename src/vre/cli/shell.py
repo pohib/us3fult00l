@@ -428,8 +428,8 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
     commands = {
         "operations": "List Core operations registered for this stage.",
         "plan": (
-            "Prepare and save an immutable plan after collecting inputs and checking "
-            "prerequisites. It does not create a Task, queue a Worker, or execute a tool."
+            "Select an operation, collect its inputs, evaluate prerequisites and save "
+            "an immutable plan. It does not create a Task, queue a Worker, or execute a tool."
         ),
         "run": (
             "Prepare a plan, create a Task, and ask whether to queue it. The Worker "
