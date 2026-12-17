@@ -76,3 +76,8 @@ and produce research leads, not confirmed version matches.
 - Unknown JSON is not silently treated as a successful empty scan; the report contains a warning if it has no recognized services or findings.
 - Filtered and closed Nmap ports remain visible, but APTT does not query CVEs for ports that are not confirmed open.
 - Parsing and local report storage remain available when external vulnerability sources are offline. Source failures are reported separately.
+
+
+## Read-only conversational assessment mode
+
+The file, stdin, paste and API input paths above support deterministic ingestion of supplied scanner output. They are not yet a complete interactive read-only assessment mode. APTT currently does not orchestrate the iterative loop of collecting stage/target/Scope/stealth settings, suggesting the next command, accepting the operator-run command's stdout/stderr or output file, recording observations and Evidence, and proposing the next step. The optional Open WebUI integration can explain a submitted scan and suggest a check, but it does not provide that persistent stage-aware loop or execute tools. This gap is tracked in [current-state-audit.md](current-state-audit.md).
