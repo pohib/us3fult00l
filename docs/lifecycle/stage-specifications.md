@@ -26,7 +26,7 @@ This document defines the operator workflow, inputs, outputs, constraints, imple
 
 **Constraints:** discovery does not authorize testing. Preserve DNS/provider ambiguity. Passive collection, command preparation, import, and active execution are distinct.
 
-**Current boundary:** multiple scanner import/analysis paths and normalized asset evidence exist; bounded Nmap quick_tcp execution supports literal IP targets. Full autonomous discovery and broad executable adapters are not established.
+**Current boundary (2026-12-18):** multiple scanner import/analysis paths and normalized asset evidence exist. The Worker has bounded Nmap execution across nine profiles (`quick_tcp`, `top_tcp`, `syn_tcp`, `full_tcp`, `os_detection`, `nse`, `top_udp`, `common_udp`, `tcp_udp`), plus passive Subfinder, low-impact HTTPX, and single-domain dnsx. Nmap target handling includes IP/CIDR and hostname resolution with pinned addresses and Scope revalidation. These five integrations do not constitute full autonomous discovery; most catalog entries remain import, analysis, planning or command-guidance only.
 
 **Acceptance:** supported formats, duplicate/alias resolution, stale/contradictory DNS, out-of-scope discovery, source integrity, unsupported formats, and Nmap policy boundaries.
 
