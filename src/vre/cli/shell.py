@@ -104,7 +104,7 @@ def _command_tree(
             result["task"] = {
                 "list": None, "start": None, "approve": None,
                 "cancel": None, "retry": None, "show": None, "events": None,
-                "artifacts": None,
+                "artifacts": None, "review": None,
             }
         tools_tree = result.get("tools")
         if isinstance(tools_tree, dict):
@@ -907,8 +907,116 @@ def _guided_task_action(action: str, session, dispatch) -> None:
         for index, task in enumerate(tasks, start=1):
             print(f"  {index}. {label_of(task)}")
         return
-    if action not in {*action_map, "show", "events", "artifacts"}:
-        print("Usage: task [list|start|approve|cancel|retry|show|events|artifacts]")
+    if action == "review":
+        from vre.core.operations import list_core_operations
+        from vre.storage import get_core_operation_plan
+        operations = {str(item["operation_id"]): item for item in list_core_operations()}
+        reviewable = []
+        for candidate in tasks:
+            if status_of(candidate) != "succeeded":
+                continue
+            lineage = candidate.input.get("aptt_core_operation")
+            if not isinstance(lineage, dict):
+                continue
+            plan_id = str(lineage.get("plan_id") or "")
+            if not plan_id:
+                continue
+            plan = get_core_operation_plan(str(active_engagement.engagement_id), plan_id)
+            if plan is None:
+                continue
+            expected_lineage = {
+                "plan_id": plan["plan_id"],
+                "plan_sha256": plan["plan_sha256"],
+                "operation_id": plan["operation_id"],
+                "entry_point": plan["entry_point"],
+            }
+            if lineage != expected_lineage:
+                continue
+            operation = operations.get(str(plan["operation_id"]))
+            if operation is None:
+                continue
+            artifacts = [
+                item for item in list_task_artifacts(str(candidate.task_id))
+                if item.get("attempt") == candidate.attempt
+            ]
+            if artifacts:
+                reviewable.append((candidate, plan, operation, artifacts))
+        if not reviewable:
+            print("No completed Core Task artifacts are awaiting review in this assessment.")
+            return
+        print("COMPLETED CORE TASKS // ARTIFACT REVIEW")
+        for index, item in enumerate(reviewable, start=1):
+            candidate, _plan, operation, artifacts = item
+            op_title = str(operation.get("title", "Core operation"))
+            print(f"  {index}. {op_title} · {candidate.target} · {len(artifacts)} artifact(s)")
+        selected = session.prompt([("class:prompt", "Select Task [1] > ")]).strip()
+        if not selected:
+            chosen = reviewable[0]
+        elif selected.isdigit() and 1 <= int(selected) <= len(reviewable):
+            chosen = reviewable[int(selected) - 1]
+        else:
+            print("Select a Task by its number.")
+            return
+        candidate, plan, operation, artifacts = chosen
+        print("CURRENT-ATTEMPT ARTIFACTS")
+        for index, item in enumerate(artifacts, start=1):
+            artifact_name = str(item.get("name", "unnamed"))
+            media_type = str(item.get("media_type", "unknown"))
+            size_bytes = int(item.get("size_bytes", 0))
+            sha256 = str(item.get("sha256", "unavailable"))
+            print(f"  {index}. {artifact_name} · {media_type} · {size_bytes} bytes")
+            print(f"     SHA-256: {sha256}")
+        selected_artifact = session.prompt([("class:prompt", "Select artifact [1] > ")]).strip()
+        if not selected_artifact:
+            artifact = artifacts[0]
+        elif selected_artifact.isdigit() and 1 <= int(selected_artifact) <= len(artifacts):
+            artifact = artifacts[int(selected_artifact) - 1]
+        else:
+            print("Select an artifact by its number.")
+            return
+        decision = session.prompt([("class:prompt", "Review decision [accept/reject] > ")]).strip().casefold()
+        if decision in {"accept", "accepted", "a", "yes", "y"}:
+            decision = "accepted"
+        elif decision in {"reject", "rejected", "r", "no", "n"}:
+            decision = "rejected"
+        else:
+            print("Choose accept or reject; no review was recorded.")
+            return
+        arguments = [
+            "operations", "review-artifact",
+            "--engagement-id", str(active_engagement.engagement_id),
+            "--plan-id", str(plan["plan_id"]),
+            "--artifact-id", str(artifact["artifact_id"]),
+            "--decision", decision, "--actor", "cli",
+        ]
+        if decision == "accepted":
+            categories = list(operation.get("expected_evidence", ()))
+            if not categories:
+                print("This operation declares no Evidence categories.")
+                return
+            print("EVIDENCE CATEGORY")
+            for index, category in enumerate(categories, start=1):
+                print(f"  {index}. {category}")
+            selected_category = session.prompt([("class:prompt", "Select category [1] > ")]).strip()
+            if not selected_category:
+                category = str(categories[0])
+            elif selected_category.isdigit() and 1 <= int(selected_category) <= len(categories):
+                category = str(categories[int(selected_category) - 1])
+            elif selected_category in categories:
+                category = selected_category
+            else:
+                print("Select a declared Evidence category.")
+                return
+            arguments.extend(["--evidence-category", category])
+        rationale = session.prompt([("class:prompt", "Review rationale (required) > ")]).strip()
+        if not rationale:
+            print("Review rationale is required; no review was recorded.")
+            return
+        arguments.extend(["--rationale", rationale])
+        dispatch(arguments)
+        return
+    if action not in {*action_map, "show", "events", "artifacts", "review"}:
+        print("Usage: task [list|start|approve|cancel|retry|show|events|artifacts|review]")
         return
 
     candidates = [

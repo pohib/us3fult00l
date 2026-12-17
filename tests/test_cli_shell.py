@@ -1144,3 +1144,52 @@ def test_shell_output_preserves_command_colors_without_blanket_green(monkeypatch
     shell_module.run_shell(_build_parser(), dispatch)
     assert len(rendered) == 1
     assert rendered[0].value == "ordinary output\n\033[31merror\033[0m\n"
+
+def test_shell_guides_review_of_completed_core_task_artifact(monkeypatch):
+    from types import SimpleNamespace
+    import vre.storage
+    from vre.application import context
+    from vre.cli.shell import _guided_task_action
+
+    engagement = SimpleNamespace(engagement_id='engagement-1')
+    plan = {
+        'plan_id': 'plan-1', 'plan_sha256': 'a' * 64,
+        'operation_id': 'network.service_inventory', 'entry_point': 'network_target',
+    }
+    task = SimpleNamespace(
+        task_id='task-1', task_type='network_scan', target='192.0.2.10',
+        tool_id='nmap', status='succeeded', priority=50, attempt=2,
+        input={'aptt_core_operation': dict(plan)},
+    )
+    class ContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+    class FakeSession:
+        def __init__(self):
+            self.answers = iter(['1', '1', 'accept', '1', 'Reviewed service inventory'])
+        def prompt(self, *_args, **_kwargs):
+            return next(self.answers)
+    monkeypatch.setattr(context, 'WorkspaceContextService', ContextService)
+    monkeypatch.setattr(vre.storage, 'list_tasks', lambda _id: [task])
+    monkeypatch.setattr(vre.storage, 'list_task_artifacts', lambda _id: [{
+        'artifact_id': 'artifact-1', 'name': 'nmap.xml', 'media_type': 'application/xml',
+        'size_bytes': 100, 'sha256': 'b' * 64, 'attempt': 2,
+    }])
+    monkeypatch.setattr(vre.storage, 'get_core_operation_plan', lambda _eid, _pid: plan)
+    monkeypatch.setattr(
+        'vre.core.operations.list_core_operations',
+        lambda: [{
+            'operation_id': 'network.service_inventory',
+            'title': 'Network service inventory',
+            'expected_evidence': ['network.service_inventory'],
+        }],
+    )
+    dispatched = []
+    _guided_task_action('review', FakeSession(), lambda args: dispatched.append(list(args)))
+    assert dispatched == [[
+        'operations', 'review-artifact', '--engagement-id', 'engagement-1',
+        '--plan-id', 'plan-1', '--artifact-id', 'artifact-1',
+        '--decision', 'accepted', '--actor', 'cli',
+        '--evidence-category', 'network.service_inventory',
+        '--rationale', 'Reviewed service inventory',
+    ]]
