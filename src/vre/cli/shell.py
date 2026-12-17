@@ -877,7 +877,7 @@ def _list_stage_activity(stage_id: str) -> None:
     output = StringIO()
     with redirect_stdout(output):
         _list_stage_activity_plain(stage_id)
-    _print_styled_text(output.getvalue())
+    _print_task_output(output.getvalue())
 
 
 def _guided_stage_plan(
@@ -910,7 +910,7 @@ def _guided_stage_plan(
             return
         _print_styled_text(
             f"SELECTED FOLLOW-UP // {operation['title']} "
-            f"[{operation['operation_id']}]\\n"
+            f"[{operation['operation_id']}]\n"
         )
     else:
         catalog = StringIO()
@@ -1563,7 +1563,9 @@ def _print_task_output(output: str) -> None:
     rendered: list[str] = []
     field_pattern = re.compile(
         r"^(\s*)(Task|Type|Target|Tool|Status|Attempt|Created|Started|Finished|"
-        r"Worker|Last heartbeat|Error|Artifacts|Report|Inventory):([ \t]*)(.*)$"
+        r"Worker|Last heartbeat|Error|Artifacts|Report|Inventory|Plans|Tasks|Findings|"
+        r"Engagement evidence records|Latest plan|Stage|Entry point|Scope mode|Action|"
+        r"Prerequisites|Expected Evidence|Unresolved prerequisites):([ \\t]*)(.*)$"
     )
     for line in output.splitlines(keepends=True):
         content = line.rstrip("\r\n")
@@ -1571,10 +1573,13 @@ def _print_task_output(output: str) -> None:
         if not content:
             rendered.append(ending)
             continue
-        if content.startswith(("TASK ", "TASK DETAILS", "TASK HISTORY", "TASK ARTIFACTS",
-                               "ARTIFACT PREVIEW", "PLANNER REFRESH", "RESULT SUMMARY",
-                               "DISCOVERED ", "SCANNER FINDINGS", "ENGAGEMENT FINDINGS",
-                               "LIFECYCLE //")):
+        if content.startswith((
+            "TASK ", "TASKS //", "TASK DETAILS", "TASK HISTORY", "TASK ARTIFACTS",
+            "ARTIFACT PREVIEW", "PLANNER REFRESH", "RESULT SUMMARY", "STAGE ACTIVITY",
+            "LATEST RECONNAISSANCE", "LATEST TASK PROGRESS", "LATEST PLANNER REFRESH",
+            "PLANNER FOLLOW-UPS", "DISCOVERED ", "SCANNER FINDINGS",
+            "ENGAGEMENT FINDINGS", "LIFECYCLE //",
+        )):
             rendered.append(f"\033[38;5;203m{content}\033[0m{ending}")
             continue
         if "failed" in content.casefold() or "error:" in content.casefold():
@@ -2712,8 +2717,25 @@ def run_shell(
             continue
         if command == "task" or command.startswith("task "):
             task_arguments = shlex.split(command)[1:]
-            if task_arguments and task_arguments[0] in {"help", "-h", "--help"}:
-                _print_task_help(task_arguments[1] if len(task_arguments) > 1 else None)
+            help_switches = {"-h", "--help"}
+            if task_arguments and (
+                task_arguments[0] == "help"
+                or task_arguments[0] in help_switches
+                or task_arguments[-1] in help_switches
+            ):
+                if task_arguments[0] == "help":
+                    topic = (
+                        task_arguments[1]
+                        if len(task_arguments) > 1
+                        and task_arguments[1] not in help_switches
+                        else None
+                    )
+                else:
+                    topic = (
+                        None if task_arguments[0] in help_switches
+                        else task_arguments[0]
+                    )
+                _print_task_help(topic)
                 continue
             action = task_arguments[0] if task_arguments else "list"
             if action == "watch":

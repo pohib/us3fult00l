@@ -1709,3 +1709,49 @@ def test_followups_command_is_a_persistent_shell_builtin():
     source = inspect.getsource(run_shell)
     assert 'if command == "followups" and active_stage_id is None:' in source
     assert '"followups"' in source
+
+
+def test_task_artifacts_help_flag_is_focused_without_selecting_a_task(
+    monkeypatch, tmp_path, capsys
+):
+    from vre.cli import shell as shell_module
+
+    commands = iter(["task artifacts -h", "exit"])
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+    monkeypatch.setattr(
+        shell_module,
+        "_guided_task_action",
+        lambda *_args, **_kwargs: pytest.fail("Help must not enter the Task selector."),
+    )
+
+    shell_module.run_shell(_build_parser(), lambda _args: None)
+
+    output = capsys.readouterr().out
+    assert "artifacts" in output
+    assert "exporting to disk is optional" in output
+    assert "TASKS AVAILABLE" not in output
+
+
+def test_stage_activity_uses_distinct_heading_and_field_styles(monkeypatch, capsys):
+    from vre.cli import shell as shell_module
+
+    monkeypatch.setattr(
+        shell_module,
+        "_list_stage_activity_plain",
+        lambda _stage_id: print("STAGE ACTIVITY // external_reconnaissance\\nPlans: 3"),
+    )
+    shell_module._list_stage_activity("external_reconnaissance")
+    output = capsys.readouterr().out
+    assert "\\x1b[38;5;203mSTAGE ACTIVITY" in output
+    assert "\\x1b[38;5;180mPlans:" in output

@@ -216,7 +216,7 @@ def test_worker_report_fallback_rejects_foreign_attempt_and_out_of_scope_hosts()
         )
 
     task, report = _worker_task_and_report()
-    with pytest.raises(ValueError, match="do not match the original Task target"):
+    with pytest.raises(ValueError, match="does not match the original Task target"):
         resolve_core_worker_report_evidence(
             "engagement-1", task, report, target="192.0.2.11"
         )
