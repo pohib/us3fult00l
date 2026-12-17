@@ -175,7 +175,7 @@ The Textual workspace now exposes an **Assessment Stages** view from the sidebar
 | Engagement Setup | Engagements | Project/Engagement creation and campaign settings are partially implemented. |
 | External Reconnaissance | Analyze | `network.service_inventory`, `web.endpoint_inventory`, `source.sbom_import`; import/analysis coverage is broader than executable discovery. |
 | Vulnerability Research | Findings | `source.dependency_review`, `source.code_review`; CVE and selected advisory research exist, while complete CWE-first coverage remains open. |
-| PoC Engineering | Knowledge Base | Public PoC references and guidance only; authoring, immutable revisions, validation, repair, and result lineage are not implemented. |
+| PoC Engineering | PoC Workbench | User-authored PoC identities, immutable SHA-256 revisions, and non-executing static validation are available through Core/API/CLI/TUI; public-source review, generation, runtime validation, repair, and execution/result lineage remain open. |
 | Initial Access | Tasks | Generic Task Manager only; exploit execution adapters and confirmed Access Context lifecycle are not implemented. |
 | Internal Reconnaissance | Container & Kubernetes | Kubernetes inventory/audit imports and selected RBAC/workload analyses are registered; general session-bound discovery remains open. |
 | Privilege Escalation Research | Container & Kubernetes | `kubernetes.rbac_path_review`; general host privilege-escalation workflows remain open. |
