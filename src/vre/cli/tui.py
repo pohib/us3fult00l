@@ -5790,7 +5790,7 @@ class OperatorWorkspaceApp(App[None]):
                 str(result["task"]["status"]),
                 include_tui=True,
             )
-            self.query_one("#planner-handoff-guide", Static).update("\\n".join(guide))
+            self.query_one("#planner-handoff-guide", Static).update("\n".join(guide))
         except (OSError, RuntimeError, ValueError, KeyError) as exc:
             self._set_notice(f"{self._tr('Task handoff failed')}: {exc}")
 
