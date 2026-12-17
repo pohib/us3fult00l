@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 
 from vre.tools.adapter import (
+    ExecutionCancelled,
     ExecutionContext,
     ExecutionDenied,
     ExecutionLimits,
@@ -262,7 +263,7 @@ def test_executor_cancellation_retains_partial_stdout_and_stderr() -> None:
         task.cancel()
         await task
 
-    with pytest.raises(asyncio.CancelledError) as caught:
+    with pytest.raises(ExecutionCancelled) as caught:
         asyncio.run(run())
 
     partial = caught.value.partial_result
