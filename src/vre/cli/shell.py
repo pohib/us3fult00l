@@ -367,8 +367,11 @@ def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
     from vre.core.models import StealthStrategy
     from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRule
     from vre.storage import (
-        get_scope_policy, list_scope_policy_history, save_scope_policy,
-        update_engagement, update_engagement_stealth_strategy,
+        get_scope_policy,
+        list_scope_policy_history,
+        save_scope_policy,
+        update_engagement,
+        update_engagement_stealth_strategy,
     )
 
     stage_ids = (
