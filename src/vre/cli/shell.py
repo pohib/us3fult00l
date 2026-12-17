@@ -387,7 +387,7 @@ def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
     if engagement is None or engagement.status != "active":
         selected_stage = stage_id
         if selected_stage is None:
-            print("SETTINGS // PREPARE A STANDALONE ASSESSMENT")
+            _print_styled_text("SETTINGS // PREPARE A STANDALONE ASSESSMENT\n")
             print("No active assessment is selected. Choose the stage to configure.")
             for index, value in enumerate(stage_ids, start=1):
                 print(f"  {index:02d}. {value.replace('_', ' ').title()}")
@@ -408,9 +408,11 @@ def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
             active_project=context.project, active_engagement=None,
         )
         engagement = prepared.engagement
-        print(f"STANDALONE CONTEXT READY // {prepared.project.name} / {engagement.name}")
+        _print_styled_text(
+            f"STANDALONE CONTEXT READY // {prepared.project.name} / {engagement.name}\n"
+        )
     else:
-        print(f"SETTINGS // {engagement.name}")
+        _print_styled_text(f"SETTINGS // {engagement.name}\n")
 
     def choose(label: str, current: str, choices: tuple[str, ...]) -> str:
         answer = session.prompt([
@@ -425,6 +427,21 @@ def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
             )
         return normalized
 
+    _print_styled_text("ASSESSMENT SETTINGS // AVAILABLE VALUES\n")
+    print("Profile: black_box / gray_box / white_box / hybrid")
+    print("Operating mode: manual / assisted / automated")
+    print("Impact ceiling: passive / low_impact / active / intrusive")
+    print("Scope mode: scoped / unscoped")
+    print("Target entries: IP, CIDR, hostname or domain; separate multiple values with ';'.")
+    print("Scope protocols: tcp / udp / sctp / icmp / http / https.")
+    print(
+        "Action categories: "
+        + ", ".join(action.value for action in ScopeAction)
+    )
+    print(
+        "Stealth: standard / low_observability / controlled_detection_validation; "
+        "execution: simulation / controlled_validation / analysis."
+    )
     try:
         profile = choose(
             "Assessment profile", engagement.assessment_profile,
@@ -441,12 +458,6 @@ def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
         scope_mode = choose(
             "Scope mode", engagement.scope_mode, ("scoped", "unscoped"),
         )
-        engagement = update_engagement(
-            str(engagement.engagement_id), engagement.name, engagement.objective,
-            assessment_profile=profile, operating_mode=operating_mode,
-            scope_mode=scope_mode, execution_impact_profile=impact,
-        )
-
         engagement_id = str(engagement.engagement_id)
         current_policy = get_scope_policy(engagement_id)
         history = list_scope_policy_history(engagement_id)
@@ -462,9 +473,9 @@ def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
             if not raw_targets:
                 raise ValueError("Scoped mode requires at least one explicit target.")
             target_kind = session.prompt([
-                ("class:prompt", "Default target type [ip/cidr/hostname/domain] > ")
+                ("class:prompt", "Default target type [hostname/domain/ip/cidr] > ")
             ]).strip().lower() or (
-                current_policy.inclusions[0].kind if current_policy else "ip"
+                current_policy.inclusions[0].kind if current_policy else "hostname"
             )
             if target_kind not in {"ip", "cidr", "hostname", "domain"}:
                 raise ValueError("Target type must be ip, cidr, hostname, or domain.")
@@ -529,9 +540,12 @@ def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
         else:
             inclusions, exclusions = (), ()
             mode = ScopeMode.UNRESTRICTED_TARGETS
+            default_reason = (
+                current_policy.unrestricted_reason if current_policy else ""
+            ) or ""
             unrestricted_reason = session.prompt([
-                ("class:prompt", "Reason for unscoped assessment > ")
-            ]).strip()
+                ("class:prompt", f"Reason for unscoped assessment [{default_reason}] > ")
+            ]).strip() or default_reason
             if not unrestricted_reason:
                 raise ValueError("Unscoped mode requires a recorded reason.")
 
@@ -553,10 +567,12 @@ def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
                 + ", ".join(item.value for item in ScopeAction)
             ) from exc
         now = datetime.now(UTC)
-        default_valid_until = (
-            current_policy.valid_until.isoformat()
-            if current_policy else (now + timedelta(days=30)).isoformat()
+        default_expiry = (
+            current_policy.valid_until
+            if current_policy and current_policy.valid_until > now
+            else now + timedelta(days=30)
         )
+        default_valid_until = default_expiry.isoformat()
         raw_valid_until = session.prompt([
             ("class:prompt", f"Scope valid until (ISO-8601) [{default_valid_until}] > ")
         ]).strip() or default_valid_until
@@ -576,8 +592,6 @@ def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
             permitted_actions=permitted_actions, valid_from=now,
             valid_until=valid_until, unrestricted_reason=unrestricted_reason,
         )
-        save_scope_policy(policy, created_by="cli", change_reason=scope_reason)
-
         strategy_data = engagement.stealth_strategy.model_dump(mode="python")
         strategy_data["profile"] = choose(
             "Stealth profile", str(strategy_data["profile"]),
@@ -652,27 +666,41 @@ def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
             ("class:prompt", "Reason for Stealth Strategy change "
              "[Updated through CLI Shell settings] > ")
         ]).strip() or "Updated through CLI Shell settings"
+        engagement = update_engagement(
+            engagement_id, engagement.name, engagement.objective,
+            assessment_profile=profile, operating_mode=operating_mode,
+            scope_mode=scope_mode, execution_impact_profile=impact,
+        )
+        save_scope_policy(
+            policy, created_by="cli", change_reason=scope_reason
+        )
         updated = update_engagement_stealth_strategy(
             engagement_id, strategy,
             expected_version=int(engagement.stealth_strategy_version),
             actor="cli", change_reason=reason,
         )
     except (OSError, RuntimeError, ValueError, TypeError) as exc:
-        print(f"SETTINGS NOT FULLY SAVED // {type(exc).__name__}: {exc}")
-        print("Review the current Engagement settings before dispatching a Task. "
-              "No Task was created or executed.")
+        _print_styled_text(
+            f"SETTINGS NOT FULLY SAVED // {type(exc).__name__}: {exc}\n"
+            "Review the current Engagement settings before dispatching a Task. "
+            "No Task was created or executed.\n"
+        )
         return
 
     service.select(str(updated.project_id), str(updated.engagement_id))
-    print("SETTINGS SAVED // ACTIVE ASSESSMENT UPDATED")
-    print(f"Assessment: {updated.name}")
-    print(f"Profile: {updated.assessment_profile} · Mode: {updated.operating_mode} · "
-          f"Impact ceiling: {updated.execution_impact_profile}")
-    print(f"Scope mode: {updated.scope_mode} · Scope policy: v{policy.version}")
-    print(f"Stealth: {updated.stealth_strategy.profile} / "
-          f"{updated.stealth_strategy.execution_mode} (v{updated.stealth_strategy_version})")
-    print("Settings are shared by CLI Shell, TUI and regular CLI. Scope and action-policy "
-          "checks remain enforced at Task dispatch and Worker execution.")
+    _print_styled_text(
+        "SETTINGS SAVED // ACTIVE ASSESSMENT UPDATED\n"
+        f"Assessment: {updated.name}\n"
+        f"Profile: {updated.assessment_profile} · Mode: {updated.operating_mode} · "
+        f"Impact ceiling: {updated.execution_impact_profile}\n"
+        f"Scope mode: {updated.scope_mode} · Scope policy: v{policy.version}\n"
+        f"Stealth: {updated.stealth_strategy.profile} / "
+        f"{updated.stealth_strategy.execution_mode} "
+        f"(v{updated.stealth_strategy_version})\n"
+        "Settings are shared by CLI Shell, TUI and regular CLI. Scope and "
+        "action-policy checks remain enforced at Task dispatch and Worker execution.\n"
+        "Unscoped means no target allowlist and is not authorization.\n"
+    )
 
 
 def _list_stage_operations_plain(stage_id: str) -> None:
@@ -777,7 +805,7 @@ _STAGE_GUIDE_ENTRIES = {
     "engagement_setup": (
         ("engagements", "list/show the active Engagement; create a new one only when needed."),
         ("scope", "set/show/history/evaluate the target boundary and policy decisions."),
-        ("campaign", "start/open/list campaign workspaces and resume saved context."),
+        ("campaign", "optionally create/open/list campaigns and resume saved context."),
         ("tools", "list/status/options/configure/preview installed tool integrations."),
     ),
     "external_reconnaissance": (
@@ -869,16 +897,22 @@ def _print_stage_guide_plain(stage_id: str) -> None:
         return
     print(f"STAGE GUIDE // {stage_id}")
     print("COMMAND FAMILY          WHAT IT IS USED FOR")
-    print(
-        "  settings               Configure assessment profile, operating mode, "
-        "Scope and Stealth Strategy without the campaign wizard."
+    common_entries = (
+        ("settings", "Configure profile, operating mode, Scope and Stealth Strategy."),
+        ("scope", "Inspect target boundaries, policy history and decisions."),
+        ("tools", "Configure installed tools, options and execution profiles."),
     )
+    registered_names = {command for command, _description in entries}
+    for command, description in common_entries:
+        if command not in registered_names:
+            print(f"  {command:<22} {description}")
     for command, description in entries:
         print(f"  {command:<22} {description}")
     if stage_id == "engagement_setup":
         print(
             "  Note: this stage has no Core operation registry entries; "
-            "workspace, Engagement and Scope commands provide its workflow."
+            "workspace, Engagement and Scope commands provide its workflow. "
+            "A campaign is optional: stage entry/settings prepare a standalone assessment."
         )
     elif stage_id in {"external_reconnaissance", "vulnerability_research"}:
         print(
@@ -904,6 +938,8 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
     """Show the commands available in the active lifecycle-stage context."""
     commands = {
         "settings": "Configure assessment profile, operating mode, Scope and Stealth Strategy.",
+        "scope": "Inspect Scope policy, target boundaries, history and action decisions.",
+        "tools": "Configure tool options/profiles, inspect status and preview effective arguments.",
         "operations": "List Core operations registered for this stage.",
         "guide": "Show stage-specific command families and their execution boundaries.",
         "plan": (
@@ -1438,6 +1474,8 @@ def _list_operation_status_plain(stage_id: str | None = None) -> None:
                 f"  {str(task.task_id)[:8]} · {task.tool_id} · "
                 f"{status_value} · {task.target}"
             )
+            if status_value == "succeeded":
+                _print_task_results(task, engagement_id)
     refreshes = []
     try:
         from vre.storage import list_engagement_core_operation_refreshes
@@ -1486,7 +1524,7 @@ def _watch_operation_status(stage_id: str | None = None, interval: int = 2) -> N
                 _list_operation_status_plain(stage_id)
         except Exception as exc:
             output.write(
-                f"Could not load operation status: {type(exc).__name__}: {exc}\\n"
+                f"Could not load operation status: {type(exc).__name__}: {exc}\n"
             )
         current = output.getvalue()
         if current != previous:
@@ -2318,6 +2356,7 @@ def _print_task_help_plain(topic: str | None = None) -> None:
         topic = None
     print("APTT TASK MANAGER")
     print("Usage: task <command> [task_number|target|id_prefix]")
+    print("Export: task export <task-number> <artifact-number> [path]")
     print("Commands:")
     for name, description in commands.items():
         if topic is None or topic == name:
@@ -2330,7 +2369,8 @@ def _print_task_help_plain(topic: str | None = None) -> None:
         print("  task artifacts 1")
         print("  task export 1 1 [path]")
         print("  task events 1")
-        print("  task artifacts 1")
+        print("  task watch")
+        print("  task refresh 1")
         print("  task start 1")
         print("\nTask numbers are local to the current list; UUIDs are not required.")
 
@@ -2618,6 +2658,9 @@ def _guided_task_action(
             ]
     if action == "help":
         _print_task_help(selector)
+        return
+    if action == "watch":
+        _watch_operation_status(stage_id)
         return
     if not tasks:
         print("No Tasks exist in the active assessment.")
@@ -2986,25 +3029,6 @@ def _guided_task_action(
     if action in {"show", "events"}:
         dispatch(["tasks", action, task_id])
         return
-    if action == "artifacts":
-        artifacts = list_task_artifacts(task_id)
-        if not artifacts:
-            print("No artifacts have been produced by this Task.")
-            return
-        print("TASK ARTIFACTS // METADATA ONLY")
-        for index, artifact in enumerate(artifacts, start=1):
-            print(
-                f"  {index}. {artifact.get('name', 'unnamed')} · "
-                f"{artifact.get('media_type', 'unknown')} · "
-                f"{artifact.get('size_bytes', 0)} bytes"
-            )
-            print(f"     SHA-256: {artifact.get('sha256', 'unavailable')}")
-        print(
-            "Normalized results are shown by 'task results <task-number>'. "
-            "Raw files are optional; export one with "
-            "'task export <task-number> <artifact-number> [path]'."
-        )
-        return
     if action == "export":
         artifacts = list_task_artifacts(task_id)
         if not artifacts:
@@ -3044,10 +3068,10 @@ def _guided_task_action(
             return
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_bytes(stored_artifact["content"])
-        print(
+        _print_styled_text(
             f"ARTIFACT EXPORTED // {output_path}\n"
             f"Size: {stored_artifact['size_bytes']} bytes · "
-            f"SHA-256: {stored_artifact['sha256']}"
+            f"SHA-256: {stored_artifact['sha256']}\n"
         )
         return
     try:
@@ -3691,15 +3715,16 @@ def run_shell(
                 continue
             if help_arguments and help_arguments[0] in {"settings", "config"}:
                 _print_help_output(
-                    "APTT CLI SHELL // settings\\n"
-                    "Configure the active standalone assessment or current campaign.\\n"
+                    "APTT CLI SHELL // settings\n"
+                    "Configure the active standalone assessment or current campaign.\n"
                     "If no assessment is active, choose one of the 12 stages and APTT prepares "
-                    "its standalone workspace automatically.\\n"
-                    "Set assessment profile, operating mode, execution impact ceiling, Scope "
-                    "mode/targets/action categories and Stealth Strategy.\\n"
+                    "its standalone workspace automatically.\n"
+                    "Set assessment profile, operating mode, impact ceiling, Scope inclusions/"
+                    "exclusions, ports/protocols, action categories, expiry and full Stealth "
+                    "Strategy parameters.\n"
                     "Changes are persisted in the shared PostgreSQL workspace and visible to "
-                    "CLI Shell, TUI and regular CLI.\\n"
-                    "Usage: settings (or config); no campaign wizard or UUID is required.\\n"
+                    "CLI Shell, TUI and regular CLI.\n"
+                    "Usage: settings (or config); no campaign wizard or UUID is required.\n"
                 )
                 continue
             if help_arguments and help_arguments[0] == "followups":

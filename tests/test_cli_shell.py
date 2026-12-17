@@ -532,11 +532,12 @@ def test_shell_task_start_selects_by_number_without_uuid(monkeypatch, capsys):
 
 
 
-def test_shell_task_artifacts_can_be_selected_and_downloaded_without_uuid_input(
-    monkeypatch, tmp_path, capsys
+def test_shell_task_artifacts_are_metadata_only_and_do_not_download(
+    monkeypatch, capsys
 ):
     from types import SimpleNamespace
 
+    import pytest
     import vre.storage
     from vre.application import context
 
@@ -546,53 +547,40 @@ def test_shell_task_artifacts_can_be_selected_and_downloaded_without_uuid_input(
         task_type="network_scan",
         target="192.0.2.10",
         tool_id="nmap",
-        status="completed",
+        status="succeeded",
         priority=50,
     )
-    import hashlib
-    artifact_content = b"<nmaprun><host /></nmaprun>"
     artifact = {
         "artifact_id": "artifact-internal-id",
         "name": "nmap-output.xml",
         "media_type": "application/xml",
-        "size_bytes": len(artifact_content),
-        "sha256": hashlib.sha256(artifact_content).hexdigest(),
+        "size_bytes": 100,
+        "sha256": "a" * 64,
     }
 
     class ContextService:
         def restore(self):
             return SimpleNamespace(engagement=engagement)
 
-    class FakeSession:
-        def __init__(self):
-            self.answers = iter(["1", "yes", str(destination), "yes"])
-
+    class NoPromptSession:
         def prompt(self, *_args, **_kwargs):
-            return next(self.answers)
+            pytest.fail("Artifact metadata listing must not prompt for preview or download.")
 
     monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
     monkeypatch.setattr(vre.storage, "list_tasks", lambda _id, **_kwargs: [task])
     monkeypatch.setattr(vre.storage, "list_task_artifacts", lambda _id: [artifact])
-    monkeypatch.setattr(
-        vre.storage, "get_task_artifact",
-        lambda *_args: {"content": artifact_content},
-    )
-    destination = tmp_path / "nmap-output.xml"
-    destination.write_text("existing output", encoding="utf-8")
     dispatched = []
 
-    _guided_task_action("artifacts", FakeSession(), lambda args: dispatched.append(list(args)))
+    _guided_task_action(
+        "artifacts", NoPromptSession(), lambda args: dispatched.append(list(args))
+    )
 
-    assert dispatched == [[
-        "tasks", "artifacts", "task-internal-id",
-        "--download", "artifact-internal-id",
-        "--output", str(destination),
-        "--overwrite",
-    ]]
     output = capsys.readouterr().out
+    assert dispatched == []
+    assert "TASK ARTIFACTS // METADATA ONLY" in output
     assert "nmap-output.xml" in output
-    assert "SHA-256:" in output
-    assert "ARTIFACT PREVIEW // nmap-output.xml" in output
+    assert "task export <task-number> <artifact-number>" in output
+
 
 def test_shell_stage_open_explicit_form_dispatches_stage_id(monkeypatch, tmp_path):
     from vre.cli import shell as shell_module
@@ -1966,6 +1954,8 @@ def test_stage_help_exposes_settings_and_operator_result_commands(capsys):
     _print_stage_help_plain("external_reconnaissance")
     output = capsys.readouterr().out
     assert "settings" in output
+    assert "scope" in output
+    assert "tools" in output
     assert "results" in output
     assert "findings" in output
     assert "watch" in output
@@ -2249,3 +2239,59 @@ def test_engagement_setup_activity_includes_shared_tasks_and_findings(
     assert "Tasks: 1" in output
     assert "Findings: 1" in output
     assert "assessment-wide" in output
+
+
+def test_plural_stages_open_switches_cli_shell_context(monkeypatch, tmp_path):
+    from vre.cli import shell as shell_module
+
+    commands = iter([
+        "stages open external_reconnaissance",
+        "help",
+        "back",
+        "exit",
+    ])
+    prompts = []
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, prompt_parts, **_kwargs):
+            prompts.append(prompt_parts)
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+
+    shell_module.run_shell(_build_parser(), lambda _args: None)
+
+    assert ("class:context", "[external_reconnaissance]") in prompts[1]
+    assert ("class:context", "[host]") in prompts[3]
+
+
+def test_task_watch_uses_live_operation_status_without_existing_tasks(
+    monkeypatch
+):
+    from types import SimpleNamespace
+
+    from vre.cli import shell as shell_module
+
+    called = []
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(
+            engagement=SimpleNamespace(engagement_id="engagement-1")
+        ),
+    )
+    monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(
+        shell_module, "_watch_operation_status",
+        lambda stage_id=None: called.append(stage_id),
+    )
+
+    shell_module._guided_task_action(
+        "watch", None, lambda _args: None, stage_id="external_reconnaissance"
+    )
+    assert called == ["external_reconnaissance"]
