@@ -148,7 +148,7 @@ def test_executor_cleans_up_process_when_caller_cancels() -> None:
         task.cancel()
         await task
 
-    with pytest.raises(asyncio.CancelledError):
+    with pytest.raises(ExecutionCancelled):
         asyncio.run(run())
 
 

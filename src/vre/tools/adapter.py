@@ -129,8 +129,8 @@ class OutputLimitExceeded(ExecutionError):
         self.partial_result = partial_result
 
 
-class ExecutionCancelled(asyncio.CancelledError):
-    """Cancellation carrying the bounded output captured before process termination."""
+class ExecutionCancelled(ExecutionError):
+    """Cancelled process execution with bounded output captured before termination."""
 
     def __init__(
         self, message: str, *, partial_result: ProcessResult | None = None
