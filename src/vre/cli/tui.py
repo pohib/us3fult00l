@@ -4743,12 +4743,12 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Status')}: {self._tr(stage['status'])}\n"
             f"{self._tr(stage['note'])}"
         )
-        if available:
-            from vre.application.operation_execution import (
+        from vre.application.operation_execution import (
             WORKER_TOOL_BY_OPERATION,
             format_operation_execution_preview,
         )
-        operation_details = []
+        if available:
+            operation_details = []
             for item in available:
                 operation_details.append(
                     f"• {self._tr(str(item['title']))} — {item['operation_id']}"
