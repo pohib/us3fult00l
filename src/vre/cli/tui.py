@@ -5717,6 +5717,10 @@ class OperatorWorkspaceApp(App[None]):
 
     def _handoff_operation_plan(self) -> None:
         from uuid import uuid4
+        from vre.application.worker_handoff import (
+            task_reference,
+            worker_handoff_guide_lines,
+        )
 
         if self._require_active_engagement() is None:
             return
@@ -5767,11 +5771,6 @@ class OperatorWorkspaceApp(App[None]):
                 f"{self._tr(str(result['task']['status']))}"
             )
             self._select_operation_plan(str(plan_id))
-            from vre.application.worker_handoff import (
-                task_reference,
-                worker_handoff_guide_lines,
-            )
-
             operation = next(
                 (
                     item for item in self.operation_loader()
