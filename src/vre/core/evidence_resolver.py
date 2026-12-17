@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
-import json
 import re
 from collections.abc import Callable, Mapping, Sequence
 from urllib.parse import urlsplit
@@ -171,6 +170,8 @@ def resolve_core_worker_report_evidence(
         raise ValueError(
             "Normalized Worker report identities do not match the original Task target."
         )
+
+    import json
 
     normalized_result = json.dumps(
         parsed_result, ensure_ascii=False, sort_keys=True,

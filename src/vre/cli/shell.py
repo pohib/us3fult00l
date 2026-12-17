@@ -554,7 +554,10 @@ def _list_stage_activity_plain(stage_id: str) -> None:
         print("TASKS // LATEST FIRST")
         for index, task in enumerate(tasks[:10], start=1):
             task_input = getattr(task, "input", {})
-        lineage = task_input.get("aptt_core_operation") if isinstance(task_input, dict) else None
+            lineage = (
+                task_input.get("aptt_core_operation")
+                if isinstance(task_input, dict) else None
+            )
             operation_id = (
                 str(lineage.get("operation_id", "Core operation"))
                 if isinstance(lineage, dict) else "Task"
@@ -649,7 +652,11 @@ def _list_operation_status_plain(stage_id: str | None = None) -> None:
     tasks_by_operation: dict[str, list[Any]] = {}
     other_tasks = []
     for task in tasks:
-        lineage = task.input.get("aptt_core_operation")
+        task_input = getattr(task, "input", {})
+        lineage = (
+            task_input.get("aptt_core_operation")
+            if isinstance(task_input, dict) else None
+        )
         operation_id = (
             str(lineage.get("operation_id"))
             if isinstance(lineage, dict) and lineage.get("operation_id")
