@@ -43,7 +43,7 @@
 - [CLI/TUI specification](../cli-ux-spec.md) and [coverage](../cli-ux-coverage.md): interface requirements and current coverage.
 - [PoC Engine](../poc-engine-spec.md): subsystem requirements.
 
-The source inventory records partial implementation for Projects/Engagements, Scope, assets/evidence, research/correlation, deterministic planning, task orchestration, tool catalog, reports, CLI/TUI and API. The audited Worker execution boundary is Nmap only. Access Context/session management, complete PoC Engine, general initial access, persistence, post-exploitation, lateral movement and cleanup execution remain targets or incomplete foundations.
+The source inventory records partial implementation for Projects/Engagements, Scope, assets/evidence, research/correlation, deterministic planning, task orchestration, tool catalog, reports, CLI/TUI and API. As of 2026-12-17, the Worker has five bounded executable integrations: Nmap, Subfinder, HTTPX, dnsx and Nuclei; catalog-only tools remain non-executable. The PoC Engine has identity/revision storage and non-executing static validation, but not source generation, applicability analysis, runtime validation, repair, or execution. Access Context/session management, general initial access, persistence, post-exploitation, lateral movement and cleanup execution remain targets or incomplete foundations.
 
 Do not state all lifecycle areas are implemented. CLI/TUI navigation is not complete workflow parity. A catalog entry is not proof of installation or execution. Report generation is not proof of full coverage.
 
