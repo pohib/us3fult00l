@@ -130,11 +130,11 @@ therefore refresh the campaign preview after operator-approved evidence review.
 
 ## Project Readiness
 
-<sub>Snapshot: 2026-12-17 · branch: `main` · overall progress: **38%**</sub>
+<sub>Last weighted estimate: **38%** (2026-12-17) · branch: `main` · source audit: [2026-12-18](docs/current-state-audit.md) · percentage not yet reweighted</sub>
 
 **Overall readiness:** `████████░░░░░░░░░░░` **38%**
 
-This percentage represents APTT's readiness as a complete product, not the volume of code written. A stage is considered complete only when its implementation works, is integrated with the shared Core, has meaningful positive and negative tests, is documented, and has CI evidence. A tool directory, placeholder interface, or roadmap description does not count as implemented functionality. The overall score is the weighted sum of the stages; weights represent their contribution to the complete product. Percentages are rounded and reassessed when the verified implementation scope changes. The twelve-stage TUI navigator improves workflow discoverability but does not complete lifecycle capabilities or change their acceptance status; the weighted overall readiness therefore is now **38%**.
+This percentage represents APTT's readiness as a complete product, not the volume of code written. A stage is considered complete only when its implementation works, is integrated with the shared Core, has meaningful positive and negative tests, is documented, and has CI evidence. A tool directory, placeholder interface, or roadmap description does not count as implemented functionality. The overall score is the weighted sum of the stages; weights represent their contribution to the complete product. Percentages are rounded and reassessed when the verified implementation scope changes. The twelve-stage TUI navigator improves workflow discoverability but does not complete lifecycle capabilities or change their acceptance status; the last weighted estimate remains **38%** as of 2026-12-17; it has not been recalculated by the 2026-12-18 source audit.
 
 | Major stage | Readiness | What works and what remains |
 |---|---:|---|
@@ -149,7 +149,7 @@ This percentage represents APTT's readiness as a complete product, not the volum
 | **9. Complete post-access lifecycle (5%)** | `░░░░░░░░░░` **0%** | Access Context, sessions/shells, privilege escalation, internal reconnaissance, persistence assessment, post-exploitation, lateral movement, cleanup/recovery, and their unified audit/evidence lifecycle have not yet been implemented as a complete capability. |
 | **10. GUI and optional LLM layer (3%)** | `░░░░░░░░░░` **0%** | An early PySide6 shell exists, but the target Tauri 2 + React + TypeScript GUI and full LLM integration are not ready. GUI development follows Core completion; the LLM remains an optional final client layer. |
 
-**How to read this estimate:** stage percentages represent readiness against the stage's target acceptance criteria, not the percentage of code or tests completed. Stage weights are shown in parentheses and add up to 100%. The overall percentage is recalculated using these weights. Detailed criteria and open tasks are tracked in the [roadmap](docs/roadmap.md); verified implementation and known limitations are recorded in the [implementation audit](docs/implementation-audit.md). The percentages are updated when a substantial set of criteria is completed or reassessed, not after every commit.
+**How to read this estimate:** stage percentages represent readiness against the stage's target acceptance criteria, not the percentage of code or tests completed. Stage weights are shown in parentheses and add up to 100%. The overall percentage is recalculated using these weights. Detailed criteria and open tasks are tracked in the [roadmap](docs/roadmap.md); the latest source-level status and operator UX gaps are recorded in the [current-state audit](docs/current-state-audit.md); the [implementation audit](docs/implementation-audit.md) remains the chronological implementation log. The percentages are updated when a substantial set of criteria is completed or reassessed, not after every commit.
 
 ---
 
