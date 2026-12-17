@@ -479,6 +479,9 @@ def test_worker_executes_subfinder_and_persists_domain_observations(monkeypatch)
     )
     artifacts = list_task_artifacts(task.task_id)
     assert any(item["name"].endswith(".jsonl") for item in artifacts)
+    assert any(
+        item["name"].endswith(".normalized.json") for item in artifacts
+    )
 
 
 def test_worker_executes_dnsx_and_persists_unverified_dns_inventory(monkeypatch) -> None:

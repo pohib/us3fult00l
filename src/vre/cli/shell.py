@@ -462,30 +462,69 @@ def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
             if not raw_targets:
                 raise ValueError("Scoped mode requires at least one explicit target.")
             target_kind = session.prompt([
-                ("class:prompt", "Target type [ip/cidr/hostname/domain] > ")
+                ("class:prompt", "Default target type [ip/cidr/hostname/domain] > ")
             ]).strip().lower() or (
                 current_policy.inclusions[0].kind if current_policy else "ip"
             )
             if target_kind not in {"ip", "cidr", "hostname", "domain"}:
                 raise ValueError("Target type must be ip, cidr, hostname, or domain.")
-            rules = []
-            for value in (item.strip() for item in raw_targets.split(";")):
-                if not value:
-                    continue
-                inferred_kind = target_kind
-                try:
-                    ipaddress.ip_address(value)
-                    inferred_kind = "ip"
-                except ValueError:
+
+            current_exclusions = (
+                ";".join(rule.value for rule in current_policy.exclusions)
+                if current_policy else ""
+            )
+            raw_exclusions = session.prompt([
+                ("class:prompt", f"Excluded targets, separated by ';' [{current_exclusions}] > ")
+            ]).strip() or current_exclusions
+            current_ports = (
+                ",".join(str(port) for port in current_policy.inclusions[0].ports)
+                if current_policy and current_policy.inclusions else ""
+            )
+            raw_ports = session.prompt([
+                ("class:prompt", f"Port restrictions, comma-separated [{current_ports}] > ")
+            ]).strip() or current_ports
+            try:
+                ports = tuple(
+                    sorted({int(item.strip()) for item in raw_ports.split(",") if item.strip()})
+                )
+            except ValueError as exc:
+                raise ValueError("Scope ports must be comma-separated integers.") from exc
+            current_protocols = (
+                ",".join(current_policy.inclusions[0].protocols)
+                if current_policy and current_policy.inclusions else ""
+            )
+            raw_protocols = session.prompt([
+                ("class:prompt", f"Protocol restrictions, comma-separated [{current_protocols}] > ")
+            ]).strip() or current_protocols
+            protocols = tuple(
+                item.strip().lower() for item in raw_protocols.split(",") if item.strip()
+            )
+
+            def parse_rules(raw: str) -> tuple[ScopeRule, ...]:
+                rules = []
+                for value in (item.strip() for item in raw.split(";")):
+                    if not value:
+                        continue
+                    inferred_kind = target_kind
                     try:
-                        ipaddress.ip_network(value, strict=False)
-                        inferred_kind = "cidr"
+                        ipaddress.ip_address(value)
+                        inferred_kind = "ip"
                     except ValueError:
-                        pass
-                rules.append(ScopeRule(kind=inferred_kind, value=value))
-            if not rules:
-                raise ValueError("At least one valid Scope target is required.")
-            inclusions, exclusions = tuple(rules), ()
+                        try:
+                            ipaddress.ip_network(value, strict=False)
+                            inferred_kind = "cidr"
+                        except ValueError:
+                            pass
+                    rules.append(ScopeRule(
+                        kind=inferred_kind, value=value,
+                        ports=ports, protocols=protocols,
+                    ))
+                return tuple(rules)
+
+            inclusions = parse_rules(raw_targets)
+            exclusions = parse_rules(raw_exclusions)
+            if not inclusions:
+                raise ValueError("At least one valid Scope inclusion is required.")
             mode, unrestricted_reason = ScopeMode.EXPLICIT, None
         else:
             inclusions, exclusions = (), ()
@@ -514,17 +553,30 @@ def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
                 + ", ".join(item.value for item in ScopeAction)
             ) from exc
         now = datetime.now(UTC)
+        default_valid_until = (
+            current_policy.valid_until.isoformat()
+            if current_policy else (now + timedelta(days=30)).isoformat()
+        )
+        raw_valid_until = session.prompt([
+            ("class:prompt", f"Scope valid until (ISO-8601) [{default_valid_until}] > ")
+        ]).strip() or default_valid_until
+        try:
+            valid_until = datetime.fromisoformat(raw_valid_until.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("Scope expiry must be an ISO-8601 timestamp with timezone.") from exc
+        if valid_until.tzinfo is None or valid_until.utcoffset() is None:
+            raise ValueError("Scope expiry must include a timezone.")
+        scope_reason = session.prompt([
+            ("class:prompt", "Scope policy change reason "
+             "[Updated through CLI Shell settings] > ")
+        ]).strip() or "Updated through CLI Shell settings"
         policy = ScopePolicy(
             engagement_id=engagement_id, version=version, mode=mode,
             inclusions=inclusions, exclusions=exclusions,
             permitted_actions=permitted_actions, valid_from=now,
-            valid_until=now + timedelta(days=30),
-            unrestricted_reason=unrestricted_reason,
+            valid_until=valid_until, unrestricted_reason=unrestricted_reason,
         )
-        save_scope_policy(
-            policy, created_by="cli",
-            change_reason="Updated through interactive CLI Shell settings",
-        )
+        save_scope_policy(policy, created_by="cli", change_reason=scope_reason)
 
         strategy_data = engagement.stealth_strategy.model_dump(mode="python")
         strategy_data["profile"] = choose(
@@ -535,6 +587,66 @@ def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
             "Stealth execution approach", str(strategy_data["execution_mode"]),
             ("simulation", "controlled_validation", "analysis"),
         )
+
+        def ask_value(label: str, current: object) -> str:
+            return session.prompt([
+                ("class:prompt", f"{label} [{current}] > ")
+            ]).strip() or str(current)
+
+        def ask_list(label: str, current: list[str], *, separator: str = ";") -> list[str]:
+            raw = ask_value(label, separator.join(current))
+            return [item.strip() for item in raw.split(separator) if item.strip()]
+
+        try:
+            strategy_data["request_rate_per_second"] = int(ask_value(
+                "Request rate per second", strategy_data["request_rate_per_second"]
+            ))
+            strategy_data["max_concurrency"] = int(ask_value(
+                "Maximum concurrency", strategy_data["max_concurrency"]
+            ))
+            strategy_data["collection_depth"] = choose(
+                "Collection depth", str(strategy_data["collection_depth"]),
+                ("minimal", "standard", "comprehensive"),
+            )
+            strategy_data["retry_budget"] = int(ask_value(
+                "Retry budget", strategy_data["retry_budget"]
+            ))
+        except ValueError as exc:
+            raise ValueError("Rate, concurrency and retry budget must be integers.") from exc
+        strategy_data["scheduling_windows"] = ask_list(
+            "Scheduling windows (semicolon-separated)",
+            list(strategy_data["scheduling_windows"]),
+        )
+        defenders = choose(
+            "Are defenders informed?",
+            "unknown" if strategy_data["defenders_informed"] is None
+            else "yes" if strategy_data["defenders_informed"] else "no",
+            ("unknown", "yes", "no"),
+        )
+        strategy_data["defenders_informed"] = (
+            None if defenders == "unknown" else defenders == "yes"
+        )
+        strategy_data["expected_telemetry"] = ask_list(
+            "Expected telemetry (semicolon-separated)",
+            list(strategy_data["expected_telemetry"]),
+        )
+        strategy_data["detection_objectives"] = ask_list(
+            "Detection objectives (semicolon-separated)",
+            list(strategy_data["detection_objectives"]),
+        )
+        strategy_data["stop_conditions"] = ask_list(
+            "Stop conditions (semicolon-separated)",
+            list(strategy_data["stop_conditions"]),
+        )
+        strategy_data["recovery_plan"] = ask_value(
+            "Recovery plan", strategy_data["recovery_plan"]
+        )
+        pause = choose(
+            "Pause between phases",
+            "yes" if strategy_data["operator_pause_between_phases"] else "no",
+            ("yes", "no"),
+        )
+        strategy_data["operator_pause_between_phases"] = pause == "yes"
         strategy = StealthStrategy.model_validate(strategy_data)
         reason = session.prompt([
             ("class:prompt", "Reason for Stealth Strategy change "
@@ -832,6 +944,8 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
     if topic == "settings":
         print("Use 'settings' to configure the active assessment in this stage.")
         return
+    for command_name, description in _STAGE_GUIDE_ENTRIES.get(stage_id, ()):
+        commands.setdefault(command_name, description)
     if topic == "operations":
         _list_stage_operations(stage_id)
         return
@@ -902,19 +1016,26 @@ def _list_stage_activity_plain(stage_id: str) -> None:
             return
         stage_operations = list_stage_operations(stage_id)
         operation_ids = {str(item["operation_id"]) for item in stage_operations}
-        plans = [
-            item for item in list_core_operation_plans(
-                str(engagement.engagement_id), limit=100
-            )
-            if str(item.get("operation_id", "")) in operation_ids
-        ]
+        all_plans = list_core_operation_plans(
+            str(engagement.engagement_id), limit=100
+        )
+        plans = (
+            [
+                item for item in all_plans
+                if str(item.get("operation_id", "")) in operation_ids
+            ]
+            if operation_ids else all_plans
+        )
         all_tasks = list_tasks(str(engagement.engagement_id), limit=500)
-        tasks = [
-            item for item in all_tasks
-            if isinstance(item.input.get("aptt_core_operation"), dict)
-            and str(item.input["aptt_core_operation"].get("operation_id", ""))
-            in operation_ids
-        ]
+        tasks = (
+            [
+                item for item in all_tasks
+                if isinstance(item.input.get("aptt_core_operation"), dict)
+                and str(item.input["aptt_core_operation"].get("operation_id", ""))
+                in operation_ids
+            ]
+            if operation_ids else all_tasks
+        )
         stage_report_ids = {
             item.result.get("report_id")
             for item in tasks
@@ -922,10 +1043,11 @@ def _list_stage_activity_plain(stage_id: str) -> None:
             and isinstance(item.result.get("report_id"), int)
             and not isinstance(item.result.get("report_id"), bool)
         }
-        findings = [
-            item for item in get_engagement_findings(str(engagement.engagement_id))
-            if item.last_report_id in stage_report_ids
-        ]
+        all_findings = get_engagement_findings(str(engagement.engagement_id))
+        findings = (
+            [item for item in all_findings if item.last_report_id in stage_report_ids]
+            if operation_ids else all_findings
+        )
         evidence = list_engagement_evidence_records(
             str(engagement.engagement_id), limit=None
         )
@@ -976,7 +1098,7 @@ def _list_stage_activity_plain(stage_id: str) -> None:
                 print(f"Last heartbeat: {latest_task.heartbeat_at}")
             print("Use 'watch' to follow state changes automatically.")
         elif latest_status == "failed":
-            print("\\nLATEST TASK FAILED")
+            print("\nLATEST TASK FAILED")
             if latest_task.error:
                 print(str(latest_task.error))
             print("Use 'task show 1' for lifecycle details or 'task retry 1' to retry.")
@@ -1044,13 +1166,17 @@ def _list_stage_findings_plain(stage_id: str) -> None:
     operation_ids = {
         str(item["operation_id"]) for item in list_stage_operations(stage_id)
     }
-    tasks = [
-        task for task in list_tasks(engagement_id, limit=500)
-        if isinstance(getattr(task, "input", None), dict)
-        and isinstance(task.input.get("aptt_core_operation"), dict)
-        and str(task.input["aptt_core_operation"].get("operation_id", ""))
-        in operation_ids
-    ]
+    all_tasks = list_tasks(engagement_id, limit=500)
+    tasks = (
+        [
+            task for task in all_tasks
+            if isinstance(getattr(task, "input", None), dict)
+            and isinstance(task.input.get("aptt_core_operation"), dict)
+            and str(task.input["aptt_core_operation"].get("operation_id", ""))
+            in operation_ids
+        ]
+        if operation_ids else all_tasks
+    )
     report_ids = {
         task.result.get("report_id")
         for task in tasks
@@ -1058,10 +1184,11 @@ def _list_stage_findings_plain(stage_id: str) -> None:
         and isinstance(task.result.get("report_id"), int)
         and not isinstance(task.result.get("report_id"), bool)
     }
-    canonical = [
-        item for item in get_engagement_findings(engagement_id)
-        if item.last_report_id in report_ids
-    ]
+    all_canonical = get_engagement_findings(engagement_id)
+    canonical = (
+        [item for item in all_canonical if item.last_report_id in report_ids]
+        if operation_ids else all_canonical
+    )
     scanner_observations: list[tuple[Any, dict[str, object]]] = []
     for task in tasks:
         result = task.result if isinstance(task.result, dict) else {}
@@ -1171,7 +1298,7 @@ def _list_operation_status_plain(stage_id: str | None = None) -> None:
         )
         if operation_id in operation_ids:
             tasks_by_operation.setdefault(operation_id, []).append(task)
-        elif not operation_id and stage_id is None:
+        elif (not operation_id and stage_id is None) or not operations:
             other_tasks.append(task)
 
     plans_by_operation: dict[str, list[dict[str, object]]] = {}
@@ -1190,8 +1317,7 @@ def _list_operation_status_plain(stage_id: str | None = None) -> None:
         f"Tasks: {len(tasks)} · Findings: {len(findings)}"
     )
     if not operations:
-        print("No registered operations in this stage.")
-        return
+        print("No registered operations; showing all Engagement Tasks.")
 
     for index, operation in enumerate(operations, start=1):
         operation_id = str(operation["operation_id"])
@@ -1294,6 +1420,9 @@ def _list_operation_status_plain(stage_id: str | None = None) -> None:
                     f"{finding.finding.severity or 'unrated'} · "
                     f"{finding.finding.title}"
                 )
+        if task_status == "succeeded":
+            print("    NORMALIZED RESULT PREVIEW")
+            _print_task_results(latest_task, engagement_id)
         events = list_task_events(task_id, limit=200)
         for event in events[-3:]:
             status_value = getattr(event.to_status, "value", event.to_status)
@@ -2171,9 +2300,9 @@ def _print_task_help_plain(topic: str | None = None) -> None:
         "results": "Show normalized hosts, services, endpoints and scanner findings.",
         "events": "Show the append-only lifecycle history of a Task.",
         "artifacts": (
-            "Preview an artifact from a Task; exporting to disk is optional and "
-            "never required to inspect reconnaissance results."
+            "List raw artifact metadata; does not download files or interrupt the workflow."
         ),
+        "export": "Export one selected raw artifact to a local path on explicit request.",
         "start": "Start a Task awaiting operator start; policy checks still apply.",
         "approve": "Approve a Task awaiting explicit approval.",
         "cancel": "Request cancellation of a queued or running Task.",
@@ -2199,6 +2328,7 @@ def _print_task_help_plain(topic: str | None = None) -> None:
         print("  task show 1")
         print("  task results 1")
         print("  task artifacts 1")
+        print("  task export 1 1 [path]")
         print("  task events 1")
         print("  task artifacts 1")
         print("  task start 1")
@@ -2214,10 +2344,31 @@ def _print_task_help(topic: str | None = None) -> None:
 
 def _print_task_results(task: Any, engagement_id: str) -> None:
     """Render normalized Worker results in the terminal without artifact downloads."""
-    from vre.storage import get_engagement_findings
+    from vre.storage import (
+        get_engagement_findings,
+        get_task_artifact,
+        list_task_artifacts,
+    )
 
     result = task.result if isinstance(task.result, dict) else {}
     parsed = result.get("parsed")
+    normalized_data: object | None = None
+    if not isinstance(parsed, dict):
+        for artifact in list_task_artifacts(str(task.task_id)):
+            if not str(artifact.get("name", "")).endswith(".normalized.json"):
+                continue
+            stored = get_task_artifact(
+                str(task.task_id), str(artifact["artifact_id"])
+            )
+            if stored is None:
+                continue
+            try:
+                normalized_data = json.loads(stored["content"])
+            except (UnicodeDecodeError, json.JSONDecodeError, TypeError):
+                continue
+            if isinstance(normalized_data, dict):
+                parsed = normalized_data
+            break
     report_id = result.get("report_id")
     print("TASK RESULTS // NORMALIZED WORKER OUTPUT")
     print(
@@ -2289,6 +2440,59 @@ def _print_task_results(task: Any, engagement_id: str) -> None:
                 description = finding.get("description")
                 if description:
                     print(f"      {str(description).splitlines()[0][:240]}")
+    elif isinstance(normalized_data, list):
+        tool_id = str(task.tool_id)
+        print(f"NORMALIZED OBSERVATIONS // {len(normalized_data)}")
+        if tool_id == "subfinder":
+            print("DISCOVERED SUBDOMAINS")
+            for item in normalized_data[:200]:
+                if not isinstance(item, dict):
+                    continue
+                hostname = item.get("hostname", "unknown")
+                sources = item.get("sources", [])
+                source_label = ", ".join(map(str, sources)) if isinstance(sources, list) else ""
+                print(f"  {hostname}" + (f" · sources: {source_label}" if source_label else ""))
+        elif tool_id == "dnsx":
+            print("DNS RECORDS")
+            for item in normalized_data[:100]:
+                if not isinstance(item, dict):
+                    continue
+                print(f"  {item.get('domain', 'unknown domain')}")
+                for key, label in (
+                    ("a", "A"), ("aaaa", "AAAA"), ("cname", "CNAME"),
+                    ("mx", "MX"), ("ns", "NS"), ("txt", "TXT"),
+                    ("srv", "SRV"), ("soa", "SOA"), ("caa", "CAA"),
+                ):
+                    values = item.get(key, [])
+                    if isinstance(values, list) and values:
+                        print(f"    {label}: {', '.join(map(str, values))}")
+        elif tool_id == "httpx":
+            print("DISCOVERED WEB/API ENDPOINTS")
+            for item in normalized_data[:200]:
+                if not isinstance(item, dict):
+                    continue
+                status = item.get("status_code", "n/a")
+                title = item.get("title")
+                server = item.get("webserver")
+                technologies = item.get("technologies", [])
+                details = [f"HTTP {status}"]
+                if title:
+                    details.append(str(title))
+                if server:
+                    details.append(str(server))
+                if isinstance(technologies, list) and technologies:
+                    details.append("tech: " + ", ".join(map(str, technologies)))
+                print(f"  {item.get('url', 'unknown URL')} · " + " · ".join(details))
+        else:
+            preview = json.dumps(normalized_data[:100], ensure_ascii=False, indent=2)
+            print(preview[:8000])
+        if len(normalized_data) > 200:
+            print(f"  ... {len(normalized_data) - 200} more observation(s)")
+        print("Observations are unverified inventory; they are not confirmed vulnerabilities.")
+        print("RESULT SUMMARY")
+        for key in ("observations", "ip_addresses", "hostname_targets", "asset_relationships"):
+            if key in result:
+                print(f"  {key.replace('_', ' ').title()}: {result[key]}")
     elif result:
         print("RESULT SUMMARY")
         for key in (
@@ -2405,12 +2609,13 @@ def _guided_task_action(
         stage_operation_ids = {
             str(item["operation_id"]) for item in list_stage_operations(stage_id)
         }
-        tasks = [
-            item for item in tasks
-            if isinstance(item.input.get("aptt_core_operation"), dict)
-            and str(item.input["aptt_core_operation"].get("operation_id", ""))
-            in stage_operation_ids
-        ]
+        if stage_operation_ids:
+            tasks = [
+                item for item in tasks
+                if isinstance(item.input.get("aptt_core_operation"), dict)
+                and str(item.input["aptt_core_operation"].get("operation_id", ""))
+                in stage_operation_ids
+            ]
     if action == "help":
         _print_task_help(selector)
         return
@@ -2713,96 +2918,31 @@ def _guided_task_action(
                         print("      " + json.dumps(summary, ensure_ascii=False, default=str))
             return
 
-        artifacts = list_task_artifacts(task_id)
-        if not artifacts:
-            print("No artifacts have been produced by this Task.")
-            return
-        print(f"TASK ARTIFACTS // {len(artifacts)} FILE(S)")
-        for index, artifact in enumerate(artifacts, start=1):
+        if action == "artifacts":
+            artifacts = list_task_artifacts(task_id)
+            if not artifacts:
+                print("No artifacts have been produced by this Task.")
+                return
+            print("TASK ARTIFACTS // METADATA ONLY")
+            for index, artifact in enumerate(artifacts, start=1):
+                print(
+                    f"  {index}. {artifact.get('name', 'unnamed')} · "
+                    f"{artifact.get('media_type', 'unknown')} · "
+                    f"{artifact.get('size_bytes', 0)} bytes"
+                )
+                print(f"     SHA-256: {artifact.get('sha256', 'unavailable')}")
             print(
-                f"  {index}. {artifact.get('name', 'unnamed')} · "
-                f"{artifact.get('media_type', 'unknown')} · "
-                f"{artifact.get('size_bytes', 0)} bytes"
+                "Normalized results are shown by 'task results <task-number>'. "
+                "Raw files are optional; export one with "
+                "'task export <task-number> <artifact-number> [path]'."
             )
-            print(f"     SHA-256: {artifact.get('sha256', 'unavailable')}")
-        selected_artifact = session.prompt([
-            ("class:prompt", "Preview artifact [1] (Enter = first, 0 = skip) > ")
-        ]).strip()
-        if selected_artifact == "0":
             return
-        if not selected_artifact:
-            artifact = artifacts[0]
-        elif selected_artifact.isdigit() and 1 <= int(selected_artifact) <= len(artifacts):
-            artifact = artifacts[int(selected_artifact) - 1]
-        else:
-            matches = [
-                item for item in artifacts
-                if selected_artifact.casefold() in str(item.get("name", "")).casefold()
-            ]
-            if len(matches) != 1:
-                print("Select one artifact by number or unique name.")
-                return
-            artifact = matches[0]
-        artifact_record = get_task_artifact(task_id, str(artifact["artifact_id"]))
-        if artifact_record is None:
-            print("Artifact content could not be loaded.")
-            return
-        content = artifact_record.get("content")
-        if not isinstance(content, (bytes, bytearray, memoryview)):
-            print("Artifact content is unavailable.")
-            return
-        raw_content = bytes(content)
-        import hashlib
-        if (
-            hashlib.sha256(raw_content).hexdigest() != artifact.get("sha256")
-            or len(raw_content) != artifact.get("size_bytes")
-        ):
-            print("Artifact integrity validation failed; preview aborted.")
-            return
-        media_type = str(artifact.get("media_type", "")).casefold()
-        textual = (
-            media_type.startswith("text/")
-            or media_type in {
-                "application/json", "application/xml", "application/yaml",
-                "application/x-yaml", "application/x-ndjson",
-            }
-        )
-        if textual:
-            print(f"ARTIFACT PREVIEW // {artifact.get('name')}")
-            preview = raw_content.decode("utf-8", errors="replace")
-            print(preview[:12000])
-            if len(preview) > 12000:
-                print("[Preview truncated at 12000 characters.]")
-        download = session.prompt([
-            ("class:prompt", "Export this artifact to a file? [y/N] > ")
-        ]).strip().casefold()
-        if download not in {"y", "yes"}:
-            return
-        destination = session.prompt([
-            ("class:prompt", "Output path > ")
-        ]).strip()
-        if not destination:
-            print("Export cancelled; no file was written.")
-            return
-        output_path = Path(destination).expanduser()
-        arguments = [
-            "tasks", "artifacts", task_id,
-            "--download", str(artifact["artifact_id"]),
-            "--output", str(output_path),
-        ]
-        if output_path.exists():
-            overwrite = session.prompt([
-                ("class:prompt", "File exists. Overwrite? [y/N] > ")
-            ]).strip().casefold()
-            if overwrite not in {"y", "yes"}:
-                print("Export cancelled; existing file was preserved.")
-                return
-            arguments.append("--overwrite")
-        dispatch(arguments)
-        return
 
-    if action not in {*action_map, "review"}:
-        print("Usage: task [list|start|approve|cancel|retry|show|events|artifacts|review]")
+    if action not in {*action_map, "review", "export"}:
+        print(
+            "Usage: task [list|start|approve|cancel|retry|show|events|artifacts|"
+            "export|review]"
+        )
         return
 
     candidates = [

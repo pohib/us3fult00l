@@ -1745,7 +1745,7 @@ def test_task_artifacts_help_flag_is_focused_without_selecting_a_task(
 
     output = capsys.readouterr().out
     assert "artifacts" in output
-    assert "exporting to disk is optional" in output
+    assert "does not download files" in output
     assert "TASKS AVAILABLE" not in output
 
 
@@ -1911,9 +1911,11 @@ def test_cli_shell_settings_configure_standalone_assessment_without_campaign(
         def __init__(self):
             self.answers = iter([
                 "gray_box", "assisted", "active", "scoped",
-                "192.0.2.0/24", "cidr",
-                "passive_collection,low_impact_discovery,active_scanning",
-                "standard", "controlled_validation", "Test settings change",
+                "192.0.2.0/24", "cidr", "192.0.2.128/25",
+                "22,80", "tcp",
+                "passive_collection,low_impact_discovery,active_scanning", "", "",
+                "standard", "controlled_validation", "10",
+                "", "", "", "", "", "", "", "", "", "", "Test settings change",
             ])
 
         def prompt(self, _message):
@@ -1951,6 +1953,9 @@ def test_cli_shell_settings_configure_standalone_assessment_without_campaign(
     assert "SETTINGS SAVED // ACTIVE ASSESSMENT UPDATED" in output
     assert saved["policy"].inclusions[0].kind == "cidr"
     assert saved["policy"].inclusions[0].value == "192.0.2.0/24"
+    assert saved["policy"].inclusions[0].ports == (22, 80)
+    assert saved["policy"].inclusions[0].protocols == ("tcp",)
+    assert saved["policy"].exclusions[0].value == "192.0.2.128/25"
     assert saved["policy"].permitted_actions
     assert "campaign" not in output.lower()
 
@@ -2054,3 +2059,193 @@ def test_task_artifact_export_requires_explicit_command_and_path(
     )
     assert destination.read_bytes() == b"<xml"
     assert "ARTIFACT EXPORTED" in capsys.readouterr().out
+
+
+def test_task_results_render_subfinder_observations_without_export(
+    monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    from vre.cli.shell import _print_task_results
+
+    task = SimpleNamespace(
+        task_id="12345678-1234-1234-1234-123456789012",
+        tool_id="subfinder",
+        target="example.com",
+        status=SimpleNamespace(value="succeeded"),
+        result={"observations": 1},
+        error=None,
+    )
+    monkeypatch.setattr("vre.storage.get_engagement_findings", lambda _id: [])
+    monkeypatch.setattr(
+        "vre.storage.list_task_artifacts",
+        lambda _id: [{
+            "artifact_id": "artifact-1",
+            "name": "subfinder.normalized.json",
+        }],
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_task_artifact",
+        lambda *_args: {
+            "content": b'[{"hostname":"api.example.com","sources":["crtsh"]}]'
+        },
+    )
+
+    _print_task_results(task, "engagement-1")
+    output = capsys.readouterr().out
+    assert "DISCOVERED SUBDOMAINS" in output
+    assert "api.example.com" in output
+    assert "crtsh" in output
+    assert "unverified inventory" in output
+
+
+def test_task_results_render_httpx_endpoints_without_export(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    from vre.cli.shell import _print_task_results
+
+    task = SimpleNamespace(
+        task_id="12345678-1234-1234-1234-123456789012",
+        tool_id="httpx",
+        target="example.com",
+        status=SimpleNamespace(value="succeeded"),
+        result={"observations": 1},
+        error=None,
+    )
+    monkeypatch.setattr("vre.storage.get_engagement_findings", lambda _id: [])
+    monkeypatch.setattr(
+        "vre.storage.list_task_artifacts",
+        lambda _id: [{
+            "artifact_id": "artifact-1",
+            "name": "httpx.normalized.json",
+        }],
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_task_artifact",
+        lambda *_args: {
+            "content": (
+                b'[{"url":"https://example.com/","status_code":200,'
+                b'"title":"Example","technologies":["nginx"]}]'
+            )
+        },
+    )
+
+    _print_task_results(task, "engagement-1")
+    output = capsys.readouterr().out
+    assert "DISCOVERED WEB/API ENDPOINTS" in output
+    assert "https://example.com/" in output
+    assert "HTTP 200" in output
+    assert "nginx" in output
+
+
+def test_engagement_setup_stage_task_list_includes_all_assessment_tasks(
+    monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    from vre.cli.shell import _guided_task_action
+
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    task = SimpleNamespace(
+        task_id="12345678-1234-1234-1234-123456789012",
+        input={},
+        status=SimpleNamespace(value="succeeded"),
+        task_type=SimpleNamespace(value="manual_review"),
+        target="assessment-wide",
+        tool_id="operator",
+    )
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(engagement=engagement),
+    )
+    monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [task])
+
+    _guided_task_action(
+        "list", None, lambda _args: None, stage_id="engagement_setup"
+    )
+    assert "assessment-wide" in capsys.readouterr().out
+
+
+def test_engagement_setup_stage_findings_include_all_assessment_findings(
+    monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    from vre.cli.shell import _list_stage_findings_plain
+
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    task = SimpleNamespace(
+        task_id="12345678-1234-1234-1234-123456789012",
+        input={},
+        result={
+            "parsed": {
+                "findings": [{
+                    "severity": "medium",
+                    "title": "Assessment-wide scanner observation",
+                    "host": "192.0.2.10",
+                    "port": 8080,
+                }]
+            }
+        },
+        tool_id="nmap",
+    )
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(engagement=engagement),
+    )
+    monkeypatch.setattr(
+        "vre.core.operations.list_stage_operations", lambda _stage: []
+    )
+    monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [task])
+    monkeypatch.setattr("vre.storage.get_engagement_findings", lambda *_args: [])
+
+    _list_stage_findings_plain("engagement_setup")
+    output = capsys.readouterr().out
+    assert "Assessment-wide scanner observation" in output
+    assert "unreviewed scanner observations: 1" in output
+
+
+def test_engagement_setup_activity_includes_shared_tasks_and_findings(
+    monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    from vre.cli.shell import _list_stage_activity_plain
+
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    task = SimpleNamespace(
+        task_id="12345678-1234-1234-1234-123456789012",
+        input={},
+        result={},
+        status=SimpleNamespace(value="failed"),
+        task_type="manual_review",
+        target="assessment-wide",
+        tool_id="operator",
+        error="review required",
+        worker_id=None,
+        heartbeat_at=None,
+    )
+    finding = SimpleNamespace(last_report_id=42)
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(engagement=engagement),
+    )
+    monkeypatch.setattr(
+        "vre.core.operations.list_stage_operations", lambda _stage: []
+    )
+    monkeypatch.setattr("vre.storage.list_core_operation_plans", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [task])
+    monkeypatch.setattr("vre.storage.get_engagement_findings", lambda *_args: [finding])
+    monkeypatch.setattr(
+        "vre.storage.list_engagement_evidence_records", lambda *_args, **_kwargs: []
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_engagement_core_operation_refreshes",
+        lambda *_args, **_kwargs: [],
+    )
+
+    _list_stage_activity_plain("engagement_setup")
+    output = capsys.readouterr().out
+    assert "Tasks: 1" in output
+    assert "Findings: 1" in output
+    assert "assessment-wide" in output

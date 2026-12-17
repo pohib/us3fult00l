@@ -1,6 +1,6 @@
 # CLI UX feature coverage inventory
 
-Snapshot: 2026-12-17 (Stage plan/run separation and Worker feedback)  
+Snapshot: 2026-12-18 (Standalone settings, normalized Worker results and Stage Hub parity)  
 Audited source: `src/vre/main.py`, `src/vre/cli/shell.py`, `src/vre/cli/tui.py`, `src/vre/core/operation_feedback.py`, `src/vre/worker.py`, and the CLI/TUI regression tests on `main`.
 
 ## Audit method
@@ -266,3 +266,33 @@ The stage navigator exposes all twelve lifecycle stages, but registered Core ope
 | `reporting` | 1 | 0 | Evidence synthesis and reporting workflow. |
 
 The five Worker-backed operation mappings are explicit: `network.service_inventory → nmap`, `network.subdomain_enumeration → subfinder`, `network.dns_resolution → dnsx`, `web.endpoint_inventory → httpx`, and `web.vulnerability_scan → nuclei`. The Shell now labels this distinction in each operation catalog and refuses to imply that an evidence-driven review plan can be queued to a Worker. For non-Worker operations, `plan` remains useful for prerequisite analysis and planning, but `run` reports that no executable adapter exists and does not create a misleading queued Task.
+
+
+## CLI Shell settings, results and stage-wide activity — 2026-12-18
+
+The Shell now exposes a guided `settings` command (alias `config`) that operates on the active Engagement or prepares the selected standalone stage context automatically. Operators do not need to start a campaign or manually create Project/Engagement records merely to configure an assessment.
+
+The guided settings workflow persists the same Engagement and Scope/Stealth records consumed by the TUI and regular CLI:
+
+- Assessment profile: black-box, gray-box, white-box or hybrid.
+- Operating mode: manual, assisted or automated.
+- Execution impact ceiling: passive, low-impact, active or intrusive.
+- Scope mode: explicit scoped targets or unscoped mode with a recorded reason.
+- Scope inclusions and exclusions, optional port/protocol restrictions, permitted action categories, and an explicit timezone-aware expiry.
+- Stealth profile, execution approach, request rate, concurrency, collection depth, retry budget, scheduling windows, defender-awareness state, expected telemetry, detection objectives, stop conditions, recovery plan and operator pause preference.
+
+The wizard is a configuration interface, not an authorization shortcut. Unscoped mode still has no target allowlist and is not authorization. Task dispatch and Worker execution continue to re-check Scope, impact, operating mode, approval and action policy.
+
+### Task results are the normal workflow; raw export is optional
+
+`task results <number>`, stage `results`, `activity`, and `status` render normalized results directly in the terminal. The result view loads integrity-checked normalized Task artifacts where the Task result contains only a summary, including Subfinder subdomains, dnsx record observations and HTTPX endpoints. Nmap and Nuclei host/service/finding output remains directly visible as well. These observations retain their unverified status until the applicable review/evidence workflow confirms them.
+
+`task artifacts <number>` is metadata-only and never starts a preview/download prompt. A raw file is exported only through the explicit `task export <task-number> <artifact-number> [path]` command. The artifact remains stored in APTT when no export is requested.
+
+### Status and the setup stage
+
+`status` lists registered operation state, plan/Task counts, latest Task state, Worker/heartbeat information, artifact integrity metadata, findings and a normalized result preview for completed Tasks. `watch [seconds]` polls persisted state until Ctrl+C; it does not start, retry or execute Tasks.
+
+The `engagement_setup` stage intentionally has no Core operation registry entries. Its `task`, `results`, `findings`, `activity` and `status` views therefore operate on the active Engagement's shared records rather than filtering everything out through an empty operation list. The other eleven stages retain their operation-scoped Task/finding views. Stage help includes the common settings command and the command families documented by each stage's guide.
+
+The interactive Shell now keeps raw artifact export separate from normalized result inspection and uses the same standalone context/configuration records as the other clients. This closes a CLI usability gap; it does not imply that all 23 Core operations have Worker adapters or that evidence-driven stages perform active access/persistence/lateral-movement actions.

@@ -346,6 +346,24 @@ class TaskWorker:
                 "Subfinder output was retained, but JSONL parsing failed: "
                 + result.parse_error
             )
+        normalized = json.dumps(
+            [
+                {"hostname": item.hostname, "sources": list(item.sources)}
+                for item in result.observations
+            ],
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        await asyncio.to_thread(
+            save_task_artifact,
+            task.task_id,
+            expected_attempt=task.attempt,
+            name=f"subfinder-{task.task_id}-attempt-{task.attempt}.normalized.json",
+            media_type="application/json",
+            content=normalized,
+            actor=self.config.worker_id,
+        )
         created = 0
         for observation in result.observations:
             await asyncio.to_thread(
