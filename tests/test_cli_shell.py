@@ -1151,6 +1151,7 @@ def test_shell_output_preserves_command_colors_without_blanket_green(monkeypatch
 def test_shell_guides_review_of_completed_core_task_artifact(monkeypatch, capsys):
     import hashlib
     from types import SimpleNamespace
+
     import vre.storage
     from vre.application import context
     from vre.cli.shell import _guided_task_action
