@@ -866,6 +866,21 @@ def test_stage_activity_shows_stage_plans_and_shared_engagement_records(
         storage, "list_engagement_evidence_records",
         lambda _engagement_id, limit: [object(), object()],
     )
+    monkeypatch.setattr(
+        storage,
+        "list_engagement_core_operation_refreshes",
+        lambda _engagement_id, limit: [{
+            "event_type": "core_operation_candidates_refreshed",
+            "payload": {
+                "candidate_count": 4,
+                "summary": {"ready_count": 2},
+                "candidates": [{
+                    "operation_id": "network.dns_resolution",
+                    "status": "ready_for_analysis",
+                }],
+            },
+        }],
+    )
 
     _list_stage_activity("external_reconnaissance")
 
@@ -876,6 +891,9 @@ def test_stage_activity_shows_stage_plans_and_shared_engagement_records(
     assert "Evidence records: 2" in output
     assert "Latest plan: Service inventory · needs_prerequisites" in output
     assert "Unresolved prerequisites: network_target" in output
+    assert "LATEST PLANNER REFRESH // WORKER COMPLETION" in output
+    assert "Candidates: 4  ·  Ready: 2" in output
+    assert "network.dns_resolution: ready_for_analysis" in output
 
 
 def test_shell_stage_completion_exposes_operation_discovery():

@@ -1999,3 +1999,29 @@ def test_worker_correlates_nmap_dnsx_and_httpx_through_shared_ip_asset(monkeypat
     assert projection.counts["nodes"] == len(inventory)
     assert projection.counts["edges"] == 3
     assert {edge.state for edge in projection.edges} == {"observed"}
+
+
+def test_worker_refreshes_core_candidates_only_after_successful_task_completion(
+    monkeypatch,
+):
+    from vre.core import operation_feedback
+
+    engagement, task = _queued_nmap_task()
+    calls = []
+
+    async def fake_execute(_task):
+        return {"tool_id": "nmap", "report_id": 17}
+
+    def refresh(task_id, *, actor):
+        calls.append((task_id, actor))
+
+    monkeypatch.setattr(
+        operation_feedback, "refresh_core_operation_candidates_after_task", refresh
+    )
+    worker = TaskWorker(WorkerConfig(worker_id="worker-feedback-test"))
+    monkeypatch.setattr(worker, "_execute_supported_task", fake_execute)
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id))
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert calls == [(task.task_id, "worker-feedback-test")]

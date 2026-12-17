@@ -4649,6 +4649,125 @@ def list_task_artifacts(task_id: str) -> list[dict[str, object]]:
     return [dict(row) for row in rows]
 
 
+
+def record_core_operation_refresh_event(
+    task_id: str,
+    *,
+    expected_attempt: int,
+    actor: str,
+    event_type: str,
+    payload: dict[str, object],
+) -> dict[str, object]:
+    """Append one idempotent planner-refresh event to a succeeded Task."""
+    normalized_actor = actor.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Core refresh actor must contain 1 to 256 characters.")
+    if event_type not in {
+        "core_operation_candidates_refreshed",
+        "core_operation_candidates_refresh_failed",
+    }:
+        raise ValueError("Unsupported Core operation refresh event type.")
+    refresh_key = payload.get("refresh_key")
+    if not isinstance(refresh_key, str) or not refresh_key.strip():
+        raise ValueError("Core operation refresh events require a stable refresh_key.")
+    if (
+        isinstance(expected_attempt, bool)
+        or not isinstance(expected_attempt, int)
+        or expected_attempt < 1
+    ):
+        raise ValueError("Core refresh attempt must be a positive integer.")
+    payload_json = json.dumps(
+        payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+    if len(payload_json.encode("utf-8")) > 2_000_000:
+        raise ValueError("Core operation refresh snapshot exceeds the 2 MB limit.")
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        task = connection.execute(
+            "SELECT engagement_id, status, attempt FROM tasks "
+            "WHERE task_id = ? FOR UPDATE",
+            (task_id,),
+        ).fetchone()
+        if task is None:
+            raise ValueError(f"Unknown task: {task_id}")
+        if (
+            task["status"] != TaskStatus.SUCCEEDED.value
+            or task["attempt"] != expected_attempt
+        ):
+            raise ValueError(
+                "Core operation refresh requires the succeeded current Task attempt."
+            )
+        existing = connection.execute(
+            "SELECT event_id, event_type, payload_json, created_at "
+            "FROM task_events WHERE task_id = ? AND event_type = ? "
+            "AND payload_json ->> 'refresh_key' = ? "
+            "ORDER BY event_id DESC LIMIT 1",
+            (task_id, event_type, refresh_key),
+        ).fetchone()
+        if existing is not None:
+            return {
+                "event_id": existing["event_id"],
+                "task_id": task_id,
+                "engagement_id": task["engagement_id"],
+                "event_type": existing["event_type"],
+                "payload": _json_load(existing["payload_json"]),
+                "created_at": existing["created_at"],
+                "duplicate": True,
+            }
+        row = connection.execute(
+            "INSERT INTO task_events (task_id, event_type, from_status, to_status, "
+            "actor, payload_json, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING event_id",
+            (
+                task_id,
+                event_type,
+                TaskStatus.SUCCEEDED.value,
+                TaskStatus.SUCCEEDED.value,
+                normalized_actor,
+                payload_json,
+                now.isoformat(),
+            ),
+        ).fetchone()
+    return {
+        "event_id": row["event_id"],
+        "task_id": task_id,
+        "engagement_id": task["engagement_id"],
+        "event_type": event_type,
+        "payload": payload,
+        "created_at": now,
+        "duplicate": False,
+    }
+
+
+def list_engagement_core_operation_refreshes(
+    engagement_id: str, *, limit: int = 20
+) -> list[dict[str, object]]:
+    """List append-only Worker-triggered Core planner refresh events for one Engagement."""
+    bounded_limit = max(1, min(limit, 200))
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT e.event_id, e.task_id, e.event_type, e.actor, e.payload_json, "
+            "e.created_at FROM task_events e "
+            "JOIN tasks t ON t.task_id = e.task_id "
+            "WHERE t.engagement_id = ? AND e.event_type IN "
+            "('core_operation_candidates_refreshed', "
+            "'core_operation_candidates_refresh_failed') "
+            "ORDER BY e.event_id DESC LIMIT ?",
+            (engagement_id, bounded_limit),
+        ).fetchall()
+    return [
+        {
+            "event_id": row["event_id"],
+            "task_id": row["task_id"],
+            "event_type": row["event_type"],
+            "actor": row["actor"],
+            "payload": _json_load(row["payload_json"]),
+            "created_at": row["created_at"],
+        }
+        for row in rows
+    ]
+
+
 def list_task_events(task_id: str, *, limit: int = 200) -> list[TaskEventRecord]:
     """Return append-only task lifecycle events in chronological order."""
     bounded_limit = max(1, min(limit, 1000))

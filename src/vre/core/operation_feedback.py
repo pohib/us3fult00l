@@ -1,0 +1,319 @@
+"""Deterministic Worker-result feedback into the Core operation planner."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+
+from vre.core.evidence_resolver import resolve_core_evidence_sources
+from vre.core.operations import build_campaign_operation_candidates
+from vre.core.tasks import TaskStatus
+from vre.storage import (
+    get_core_operation_plan,
+    get_engagement,
+    get_engagement_report_source,
+    get_engagement_sbom_document,
+    get_kubernetes_assessment_analysis,
+    get_task,
+    list_core_operation_task_results,
+    list_tasks,
+    record_core_operation_refresh_event,
+    resolve_core_task_artifact_evidence,
+)
+
+
+def refresh_core_operation_candidates_after_task(
+    task_id: str, *, actor: str
+) -> dict[str, object] | None:
+    """Refresh and append planner candidates after one successful Core Worker Task.
+
+    Only the exact immutable plan lineage may supply operation inputs. Nmap and
+    Nuclei reports are passed through their canonical target-bound resolvers;
+    other Worker observations remain unverified. Task artifacts satisfy Evidence
+    prerequisites only after the existing append-only semantic review accepts them.
+    """
+    task = get_task(task_id)
+    if task is None or task.status is not TaskStatus.SUCCEEDED:
+        return None
+    lineage = task.input.get("aptt_core_operation")
+    if not isinstance(lineage, dict):
+        return None
+
+    refresh_key = f"{task.task_id}:{task.attempt}"
+    try:
+        engagement_id = str(task.engagement_id)
+        plan_id = str(lineage.get("plan_id") or "")
+        if not plan_id:
+            raise ValueError("Completed Core Task has no plan ID lineage.")
+        stored_plan = get_core_operation_plan(engagement_id, plan_id)
+        if stored_plan is None:
+            raise ValueError("Completed Core Task references a missing plan.")
+        expected_lineage = {
+            "plan_id": stored_plan["plan_id"],
+            "plan_sha256": stored_plan["plan_sha256"],
+            "operation_id": stored_plan["operation_id"],
+            "entry_point": stored_plan["entry_point"],
+        }
+        if lineage != expected_lineage:
+            raise ValueError("Completed Core Task does not match its immutable plan lineage.")
+        request = stored_plan.get("request")
+        if not isinstance(request, dict):
+            raise ValueError("Core operation plan request is unavailable.")
+        operation_id = str(stored_plan["operation_id"])
+        entry_point = str(stored_plan["entry_point"])
+        request_inputs = request.get("inputs", {})
+        if (
+            request.get("operation_id") != operation_id
+            or request.get("entry_point") != entry_point
+            or not isinstance(request_inputs, dict)
+        ):
+            raise ValueError("Core operation plan request does not match its saved identity.")
+        tasks = list_tasks(engagement_id, limit=500)
+        plan_cache: dict[str, dict[str, object] | None] = {}
+        result_cache: dict[str, list[dict[str, object]]] = {}
+        successful_core_tasks: list[
+            tuple[Any, dict[str, object], dict[str, object]]
+        ] = []
+        for candidate_task in tasks:
+            if candidate_task.status is not TaskStatus.SUCCEEDED:
+                continue
+            candidate_lineage = candidate_task.input.get("aptt_core_operation")
+            if not isinstance(candidate_lineage, dict):
+                continue
+            candidate_plan_id = str(candidate_lineage.get("plan_id") or "")
+            if not candidate_plan_id:
+                continue
+            if candidate_plan_id not in plan_cache:
+                plan_cache[candidate_plan_id] = get_core_operation_plan(
+                    engagement_id, candidate_plan_id
+                )
+            candidate_plan = plan_cache[candidate_plan_id]
+            if candidate_plan is None:
+                continue
+            candidate_expected_lineage = {
+                "plan_id": candidate_plan["plan_id"],
+                "plan_sha256": candidate_plan["plan_sha256"],
+                "operation_id": candidate_plan["operation_id"],
+                "entry_point": candidate_plan["entry_point"],
+            }
+            if candidate_lineage != candidate_expected_lineage:
+                continue
+            if candidate_plan_id not in result_cache:
+                result_cache[candidate_plan_id] = list_core_operation_task_results(
+                    engagement_id, candidate_plan_id
+                )
+            candidate_result = next(
+                (
+                    item for item in result_cache[candidate_plan_id]
+                    if item.get("task_id") == candidate_task.task_id
+                ),
+                None,
+            )
+            if (
+                candidate_result is None
+                or candidate_result.get("status") != TaskStatus.SUCCEEDED.value
+                or candidate_result.get("attempt") != candidate_task.attempt
+            ):
+                continue
+            successful_core_tasks.append((
+                candidate_task, candidate_plan, candidate_result
+            ))
+
+        trigger_result = next(
+            (
+                item for item in successful_core_tasks
+                if item[0].task_id == task_id
+            ),
+            None,
+        )
+        if trigger_result is None:
+            raise ValueError(
+                "Completed Core Task result or artifact lineage is inconsistent."
+            )
+
+        engagement = get_engagement(engagement_id)
+        if engagement is None or engagement.status != "active":
+            raise ValueError("Planner refresh requires the active Task Engagement.")
+
+        inputs_by_operation: dict[str, dict[str, object]] = {}
+        evidence_sources: list[dict[str, object]] = []
+        seen_reports: set[tuple[str, str]] = set()
+        for candidate_task, candidate_plan, candidate_result in successful_core_tasks:
+            candidate_operation_id = str(candidate_plan["operation_id"])
+            candidate_entry_point = str(candidate_plan["entry_point"])
+            candidate_request = candidate_plan.get("request")
+            candidate_inputs = (
+                candidate_request.get("inputs", {})
+                if isinstance(candidate_request, dict) else {}
+            )
+            if (
+                candidate_operation_id not in inputs_by_operation
+                and isinstance(candidate_request, dict)
+                and isinstance(candidate_inputs, dict)
+                and candidate_request.get("operation_id") == candidate_operation_id
+                and candidate_request.get("entry_point") == candidate_entry_point
+            ):
+                inputs_by_operation[candidate_operation_id] = {
+                    **candidate_inputs,
+                    "entry_point": candidate_entry_point,
+                }
+            candidate_payload = candidate_result.get("result")
+            if not isinstance(candidate_payload, dict):
+                continue
+            raw_report_id = candidate_payload.get("report_id")
+            report_id = (
+                str(raw_report_id)
+                if isinstance(raw_report_id, int) and not isinstance(raw_report_id, bool)
+                else raw_report_id.strip()
+                if isinstance(raw_report_id, str) and raw_report_id.isdecimal()
+                else None
+            )
+            if report_id is None:
+                continue
+            source_type = (
+                "network_report_artifact" if candidate_task.tool_id == "nmap"
+                else "web_report_artifact" if candidate_task.tool_id == "nuclei"
+                else None
+            )
+            if source_type is None or (source_type, report_id) in seen_reports:
+                continue
+            seen_reports.add((source_type, report_id))
+            source: dict[str, object] = {
+                "source_type": source_type,
+                "source_id": report_id,
+                "task_id": str(candidate_task.task_id),
+            }
+            if source_type == "network_report_artifact":
+                source["target"] = candidate_task.target
+            else:
+                source["base_url"] = candidate_task.target
+            evidence_sources.append(source)
+
+        verified_evidence: dict[str, dict[str, object]] = {}
+        rejected_report_sources: list[dict[str, object]] = []
+        for source in evidence_sources:
+            resolver_source = {
+                key: value for key, value in source.items() if key != "task_id"
+            }
+            try:
+                resolved_source = resolve_core_evidence_sources(
+                    engagement_id,
+                    [resolver_source],
+                    load_kubernetes_analysis=get_kubernetes_assessment_analysis,
+                    load_sbom_document=get_engagement_sbom_document,
+                    load_network_report=get_engagement_report_source,
+                    load_web_report=get_engagement_report_source,
+                    load_source_code_report=get_engagement_report_source,
+                )
+            except (OSError, RuntimeError, ValueError) as exc:
+                if source.get("task_id") == task_id:
+                    raise
+                rejected_report_sources.append({
+                    "source_type": source["source_type"],
+                    "source_id": source["source_id"],
+                    "reason": f"{type(exc).__name__}: {exc}"[:1000],
+                })
+                continue
+            for category, record in resolved_source.items():
+                current = verified_evidence.setdefault(
+                    category, {"resolver": "combined_verified_sources", "sources": []}
+                )
+                current_sources = current["sources"]
+                if isinstance(current_sources, list):
+                    current_sources.extend(record.get("sources", []))
+
+        inputs_by_operation.setdefault(
+            operation_id,
+            {**request_inputs, "entry_point": entry_point},
+        )
+        reviewed_artifact_evidence = resolve_core_task_artifact_evidence(
+            engagement_id
+        )
+        for category, record in reviewed_artifact_evidence.items():
+            current = verified_evidence.setdefault(
+                category, {"resolver": "combined_verified_sources", "sources": []}
+            )
+            current["sources"].extend(record["sources"])
+
+        refreshed = build_campaign_operation_candidates(
+            engagement=engagement.model_dump(mode="json"),
+            inputs_by_operation=inputs_by_operation,
+            evidence=(),
+            verified_evidence=verified_evidence,
+        )
+        candidates: list[dict[str, object]] = []
+        seen: set[str] = set()
+        public_fields = (
+            "operation_id", "title", "domain", "phase", "entry_point", "status",
+            "missing_prerequisites", "operator_input_requests", "suggested_branches",
+            "forward_candidates", "expected_evidence",
+        )
+        for candidate in refreshed.get("candidates", []):
+            if not isinstance(candidate, dict):
+                continue
+            operation_key = (
+                f"{candidate.get('operation_id', '')}:"
+                f"{candidate.get('entry_point', '')}"
+            )
+            if operation_key in seen:
+                continue
+            seen.add(operation_key)
+            projected = {key: candidate[key] for key in public_fields if key in candidate}
+            projected["candidate_key"] = hashlib.sha256(
+                operation_key.encode("utf-8")
+            ).hexdigest()
+            projected["automatic_task_creation"] = False
+            projected["automatic_execution"] = False
+            candidates.append(projected)
+
+        summary = refreshed.get("summary", {})
+        payload: dict[str, object] = {
+            "refresh_key": refresh_key,
+            "engagement_id": engagement_id,
+            "source_task_id": task_id,
+            "source_attempt": task.attempt,
+            "source_plan_id": plan_id,
+            "source_plan_sha256": stored_plan["plan_sha256"],
+            "source_operation_id": operation_id,
+            "status": "completed",
+            "summary": summary,
+            "ready_operations": refreshed.get("ready_operations", []),
+            "verified_evidence_categories": sorted(verified_evidence),
+            "evidence_sources": evidence_sources,
+            "rejected_report_sources": rejected_report_sources,
+            "candidate_count": len(candidates),
+            "candidates": candidates,
+            "automatic_task_creation": False,
+            "automatic_execution": False,
+            "interpretation": (
+                "Planner candidates were refreshed from the completed Task's exact "
+                "plan context and trusted Evidence resolvers. Raw observations and "
+                "unreviewed artifacts remain unverified; no Task was created or run."
+            ),
+        }
+        return record_core_operation_refresh_event(
+            task_id,
+            expected_attempt=task.attempt,
+            actor=actor,
+            event_type="core_operation_candidates_refreshed",
+            payload=payload,
+        )
+    except Exception as exc:
+        failure: dict[str, object] = {
+            "refresh_key": refresh_key,
+            "engagement_id": str(task.engagement_id),
+            "source_task_id": task_id,
+            "source_attempt": task.attempt,
+            "status": "failed",
+            "error": f"{type(exc).__name__}: {exc}"[:4000],
+            "automatic_task_creation": False,
+            "automatic_execution": False,
+        }
+        return record_core_operation_refresh_event(
+            task_id,
+            expected_attempt=task.attempt,
+            actor=actor,
+            event_type="core_operation_candidates_refresh_failed",
+            payload=failure,
+        )

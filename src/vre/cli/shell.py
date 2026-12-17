@@ -272,7 +272,7 @@ def _print_styled_text(output: str) -> None:
         folded = content.casefold()
         if content.startswith((
             "APTT STAGE", "OPERATIONS //", "STAGE ACTIVITY", "COMMAND //"
-        )):
+        )) or " // " in content or content.isupper():
             color = "\033[38;5;203m"
         elif any(
             token in folded
@@ -288,7 +288,8 @@ def _print_styled_text(output: str) -> None:
             color = "\033[38;5;223m"
         ending = "\n" if line.endswith("\n") else ""
         rendered.append(f"{color}{content}\033[0m{ending}")
-    print_formatted_text(ANSI("".join(rendered)), style=_STYLE, end="")
+    sys.stdout.write("".join(rendered))
+    sys.stdout.flush()
 
 
 def _list_stage_operations_plain(stage_id: str) -> None:
@@ -395,6 +396,7 @@ def _list_stage_activity_plain(stage_id: str) -> None:
     from vre.storage import (
         get_engagement_findings,
         list_core_operation_plans,
+        list_engagement_core_operation_refreshes,
         list_engagement_evidence_records,
         list_tasks,
     )
@@ -426,6 +428,28 @@ def _list_stage_activity_plain(stage_id: str) -> None:
         f"Plans: {len(plans)}  ·  Tasks: {len(tasks)}  ·  "
         f"Findings: {len(findings)}  ·  Evidence records: {len(evidence)}"
     )
+    refreshes = list_engagement_core_operation_refreshes(
+        str(engagement.engagement_id), limit=5
+    )
+    if refreshes:
+        latest_refresh = refreshes[0]
+        refresh_payload = latest_refresh.get("payload", {})
+        if latest_refresh.get("event_type") == "core_operation_candidates_refreshed":
+            refresh_summary = refresh_payload.get("summary", {})
+            print("LATEST PLANNER REFRESH // WORKER COMPLETION")
+            print(
+                f"Candidates: {refresh_payload.get('candidate_count', 0)}  ·  "
+                f"Ready: {refresh_summary.get('ready_count', 0)}"
+            )
+            for candidate in refresh_payload.get("candidates", [])[:5]:
+                if isinstance(candidate, dict):
+                    print(
+                        f"  {candidate.get('operation_id')}: "
+                        f"{candidate.get('status')}"
+                    )
+        else:
+            print("LATEST PLANNER REFRESH // FAILED")
+            print(str(refresh_payload.get("error", "Unknown refresh error")))
     if plans:
         latest = plans[0]
         operation = next(
@@ -717,7 +741,7 @@ def _guided_stage_task(
     )
     task = result["task"]
     _print_styled_text("TASK CREATED // HANDOFF COMPLETE\n")
-    print(f"Task: {task['task_id']}")
+    print(f"Created Task: {task['task_id']}")
     print(f"Tool: {worker_tools[operation_id]} · Status: {task['status']}")
     if not start_after_handoff:
         print("Worker was not started. Review and start the Task from Task Manager.")
@@ -1267,7 +1291,23 @@ def _guided_task_action(action: str, session, dispatch) -> None:
 def _format_shell_result(arguments: Sequence[str], output: str) -> str:
     """Format CLI output for the persistent shell without blanket success coloring."""
     plain = re.sub(r"\x1b\[[0-9;]*m", "", output)
-    command = " ".join(str(item) for item in arguments)
+    hidden_value_flags = {
+        "--engagement-id", "--project-id", "--task-id", "--plan-id",
+        "--artifact-id", "--scope-decision-id", "--inputs-json",
+        "--evidence-json", "--evidence-sources-json",
+        "--inputs-by-operation-json",
+    }
+    display_arguments: list[str] = []
+    skip_value = False
+    for argument in arguments:
+        if skip_value:
+            skip_value = False
+            continue
+        if argument in hidden_value_flags:
+            skip_value = True
+            continue
+        display_arguments.append(str(argument))
+    command = " ".join(display_arguments)
     description = {
         "operations list": "Browse the registered Core operation catalog.",
         "operations plan": "Evaluate prerequisites and save a plan; does not execute it.",
@@ -1275,6 +1315,7 @@ def _format_shell_result(arguments: Sequence[str], output: str) -> str:
         "stages list": "Browse all available lifecycle stages.",
         "stages open": "Enter a lifecycle stage and switch the Shell context.",
         "projects list": "List saved projects.",
+        "operations task-results": "Inspect results and artifact integrity for a saved plan.",
     }.get(" ".join(str(item) for item in arguments[:2]), "")
     body = plain.strip("\n")
     if not body:
@@ -1323,12 +1364,64 @@ def _format_shell_result(arguments: Sequence[str], output: str) -> str:
                 for item in missing
             )
         else:
-            lines.append("Prerequisites: satisfied for analysis")
+            lines.append("Prerequisites: none missing")
+        if gate.get("scope_mode") == "unscoped":
+            lines.append(
+                "Scope warning: unscoped mode has no target allowlist and is not authorization."
+            )
+        if gate.get("scope_recheck_required") or gate.get("approval_policy_recheck_required"):
+            lines.append("Execution: fresh Scope and policy checks are required at Task dispatch.")
         evidence = payload.get("expected_evidence", ())
         if evidence:
             lines.append("Expected Evidence: " + ", ".join(map(str, evidence)))
         lines.append(
             "Next: run — create a Task from this plan and continue through policy checks."
+        )
+    elif command.startswith("operations refresh") and isinstance(payload, dict):
+        summary = payload.get("summary", {})
+        lines.extend([
+            "PLANNER REFRESH // ADVISORY CANDIDATES",
+            f"Operations evaluated: {summary.get('operation_count', 0)}",
+            f"Ready for analysis: {summary.get('ready_count', 0)}",
+        ])
+        for candidate in payload.get("candidates", [])[:20]:
+            if not isinstance(candidate, dict):
+                continue
+            missing = candidate.get("missing_prerequisites", [])
+            suffix = (
+                " · needs " + ", ".join(
+                    str(item.get("key", item)) if isinstance(item, dict) else str(item)
+                    for item in missing[:3]
+                )
+                if missing else ""
+            )
+            lines.append(
+                f"  {candidate.get('phase')} · {candidate.get('operation_id')}: "
+                f"{candidate.get('status')}{suffix}"
+            )
+        lines.append("No Tasks were created and no tools were executed.")
+    elif command.startswith("operations task-results") and isinstance(payload, dict):
+        results = payload.get("task_results", [])
+        lines.append(f"TASK RESULTS // {len(results)} LINKED TASK(S)")
+        for index, item in enumerate(results, start=1):
+            if not isinstance(item, dict):
+                continue
+            lines.append(
+                f"  {index}. {item.get('tool_id')} · {item.get('target')} · "
+                f"{item.get('status')} · attempt {item.get('attempt')}"
+            )
+            artifacts = item.get("artifacts", [])
+            for artifact in artifacts[:5]:
+                if isinstance(artifact, dict):
+                    lines.append(
+                        f"     {artifact.get('name')} · "
+                        f"{artifact.get('size_bytes')} bytes · "
+                        f"SHA-256 {str(artifact.get('sha256', ''))[:16]}… · "
+                        f"{artifact.get('semantic_review_status')}"
+                    )
+        lines.append(
+            "Task result JSON is lifecycle-persisted; artifact hashes are rechecked. "
+            "Evidence still requires semantic review."
         )
     elif isinstance(payload, dict):
         lines.append("COMMAND RESULT")
@@ -1358,13 +1451,21 @@ def _format_shell_result(arguments: Sequence[str], output: str) -> str:
             "COMMAND RESULT",
         )):
             color = "\033[38;5;203m"
-        elif any(token in folded for token in ("error", "failed", "invalid", "denied", "aborted")):
+        elif any(
+            token in folded
+            for token in ("error", "failed", "invalid", "denied", "aborted", "blocked")
+        ):
             color = "\033[38;5;196m"
         elif any(
             token in folded
             for token in ("succeeded", "success", "queued", "accepted", "satisfied")
         ):
             color = "\033[38;5;114m"
+        elif any(
+            token in folded
+            for token in ("needs_prerequisites", "unscoped", "missing prerequisites")
+        ):
+            color = "\033[38;5;214m"
         else:
             color = "\033[38;5;223m"
         rendered_lines.append(f"{color}{line}\033[0m")

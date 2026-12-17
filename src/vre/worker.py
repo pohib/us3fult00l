@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import ipaddress
 import json
+import logging
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
@@ -37,6 +38,8 @@ from vre.tools.nuclei_execution import NucleiExecutionService
 from vre.tools.registry import EXECUTABLE_WORKER_TOOL_IDS
 from vre.tools.scope_gate import PersistentScopeExecutionGate
 from vre.tools.subfinder_execution import SubfinderExecutionService
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def save_task_artifact(
@@ -193,6 +196,23 @@ class TaskWorker:
                 expected_attempt=task.attempt,
                 result=result,
             )
+            try:
+                from vre.core.operation_feedback import (
+                    refresh_core_operation_candidates_after_task,
+                )
+
+                await asyncio.to_thread(
+                    refresh_core_operation_candidates_after_task,
+                    task.task_id,
+                    actor=self.config.worker_id,
+                )
+            except Exception:
+                # The Task result is already committed. Planner refresh is a
+                # separate advisory event and must never roll back Worker success.
+                _LOGGER.exception(
+                    "Core operation planner refresh failed after Task %s completed",
+                    task.task_id,
+                )
         except asyncio.CancelledError:
             execution.cancel()
             await asyncio.gather(execution, return_exceptions=True)

@@ -24,10 +24,12 @@ from vre.core.scope import (
     ScopeRequest,
     ScopeRule,
 )
+from vre.core.tasks import TaskAction
 from vre.input.parser import parse_scan
 from vre.storage import (
     add_asset_observation,
     add_asset_relationship,
+    claim_next_task,
     count_engagement_attack_path_claims,
     count_engagement_reports,
     create_access_context,
@@ -52,6 +54,7 @@ from vre.storage import (
     list_asset_observations,
     list_asset_relationships,
     list_assets,
+    list_engagement_core_operation_refreshes,
     list_engagement_evidence_gaps,
     list_engagement_stealth_strategy_events,
     list_engagements,
@@ -60,6 +63,7 @@ from vre.storage import (
     list_scope_decisions,
     list_scope_policy_history,
     recommendation_exists,
+    record_core_operation_refresh_event,
     record_scope_decision,
     save_core_operation_plan,
     save_report,
@@ -67,6 +71,7 @@ from vre.storage import (
     set_engagement_status,
     set_project_status,
     transition_access_context,
+    transition_task_record,
     update_engagement,
     update_engagement_stealth_strategy,
     update_finding_status,
@@ -3804,3 +3809,80 @@ def test_core_operation_plan_missing_evidence_is_persisted_as_engagement_gap() -
     assert refreshed[0]["occurrence_count"] == 2
     assert refreshed[0]["latest_source_record_id"] == second["plan_id"]
     assert refreshed[0]["status"] == "unresolved"
+
+
+def test_core_operation_refresh_event_is_append_only_idempotent_and_engagement_scoped():
+    project = create_project("Core refresh event project")
+    engagement = create_engagement(
+        project.project_id,
+        "Core refresh event engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.91",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="core-refresh-event-task",
+        created_by="operator",
+        third_party=False,
+    )
+    transition_task_record(
+        task.task_id, TaskAction.OPERATOR_START, actor="operator"
+    )
+    claimed = claim_next_task(
+        worker_id="core-refresh-worker",
+        actor="core-refresh-worker",
+        engagement_id=engagement.engagement_id,
+    )
+    assert claimed is not None
+    completed = transition_task_record(
+        task.task_id,
+        TaskAction.COMPLETE,
+        actor="core-refresh-worker",
+        worker_id="core-refresh-worker",
+        expected_attempt=claimed.attempt,
+        result={"report_id": 123},
+    )
+    assert completed.status.value == "succeeded"
+
+    payload = {
+        "refresh_key": f"{task.task_id}:{claimed.attempt}",
+        "status": "completed",
+        "summary": {"operation_count": 5, "ready_count": 2},
+        "candidates": [],
+    }
+    first = record_core_operation_refresh_event(
+        task.task_id,
+        expected_attempt=claimed.attempt,
+        actor="core-refresh-worker",
+        event_type="core_operation_candidates_refreshed",
+        payload=payload,
+    )
+    second = record_core_operation_refresh_event(
+        task.task_id,
+        expected_attempt=claimed.attempt,
+        actor="core-refresh-worker",
+        event_type="core_operation_candidates_refreshed",
+        payload=payload,
+    )
+
+    assert first["duplicate"] is False
+    assert second["duplicate"] is True
+    assert second["event_id"] == first["event_id"]
+    refreshes = list_engagement_core_operation_refreshes(
+        engagement.engagement_id
+    )
+    assert len(refreshes) == 1
+    assert refreshes[0]["payload"]["summary"]["ready_count"] == 2
+
+    other_project = create_project("Other refresh event project")
+    other_engagement = create_engagement(
+        other_project.project_id, "Other refresh event engagement"
+    )
+    assert list_engagement_core_operation_refreshes(
+        other_engagement.engagement_id
+    ) == []
