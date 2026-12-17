@@ -1,3 +1,5 @@
+> **Current audit:** this file is a chronological implementation log and contains historical snapshots. The latest source-level status is maintained in [docs/current-state-audit.md](current-state-audit.md), audited on 2026-12-18 at HEAD `3954be13061888a3f4bc1043dc65d25c5a3ef12b`. The latest CI run [50155647447](https://github.com/pohib/us3fult00l/actions/runs/50155647447) completed successfully; GUI packaging and scheduled fuzz campaign jobs were skipped. Do not treat older “latest CI”, readiness, or implementation statements below as current without checking the current-state audit.
+
 # Existing implementation audit
 
 Audit date: 2026-12-17  
