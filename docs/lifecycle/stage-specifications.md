@@ -54,7 +54,7 @@ This document defines the operator workflow, inputs, outputs, constraints, imple
 
 **Constraints:** discovery never implies applicability or execution. Diagnostic and exploit generation are separate. Exploit generation may be requested directly; diagnostic PoC and CVSS are not mandatory prerequisites. Before exploit generation, present the documented CIA-impact warning and record acknowledgement. Acknowledgement does not replace execution policy. Syntax success does not prove runtime success.
 
-**Current boundary:** public PoC reference discovery and metadata clients exist; a dedicated revision/authoring/validation/repair/CVSS/execution-lineage subsystem is not established.
+**Current boundary (2026-12-17):** public PoC reference discovery/metadata clients, PoC identity records, immutable content-addressed user-authored revisions, append-only revision-bound static validation records, and CLI/API/TUI access exist. Static validation is non-executing and does not establish safety or applicability. Source retrieval/review, applicability analysis, diagnostic/exploit generation, dependency/runtime validation, bounded repair, CVSS assessment, and Task/Worker execution/result lineage remain incomplete.
 
 **Acceptance:** immutable revisions, provenance/license handling, CVE/CWE distinction, direct exploit-generation request, CIA acknowledgement, bounded repair, result-state separation, policy revalidation, redaction and report lineage. See [PoC Engine specification](../poc-engine-spec.md).
 
