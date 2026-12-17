@@ -24,6 +24,11 @@ from prompt_toolkit.formatted_text import ANSI
 from prompt_toolkit.history import FileHistory
 from prompt_toolkit.styles import Style
 
+from vre.application.operation_execution import (
+    WORKER_TOOL_BY_OPERATION as _WORKER_TOOL_BY_OPERATION,
+    format_operation_execution_preview,
+)
+
 UPDATE_REQUEST_EXIT = 42
 _STYLE = Style.from_dict({
     # Prompt identity, workspace context and operator input have distinct roles.
@@ -36,11 +41,6 @@ _STYLE = Style.from_dict({
     "completion-menu": "bg:#171717 #e8dfd0",
     "completion-menu.completion.current": "bg:#651b2a #fff4e3",
 })
-
-from vre.application.operation_execution import (
-    WORKER_TOOL_BY_OPERATION as _WORKER_TOOL_BY_OPERATION,
-    format_operation_execution_preview,
-)
 
 
 def _command_tree(
