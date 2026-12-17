@@ -4939,7 +4939,8 @@ class OperatorWorkspaceApp(App[None]):
         self._set_notice(
             f"{self._tr('Standalone assessment context prepared')}: "
             f"{self._tr(stage['title'])}. "
-            f"{self._tr('Manual mode and low-impact profile are initial defaults; change them in Assessment Settings.')}"
+            f"{self._tr('Manual mode and low-impact profile are initial defaults; ')}"
+            f"{self._tr('change them in Assessment Settings.')}"
             f" {self._tr('Unscoped mode has no target allowlist and is not authorization.')}"
         )
         self._render_stage_activity(
