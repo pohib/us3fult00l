@@ -5763,11 +5763,14 @@ class OperatorWorkspaceApp(App[None]):
             )
             self._set_notice(
                 f"{self._tr('Task created; execution was not started')}: "
-                f"{str(result['task']['task_id'])[:8]} · "
+                f"{task_reference(str(result['task']['task_id']))} · "
                 f"{self._tr(str(result['task']['status']))}"
             )
             self._select_operation_plan(str(plan_id))
-            from vre.application.worker_handoff import worker_handoff_guide_lines
+            from vre.application.worker_handoff import (
+                task_reference,
+                worker_handoff_guide_lines,
+            )
 
             operation = next(
                 (

@@ -4,6 +4,15 @@ from __future__ import annotations
 
 import os
 from urllib.parse import urlparse
+from uuid import UUID
+
+
+def task_reference(task_id: str) -> str:
+    """Use a short UUID prefix while preserving readable non-UUID test/import IDs."""
+    try:
+        return str(UUID(str(task_id)))[:8]
+    except (ValueError, TypeError, AttributeError):
+        return str(task_id)
 
 
 def worker_handoff_guide_lines(
@@ -17,7 +26,7 @@ def worker_handoff_guide_lines(
     include_tui: bool = False,
 ) -> list[str]:
     """Build the same actionable handoff guide for every operator interface."""
-    task_ref = str(task_id)[:8]
+    task_ref = task_reference(task_id)
     task_status = str(getattr(status, "value", status))
     lines = [
         f"WORKER HANDOFF GUIDE // {stage_id}",
@@ -72,8 +81,14 @@ def worker_handoff_guide_lines(
     ])
     if include_tui:
         lines.extend([
-            "TUI Task Manager: Refresh queue, select the Task, and use Start manually/Approve/Cancel/Retry.",
+            (
+                "TUI Task Manager: Refresh queue, select the Task, and use "
+                "Start manually/Approve/Cancel/Retry."
+            ),
             "Run Worker once processes one queued Task from the current Engagement.",
-            "Task Manager panels show details, normalized results, lifecycle events, and artifacts.",
+            (
+                "Task Manager panels show details, normalized results, lifecycle "
+                "events, and artifacts."
+            ),
         ])
     return lines

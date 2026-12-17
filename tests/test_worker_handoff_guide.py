@@ -48,3 +48,10 @@ def test_approval_state_shows_approval_command_without_adding_a_policy():
         database_url="",
     )
     assert "Approve the Task: task approve abcdef12" in lines
+
+
+def test_task_reference_shortens_uuid_but_keeps_human_readable_ids():
+    from vre.application.worker_handoff import task_reference
+
+    assert task_reference("12345678-1234-5678-1234-567812345678") == "12345678"
+    assert task_reference("planner-task-1") == "planner-task-1"
