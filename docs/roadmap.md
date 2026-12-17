@@ -661,9 +661,9 @@ below remain the source of truth for individual acceptance items.
 - LLM integration remains the final optional layer and must not become a
   dependency of Core, CLI, GUI, or deterministic planning.
 
-## Project readiness snapshot — 2026-12-07
+## Project readiness snapshot — 2026-12-17
 
-**Overall readiness: 33%.** This is a weighted estimate of product readiness against the target state, not the percentage of code written. Stage weights are fixed and sum to 100%; stage percentages are rounded to whole numbers. Only working functionality, integration, positive and negative/boundary tests, documentation, and CI evidence count. Capability catalogs, roadmap-only items, and UI placeholders do not count as implementation.
+**Overall readiness: 38%.** This is a weighted estimate of product readiness against the target state, not the percentage of code written. Stage weights are fixed and sum to 100%; stage percentages are rounded to whole numbers. Only working functionality, integration, positive and negative/boundary tests, documentation, and CI evidence count. Capability catalogs, roadmap-only items, and UI placeholders do not count as implementation.
 
 | Stage | Weight | Readiness | Current assessment |
 |---|---:|---:|---|
@@ -674,11 +674,11 @@ below remain the source of truth for individual acceptance items.
 | Scanners and assessment domains | 10% | 42% | More than 60 tools are catalogued and many scanner formats can be imported; the Worker executes five bounded integrations (Nmap, Subfinder, HTTPX, dnsx, Nuclei). Most catalog entries still lack executable adapters and complete domain workflows. |
 | Task Manager, execution, and integrations | 12% | 30% | Tasks, events, leases, cancellation, immutable artifacts, and execution-time Scope revalidation cover five bounded Worker integrations; raw/normalized artifacts, reports, assets, and Findings persist into Engagements. Distributed scheduling, dependencies/priorities, universal gates for future adapters, terminal/session management, and robust crash recovery remain. |
 | Deterministic Core, Discovery, and Planner | 20% | 32% | Capability registry, evidence-gap follow-up, persistent Core plans, Task handoff, and parts of Kubernetes/SBOM planning exist; universal Discovery/Classification, Attack Surface Mapper, evidence-gap-driven next-task/command generation, Attack Graph, and coverage loop remain. |
-| PoC Engine and exploit engineering | 12% | 10% | Public PoC discovery and references exist; full review, applicability ranking, generation/adaptation, lab validation, diagnostics, revisioning, and result verification remain. |
+| PoC Engine and exploit engineering | 12% | 25% | PoC identity, immutable content-addressed revisions, append-only revision-bound static validation, and CLI/API/TUI access exist. Source retrieval/review, applicability analysis, diagnostic/exploit generation, dependency/runtime validation, repair, CVSS, and Task/Worker execution/result verification remain. |
 | Post-access lifecycle | 5% | 0% | Access Context, sessions/shells, privilege escalation, internal reconnaissance, persistence, post-exploitation, lateral movement, and integrated cleanup/recovery are not implemented. |
 | GUI and optional LLM layer | 3% | 0% | An early PySide6 shell exists; the target Tauri 2 + React + TypeScript GUI and LLM client layer are not ready. GUI expansion follows Core completion; LLM remains an optional final layer. |
 
-The overall score is calculated as the sum of `stage weight × stage readiness`, divided by 100. With the current estimates the result is 33.4%, displayed as **33%**. Percentages are reassessed only when the verified set of criteria changes substantially. README contains the user-facing summary of this same weighted snapshot; this roadmap section is the source of truth for stage weights and scores.
+The overall score is calculated as the sum of `stage weight × stage readiness`, divided by 100. With the current estimates the result is 38.04%, displayed as **38%**. Percentages are reassessed only when the verified set of criteria changes substantially. README contains the user-facing summary of this same weighted snapshot; this roadmap section is the source of truth for stage weights and scores.
 
 ### Readiness update rules
 
