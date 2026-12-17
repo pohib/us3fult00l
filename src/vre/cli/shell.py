@@ -358,6 +358,209 @@ def _print_styled_text(output: str) -> None:
     sys.stdout.flush()
 
 
+def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
+    """Configure the active standalone assessment without the campaign wizard."""
+    import ipaddress
+    from datetime import UTC, datetime, timedelta
+
+    from vre.application.context import WorkspaceContextService
+    from vre.application.standalone import prepare_standalone_assessment_context
+    from vre.core.models import StealthStrategy
+    from vre.core.scope import ScopeAction, ScopeMode, ScopePolicy, ScopeRule
+    from vre.storage import (
+        get_scope_policy, list_scope_policy_history, save_scope_policy,
+        update_engagement, update_engagement_stealth_strategy,
+    )
+
+    stage_ids = (
+        "engagement_setup", "external_reconnaissance", "vulnerability_research",
+        "poc_engineering", "initial_access", "internal_reconnaissance",
+        "privilege_escalation_research", "persistence_research",
+        "post_exploitation_research", "lateral_movement_pivot_research",
+        "cleanup_recovery", "reporting",
+    )
+    service = WorkspaceContextService()
+    context = service.restore()
+    engagement = context.engagement
+    if engagement is None or engagement.status != "active":
+        selected_stage = stage_id
+        if selected_stage is None:
+            print("SETTINGS // PREPARE A STANDALONE ASSESSMENT")
+            print("No active assessment is selected. Choose the stage to configure.")
+            for index, value in enumerate(stage_ids, start=1):
+                print(f"  {index:02d}. {value.replace('_', ' ').title()}")
+            choice = session.prompt([
+                ("class:prompt", "Stage [2 - External Reconnaissance] > ")
+            ]).strip()
+            if not choice:
+                selected_stage = "external_reconnaissance"
+            elif choice.isdigit() and 1 <= int(choice) <= len(stage_ids):
+                selected_stage = stage_ids[int(choice) - 1]
+            elif choice in stage_ids:
+                selected_stage = choice
+            else:
+                print("Unknown stage. Settings were not changed.")
+                return
+        prepared = prepare_standalone_assessment_context(
+            selected_stage, context_service=service,
+            active_project=context.project, active_engagement=None,
+        )
+        engagement = prepared.engagement
+        print(f"STANDALONE CONTEXT READY // {prepared.project.name} / {engagement.name}")
+    else:
+        print(f"SETTINGS // {engagement.name}")
+
+    def choose(label: str, current: str, choices: tuple[str, ...]) -> str:
+        answer = session.prompt([
+            ("class:prompt", f"{label} [{current}] > ")
+        ]).strip()
+        if not answer:
+            return current
+        normalized = answer.lower().replace("-", "_").replace(" ", "_")
+        if normalized not in choices:
+            raise ValueError(
+                f"Invalid {label.lower()}: {answer}. Choose: {', '.join(choices)}."
+            )
+        return normalized
+
+    try:
+        profile = choose(
+            "Assessment profile", engagement.assessment_profile,
+            ("black_box", "gray_box", "white_box", "hybrid"),
+        )
+        operating_mode = choose(
+            "Operating mode", engagement.operating_mode,
+            ("manual", "assisted", "automated"),
+        )
+        impact = choose(
+            "Execution impact ceiling", engagement.execution_impact_profile,
+            ("passive", "low_impact", "active", "intrusive"),
+        )
+        scope_mode = choose(
+            "Scope mode", engagement.scope_mode, ("scoped", "unscoped"),
+        )
+        engagement = update_engagement(
+            str(engagement.engagement_id), engagement.name, engagement.objective,
+            assessment_profile=profile, operating_mode=operating_mode,
+            scope_mode=scope_mode, execution_impact_profile=impact,
+        )
+
+        engagement_id = str(engagement.engagement_id)
+        current_policy = get_scope_policy(engagement_id)
+        history = list_scope_policy_history(engagement_id)
+        version = int(history[-1]["version"]) + 1 if history else 1
+        if scope_mode == "scoped":
+            current_rules = (
+                ";".join(rule.value for rule in current_policy.inclusions)
+                if current_policy else ""
+            )
+            raw_targets = session.prompt([
+                ("class:prompt", f"Allowed targets, separated by ';' [{current_rules}] > ")
+            ]).strip() or current_rules
+            if not raw_targets:
+                raise ValueError("Scoped mode requires at least one explicit target.")
+            target_kind = session.prompt([
+                ("class:prompt", "Target type [ip/cidr/hostname/domain] > ")
+            ]).strip().lower() or (
+                current_policy.inclusions[0].kind if current_policy else "ip"
+            )
+            if target_kind not in {"ip", "cidr", "hostname", "domain"}:
+                raise ValueError("Target type must be ip, cidr, hostname, or domain.")
+            rules = []
+            for value in (item.strip() for item in raw_targets.split(";")):
+                if not value:
+                    continue
+                inferred_kind = target_kind
+                try:
+                    ipaddress.ip_address(value)
+                    inferred_kind = "ip"
+                except ValueError:
+                    try:
+                        ipaddress.ip_network(value, strict=False)
+                        inferred_kind = "cidr"
+                    except ValueError:
+                        pass
+                rules.append(ScopeRule(kind=inferred_kind, value=value))
+            if not rules:
+                raise ValueError("At least one valid Scope target is required.")
+            inclusions, exclusions = tuple(rules), ()
+            mode, unrestricted_reason = ScopeMode.EXPLICIT, None
+        else:
+            inclusions, exclusions = (), ()
+            mode = ScopeMode.UNRESTRICTED_TARGETS
+            unrestricted_reason = session.prompt([
+                ("class:prompt", "Reason for unscoped assessment > ")
+            ]).strip()
+            if not unrestricted_reason:
+                raise ValueError("Unscoped mode requires a recorded reason.")
+
+        default_actions = (
+            ",".join(action.value for action in current_policy.permitted_actions)
+            if current_policy else "passive_collection,low_impact_discovery"
+        )
+        raw_actions = session.prompt([
+            ("class:prompt", f"Permitted action categories [{default_actions}] > ")
+        ]).strip() or default_actions
+        try:
+            permitted_actions = tuple(
+                ScopeAction(item.strip())
+                for item in raw_actions.split(",") if item.strip()
+            )
+        except ValueError as exc:
+            raise ValueError(
+                "Unknown action category. Use: "
+                + ", ".join(item.value for item in ScopeAction)
+            ) from exc
+        now = datetime.now(UTC)
+        policy = ScopePolicy(
+            engagement_id=engagement_id, version=version, mode=mode,
+            inclusions=inclusions, exclusions=exclusions,
+            permitted_actions=permitted_actions, valid_from=now,
+            valid_until=now + timedelta(days=30),
+            unrestricted_reason=unrestricted_reason,
+        )
+        save_scope_policy(
+            policy, created_by="cli",
+            change_reason="Updated through interactive CLI Shell settings",
+        )
+
+        strategy_data = engagement.stealth_strategy.model_dump(mode="python")
+        strategy_data["profile"] = choose(
+            "Stealth profile", str(strategy_data["profile"]),
+            ("standard", "low_observability", "controlled_detection_validation"),
+        )
+        strategy_data["execution_mode"] = choose(
+            "Stealth execution approach", str(strategy_data["execution_mode"]),
+            ("simulation", "controlled_validation", "analysis"),
+        )
+        strategy = StealthStrategy.model_validate(strategy_data)
+        reason = session.prompt([
+            ("class:prompt", "Reason for Stealth Strategy change "
+             "[Updated through CLI Shell settings] > ")
+        ]).strip() or "Updated through CLI Shell settings"
+        updated = update_engagement_stealth_strategy(
+            engagement_id, strategy,
+            expected_version=int(engagement.stealth_strategy_version),
+            actor="cli", change_reason=reason,
+        )
+    except (OSError, RuntimeError, ValueError, TypeError) as exc:
+        print(f"SETTINGS NOT FULLY SAVED // {type(exc).__name__}: {exc}")
+        print("Review the current Engagement settings before dispatching a Task. "
+              "No Task was created or executed.")
+        return
+
+    service.select(str(updated.project_id), str(updated.engagement_id))
+    print("SETTINGS SAVED // ACTIVE ASSESSMENT UPDATED")
+    print(f"Assessment: {updated.name}")
+    print(f"Profile: {updated.assessment_profile} · Mode: {updated.operating_mode} · "
+          f"Impact ceiling: {updated.execution_impact_profile}")
+    print(f"Scope mode: {updated.scope_mode} · Scope policy: v{policy.version}")
+    print(f"Stealth: {updated.stealth_strategy.profile} / "
+          f"{updated.stealth_strategy.execution_mode} (v{updated.stealth_strategy_version})")
+    print("Settings are shared by CLI Shell, TUI and regular CLI. Scope and action-policy "
+          "checks remain enforced at Task dispatch and Worker execution.")
+
+
 def _list_stage_operations_plain(stage_id: str) -> None:
     """Show only the Core operations registered for a lifecycle stage."""
     from vre.core.operations import list_stage_operations
@@ -582,6 +785,7 @@ def _print_stage_guide(stage_id: str) -> None:
 def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
     """Show the commands available in the active lifecycle-stage context."""
     commands = {
+        "settings": "Configure assessment profile, operating mode, Scope and Stealth Strategy.",
         "operations": "List Core operations registered for this stage.",
         "guide": "Show stage-specific command families and their execution boundaries.",
         "plan": (
@@ -619,6 +823,9 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
         "back": "Return to the global APTT Shell command context.",
         "help": "Show this stage command reference.",
     }
+    if topic == "settings":
+        print("Use 'settings' to configure the active assessment in this stage.")
+        return
     if topic == "operations":
         _list_stage_operations(stage_id)
         return
@@ -640,6 +847,7 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
             print(f"  {name:<10} {description}")
     if topic is None:
         print("\nExamples:")
+        print("  settings      Configure profile, mode, Scope and Stealth Strategy")
         print("  operations    List operations available in this stage")
         print("  guide         Show the workflow and command families for this stage")
         print("  plan          Prepare/save a plan only; no Worker execution")
@@ -2164,7 +2372,8 @@ def _select_task(
 
 def _guided_task_action(
     action: str, session, dispatch, *, selector: str | None = None,
-    stage_id: str | None = None,
+    stage_id: str | None = None, artifact_selector: str | None = None,
+    destination: str | None = None,
 ) -> None:
     """Select Tasks by list position and apply a lifecycle action without UUID input."""
     from vre.application.context import WorkspaceContextService
@@ -2217,6 +2426,7 @@ def _guided_task_action(
         "events": {str(getattr(task.status, "value", task.status)) for task in tasks},
         "artifacts": {str(getattr(task.status, "value", task.status)) for task in tasks},
         "results": {str(getattr(task.status, "value", task.status)) for task in tasks},
+        "export": {str(getattr(task.status, "value", task.status)) for task in tasks},
     }
 
     def status_of(task) -> str:
@@ -2237,7 +2447,7 @@ def _guided_task_action(
 
     if action == "list":
         _print_styled_text("TASK MANAGER // ACTIVE WORKSPACE\n")
-        print("Use 'task results <number>' to inspect findings; no download is required.")
+        print("Use 'task results <number>' to inspect findings; raw artifact export is optional.")
         for index, task in enumerate(tasks, start=1):
             print(f"  {index}. {label_of(task)}")
         return
@@ -2634,7 +2844,7 @@ def _guided_task_action(
         if not artifacts:
             print("No artifacts have been produced by this Task.")
             return
-        print("TASK ARTIFACTS")
+        print("TASK ARTIFACTS // METADATA ONLY")
         for index, artifact in enumerate(artifacts, start=1):
             print(
                 f"  {index}. {artifact.get('name', 'unnamed')} · "
@@ -2642,48 +2852,56 @@ def _guided_task_action(
                 f"{artifact.get('size_bytes', 0)} bytes"
             )
             print(f"     SHA-256: {artifact.get('sha256', 'unavailable')}")
-        download = session.prompt([
-            ("class:prompt", "Download an artifact? [y/N] > ")
-        ]).strip().casefold()
-        if download not in {"y", "yes"}:
+        print(
+            "Normalized results are shown by 'task results <task-number>'. "
+            "Raw files are optional; export one with "
+            "'task export <task-number> <artifact-number> [path]'."
+        )
+        return
+    if action == "export":
+        artifacts = list_task_artifacts(task_id)
+        if not artifacts:
+            print("No artifacts have been produced by this Task.")
             return
-        selected_artifact = session.prompt([
-            ("class:prompt", "Select artifact [1] > ")
-        ]).strip()
-        if not selected_artifact:
-            artifact = artifacts[0]
-        elif selected_artifact.isdigit() and 1 <= int(selected_artifact) <= len(artifacts):
-            artifact = artifacts[int(selected_artifact) - 1]
+        if not artifact_selector:
+            print("Usage: task export <task-number> <artifact-number> [path]")
+            return
+        if artifact_selector.isdigit() and 1 <= int(artifact_selector) <= len(artifacts):
+            artifact = artifacts[int(artifact_selector) - 1]
         else:
             matches = [
                 item for item in artifacts
-                if selected_artifact.casefold() in str(item.get("name", "")).casefold()
+                if artifact_selector.casefold() in str(item.get("name", "")).casefold()
             ]
             if len(matches) != 1:
                 print("Select one artifact by its number or a unique name.")
                 return
             artifact = matches[0]
-        destination = session.prompt([
-            ("class:prompt", "Download destination path > ")
+        target_path = destination or session.prompt([
+            ("class:prompt", "Export destination path > ")
         ]).strip()
-        if not destination:
-            print("Artifact download cancelled: destination path is required.")
+        if not target_path:
+            print("Artifact export cancelled; no file was written.")
             return
-        output_path = Path(destination).expanduser()
-        arguments = [
-            "tasks", "artifacts", task_id,
-            "--download", str(artifact["artifact_id"]),
-            "--output", str(output_path),
-        ]
+        output_path = Path(target_path).expanduser()
         if output_path.exists():
             overwrite = session.prompt([
-                ("class:prompt", "File exists. Overwrite? [y/N] > ")
+                ("class:prompt", f"{output_path} exists. Overwrite? [y/N] > ")
             ]).strip().casefold()
             if overwrite not in {"y", "yes"}:
-                print("Artifact download cancelled; existing file was preserved.")
+                print("Artifact export cancelled; existing file was preserved.")
                 return
-            arguments.append("--overwrite")
-        dispatch(arguments)
+        stored_artifact = get_task_artifact(task_id, str(artifact["artifact_id"]))
+        if stored_artifact is None:
+            print("The selected artifact is no longer available.")
+            return
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(stored_artifact["content"])
+        print(
+            f"ARTIFACT EXPORTED // {output_path}\n"
+            f"Size: {stored_artifact['size_bytes']} bytes · "
+            f"SHA-256: {stored_artifact['sha256']}"
+        )
         return
     try:
         updated = transition_task_record(
@@ -2996,6 +3214,15 @@ def run_shell(
     tree = _command_tree(parser)
     tree.setdefault("followups", {})
     tree.setdefault("results", {})
+    tree.setdefault("task", {})
+    tree["task"].update({
+        "list": None, "show": None, "results": None, "events": None,
+        "artifacts": None, "export": None, "start": None, "approve": None,
+        "cancel": None, "retry": None, "review": None, "refresh": None,
+        "watch": None, "help": None,
+    })
+    tree.setdefault("settings", {})
+    tree.setdefault("config", {})
     command_names = set(tree)
     active_stage_id: str | None = None
     config_home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
@@ -3035,6 +3262,9 @@ def run_shell(
         if command == "campaign":
             run_shell_action(dispatch, ["campaign", "start"])
             continue
+        if command in {"settings", "config"}:
+            run_shell_action(_guided_workspace_settings, session, active_stage_id)
+            continue
         if command in {"stage", "stages"}:
             run_shell_action(dispatch, ["stages", "list"])
             continue
@@ -3072,6 +3302,17 @@ def run_shell(
                 run_shell_action(_watch_operation_status, active_stage_id, interval)
                 continue
             selector = task_arguments[1] if len(task_arguments) > 1 else None
+            if action == "export":
+                if len(task_arguments) not in {3, 4}:
+                    print("Usage: task export <task-number> <artifact-number> [path]")
+                    continue
+                run_shell_action(
+                    _guided_task_action, "export", session, dispatch,
+                    selector=selector, stage_id=active_stage_id,
+                    artifact_selector=task_arguments[2],
+                    destination=task_arguments[3] if len(task_arguments) == 4 else None,
+                )
+                continue
             if len(task_arguments) > 2:
                 print("Usage: task <command> [task_number|target|id_prefix]")
                 continue
@@ -3210,7 +3451,7 @@ def run_shell(
             continue
         if active_stage_id is not None and command in {
             "operations", "plan", "run", "followups", "task", "activity", "history",
-            "status", "watch", "results", "findings", "guide"
+            "status", "watch", "results", "findings", "guide", "settings"
         }:
             if command == "operations":
                 _list_stage_operations(active_stage_id)
@@ -3251,6 +3492,8 @@ def run_shell(
                 _list_stage_findings(active_stage_id)
             elif command == "guide":
                 _print_stage_guide(active_stage_id)
+            elif command == "settings":
+                run_shell_action(_guided_workspace_settings, session, active_stage_id)
             else:
                 _list_stage_activity(active_stage_id)
             continue
@@ -3277,6 +3520,8 @@ def run_shell(
                     print("  status          Show operation, Task and finding status.")
                     print("  watch [seconds] Poll live persisted operation status.")
                     print("  followups       Select a Planner recommendation and prepare its Task.")
+                    print("  settings        Configure profile, operating mode, Scope and Stealth Strategy.")
+                    print("  config          Alias for settings.")
                     print(
                         "Inside a lifecycle stage, use 'help' for stage commands "
                         "and 'back' to return here."
@@ -3292,6 +3537,19 @@ def run_shell(
                     "reopens CLI Shell.\n"
                     "Usage: update (or self-update) inside the interactive Shell, "
                     "not as 'aptt update'.\n"
+                )
+                continue
+            if help_arguments and help_arguments[0] in {"settings", "config"}:
+                _print_help_output(
+                    "APTT CLI SHELL // settings\\n"
+                    "Configure the active standalone assessment or current campaign.\\n"
+                    "If no assessment is active, choose one of the 12 stages and APTT prepares "
+                    "its standalone workspace automatically.\\n"
+                    "Set assessment profile, operating mode, execution impact ceiling, Scope "
+                    "mode/targets/action categories and Stealth Strategy.\\n"
+                    "Changes are persisted in the shared PostgreSQL workspace and visible to "
+                    "CLI Shell, TUI and regular CLI.\\n"
+                    "Usage: settings (or config); no campaign wizard or UUID is required.\\n"
                 )
                 continue
             if help_arguments and help_arguments[0] == "followups":
@@ -3337,7 +3595,7 @@ def run_shell(
                 continue
             if active_stage_id is not None and help_arguments[0] in {
                 "operations", "plan", "run", "task", "activity", "history",
-                "status", "watch", "followups", "back", "help"
+                "status", "watch", "followups", "settings", "back", "help"
             }:
                 _print_stage_help(active_stage_id, help_arguments[0])
                 continue

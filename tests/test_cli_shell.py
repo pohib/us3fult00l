@@ -1872,3 +1872,185 @@ def test_engagement_setup_operations_explains_workspace_commands(monkeypatch, ca
     assert "ENGAGEMENT SETUP // WORKSPACE COMMANDS" in output
     assert "Scope" in output
     assert "no Core operation registry entries" in output
+
+
+def test_cli_shell_settings_configure_standalone_assessment_without_campaign(
+    monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    from vre.cli import shell as shell_module
+    from vre.core.models import StealthStrategy
+
+    strategy = StealthStrategy()
+    engagement = SimpleNamespace(
+        engagement_id="12345678-1234-1234-1234-123456789012",
+        project_id="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        name="Standalone · External Reconnaissance",
+        objective="Independent assessment",
+        status="active",
+        assessment_profile="black_box",
+        operating_mode="manual",
+        execution_impact_profile="low_impact",
+        scope_mode="unscoped",
+        stealth_strategy=strategy,
+        stealth_strategy_version=1,
+        lifecycle_entry_point="external_reconnaissance",
+    )
+    updated = SimpleNamespace(
+        **{
+            **vars(engagement),
+            "assessment_profile": "gray_box",
+            "operating_mode": "assisted",
+            "execution_impact_profile": "active",
+            "scope_mode": "scoped",
+            "stealth_strategy_version": 2,
+        }
+    )
+    class FakeSession:
+        def __init__(self):
+            self.answers = iter([
+                "gray_box", "assisted", "active", "scoped",
+                "192.0.2.0/24", "cidr",
+                "passive_collection,low_impact_discovery,active_scanning",
+                "standard", "controlled_validation", "Test settings change",
+            ])
+
+        def prompt(self, _message):
+            return next(self.answers)
+
+    saved = {}
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(engagement=engagement, project=None),
+    )
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.select",
+        lambda _self, project_id, engagement_id: None,
+    )
+    monkeypatch.setattr("vre.storage.get_scope_policy", lambda _engagement_id: None)
+    monkeypatch.setattr("vre.storage.list_scope_policy_history", lambda _engagement_id: [])
+    monkeypatch.setattr(
+        "vre.storage.update_engagement",
+        lambda _engagement_id, _name, _objective, **kwargs: SimpleNamespace(
+            **{**vars(engagement), **kwargs}
+        ),
+    )
+    monkeypatch.setattr(
+        "vre.storage.save_scope_policy",
+        lambda policy, **_kwargs: saved.setdefault("policy", policy),
+    )
+    monkeypatch.setattr(
+        "vre.storage.update_engagement_stealth_strategy",
+        lambda *_args, **_kwargs: updated,
+    )
+
+    shell_module._guided_workspace_settings(FakeSession(), "external_reconnaissance")
+
+    output = capsys.readouterr().out
+    assert "SETTINGS SAVED // ACTIVE ASSESSMENT UPDATED" in output
+    assert saved["policy"].inclusions[0].kind == "cidr"
+    assert saved["policy"].inclusions[0].value == "192.0.2.0/24"
+    assert saved["policy"].permitted_actions
+    assert "campaign" not in output.lower()
+
+
+def test_stage_help_exposes_settings_and_operator_result_commands(capsys):
+    from vre.cli.shell import _print_stage_help_plain
+
+    _print_stage_help_plain("external_reconnaissance")
+    output = capsys.readouterr().out
+    assert "settings" in output
+    assert "results" in output
+    assert "findings" in output
+    assert "watch" in output
+
+
+def test_task_artifacts_are_listed_without_an_interactive_download_prompt(
+    monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    from vre.cli.shell import _guided_task_action
+
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    task = SimpleNamespace(
+        task_id="12345678-1234-1234-1234-123456789012",
+        engagement_id="engagement-1",
+        input={},
+        status=SimpleNamespace(value="succeeded"),
+        task_type=SimpleNamespace(value="core_operation"),
+        target="192.0.2.10",
+        tool_id="nmap",
+        attempt=1,
+    )
+
+    class NoPromptSession:
+        def prompt(self, _message):
+            raise AssertionError("Listing artifact metadata must not ask to download.")
+
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(engagement=engagement),
+    )
+    monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [task])
+    monkeypatch.setattr(
+        "vre.storage.list_task_artifacts",
+        lambda *_args: [{
+            "artifact_id": "artifact-1", "name": "scan.xml",
+            "media_type": "application/xml", "size_bytes": 100,
+            "sha256": "a" * 64,
+        }],
+    )
+
+    _guided_task_action("artifacts", NoPromptSession(), lambda _args: None, selector="1")
+    output = capsys.readouterr().out
+    assert "TASK ARTIFACTS // METADATA ONLY" in output
+    assert "scan.xml" in output
+    assert "task export <task-number> <artifact-number>" in output
+
+
+def test_task_artifact_export_requires_explicit_command_and_path(
+    monkeypatch, tmp_path, capsys
+):
+    from types import SimpleNamespace
+
+    from vre.cli.shell import _guided_task_action
+
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    task = SimpleNamespace(
+        task_id="12345678-1234-1234-1234-123456789012",
+        engagement_id="engagement-1",
+        input={},
+        status=SimpleNamespace(value="succeeded"),
+        task_type=SimpleNamespace(value="core_operation"),
+        target="192.0.2.10",
+        tool_id="nmap",
+        attempt=1,
+    )
+    destination = tmp_path / "scan.xml"
+
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(engagement=engagement),
+    )
+    monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [task])
+    monkeypatch.setattr(
+        "vre.storage.list_task_artifacts",
+        lambda *_args: [{
+            "artifact_id": "artifact-1", "name": "scan.xml",
+            "media_type": "application/xml", "size_bytes": 4,
+            "sha256": "a" * 64,
+        }],
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_task_artifact",
+        lambda *_args: {"content": b"<xml", "size_bytes": 4, "sha256": "a" * 64},
+    )
+
+    _guided_task_action(
+        "export", None, lambda _args: None,
+        selector="1", artifact_selector="1", destination=str(destination),
+    )
+    assert destination.read_bytes() == b"<xml"
+    assert "ARTIFACT EXPORTED" in capsys.readouterr().out
