@@ -60,7 +60,7 @@ def test_operation_preview_is_shared_and_never_invokes_process(monkeypatch):
     def fail_if_called(*_args, **_kwargs):
         raise AssertionError("Execution preview must never invoke subprocesses.")
 
-    monkeypatch.setattr(SubprocessExecutor, "run", fail_if_called)
+    monkeypatch.setattr(SubprocessExecutor, "execute", fail_if_called)
     lines = format_operation_execution_preview("nmap")
     assert any("Preview only" in line for line in lines)
     assert any("Effective argv:" in line for line in lines)
