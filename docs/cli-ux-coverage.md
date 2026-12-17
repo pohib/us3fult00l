@@ -224,6 +224,7 @@ Inside a stage:
 | `run` | Perform the planning flow, then hand the exact newly saved plan to Task Manager. The operator is asked whether to queue the Task; approval and execution-time Scope checks remain authoritative. |
 | `task` | Inspect and manage Tasks, including reviewing completed artifacts before accepting them as Evidence. |
 | `activity` | Show stage plans, Tasks, normalized latest Worker results, Findings, Evidence records, and the latest Worker-triggered Planner refresh. |
+| `guide` | Show the stage-specific existing command families and distinguish Worker execution from evidence-driven review/import workflows. |
 | `results` | Show normalized hosts, services, endpoints and scanner observations from a selected Task; no download is required. |
 | `findings` | Separate canonical Engagement Findings from unreviewed scanner observations for the active stage. |
 | `status` | Show every registered operation's latest plan/Task state, Worker heartbeat, artifact integrity availability and finding counts. |
@@ -242,7 +243,7 @@ activity
 
 For a Worker-backed operation, `run` creates a Task from the plan produced in that same command; it does not ask the operator to identify a plan by UUID or accidentally select an older matching plan. A running Worker process must be available to claim queued Tasks. In native/source deployments, start it in another terminal with `aptt worker --worker-id worker-host-a --concurrency 1`; the standard Compose installation starts the Worker service. Pressing Enter at the third-party prompt means `unknown`; the prompt is still part of the guided handoff, not a new Shell command. A completed Task is inspected with `results`, `findings`, or `task results`; raw artifacts are optional exports, not the normal results view.
 
-An unscoped Engagement has no target allowlist and is not authorization. A plan's `ready_for_analysis` status is not permission to execute an active scan: fresh Scope, impact, operating-mode, approval, and Worker execution gates still apply. The Shell formats command output with a neutral body, distinct section headings, green success states, yellow prerequisite/Scope warnings, and red errors instead of coloring all output green. JSON plan snapshots are summarized rather than dumped as large internal documents.
+An unscoped Engagement has no target allowlist and is not authorization. A plan's `ready_for_analysis` status is not permission to execute an active scan: fresh Scope, impact, operating-mode, approval, and Worker execution gates still apply. The Shell formats command output with a neutral body, distinct section headings, green success states, yellow prerequisite/Scope warnings, and red errors instead of coloring all output green. JSON plan snapshots are summarized rather than dumped as large internal documents. The `guide` command provides a concise command-family map for each of the twelve stages, including the Engagement/Scope workflow for `engagement_setup`.
 
 
 ## Stage operation execution coverage — 2026-12-17

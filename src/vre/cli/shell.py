@@ -114,6 +114,7 @@ def _command_tree(
                         },
                         "activity": None,
                         "history": None,
+                        "guide": None,
                     }
                     for name in stage_ids
                 },
@@ -157,7 +158,7 @@ def _command_tree(
     if include_builtins:
         for name in (
             "help", "clear", "exit", "quit", "back", "plan", "run", "activity",
-            "update", "self-update", "status", "watch",
+            "update", "self-update", "status", "watch", "guide",
         ):
             result.setdefault(name, None)
         # Nested help lookups follow the same grammar as the CLI itself.
@@ -363,7 +364,15 @@ def _list_stage_operations_plain(stage_id: str) -> None:
 
     operations = list_stage_operations(stage_id)
     if not operations:
-        print("No registered Core operations for this stage yet.")
+        if stage_id == "engagement_setup":
+            print("ENGAGEMENT SETUP // WORKSPACE COMMANDS")
+            print(
+                "This stage is managed by Engagement, Scope, campaign and tool "
+                "configuration commands; it has no Core operation registry entries."
+            )
+            print("Use 'guide' for the setup workflow.")
+        else:
+            print("No registered Core operations for this stage yet.")
         return
     print(f"OPERATIONS // {stage_id}")
     for index, item in enumerate(operations, start=1):
@@ -447,10 +456,131 @@ def _list_stage_operations(stage_id: str) -> None:
     _print_operation_catalog(output.getvalue())
 
 
+_STAGE_GUIDE_ENTRIES = {
+    "engagement_setup": (
+        ("engagements", "list/show the active Engagement; create a new one only when needed."),
+        ("scope", "set/show/history/evaluate the target boundary and policy decisions."),
+        ("campaign", "start/open/list campaign workspaces and resume saved context."),
+        ("tools", "list/status/options/configure/preview installed tool integrations."),
+    ),
+    "external_reconnaissance": (
+        ("operations", "select and inspect reconnaissance operations and prerequisites."),
+        ("run", "dispatch Nmap, Subfinder, HTTPX or dnsx through the Worker."),
+        ("results", "inspect normalized hosts, services, endpoints and scanner observations."),
+        ("findings", "separate persisted findings from unreviewed scanner observations."),
+        ("worker", "run the background Worker in another terminal to claim queued Tasks."),
+        ("evidence", "append operator-reviewed Evidence with provenance."),
+    ),
+    "vulnerability_research": (
+        ("operations", "plan evidence-driven reviews; only the Nuclei scan has a Worker adapter."),
+        ("findings", "list/show/update the lifecycle of Engagement findings."),
+        ("kb", "search and inspect vulnerability/CWE knowledge records."),
+        ("analyze", "normalize supplied scanner, source-code or SBOM reports."),
+        ("poc", "create, revise, inspect and statically validate PoC source revisions."),
+        ("evidence", "append validation or review Evidence after operator assessment."),
+    ),
+    "poc_engineering": (
+        ("poc", "create/list/show/revise/validate immutable PoC source revisions."),
+        ("task", "review completed Worker artifacts before accepting them as Evidence."),
+        ("findings", "select and inspect the finding a PoC is intended to validate."),
+        ("evidence", "record validation outcomes; static validation never executes PoC code."),
+    ),
+    "initial_access": (
+        ("operations", "review initial-access readiness and missing prerequisites."),
+        ("poc", "inspect and statically validate the linked PoC revision."),
+        ("findings", "inspect the reviewed vulnerability and its lifecycle state."),
+        ("evidence", "record operator-validated access observations."),
+        ("paths", "declare/evaluate evidence-backed path claims; no access is attempted."),
+    ),
+    "internal_reconnaissance": (
+        ("assets", "import supplied Kubernetes inventory and inspect engagement assets."),
+        ("assets", "analyze two timestamped Kubernetes snapshots with supplied audit events."),
+        ("graph", "inspect evidence-derived assets, relationships and path claims."),
+        ("evidence", "append provenance-bound internal inventory and validation records."),
+        ("operations", "plan RBAC, audit and workload-change reviews; no Kubernetes Worker exists."),
+    ),
+    "privilege_escalation_research": (
+        ("operations", "plan privilege-path research from verified session and host evidence."),
+        ("paths", "create/list/show/evaluate evidence-backed Attack Path Claims."),
+        ("assets", "inspect host configuration and provenance observations."),
+        ("graph", "inspect confirmed relationships separately from hypotheses."),
+        ("evidence", "record validation or contradiction without executing escalation."),
+    ),
+    "persistence_research": (
+        ("operations", "plan persistence exposure and detection review from collected evidence."),
+        ("assets", "inspect hosts, workloads and provenance observations."),
+        ("graph", "inspect evidence-backed relationships and hypotheses."),
+        ("evidence", "record persistence exposure or defensive validation outcomes."),
+    ),
+    "post_exploitation_research": (
+        ("operations", "plan post-access evidence correlation; no destructive actions are run."),
+        ("findings", "inspect findings linked to the active Engagement."),
+        ("paths", "inspect and evaluate declared impact paths."),
+        ("graph", "review assets, relationships, evidence state and path evaluations."),
+        ("evidence", "append reviewed post-access observations and impact evidence."),
+    ),
+    "lateral_movement_pivot_research": (
+        ("operations", "plan trust/reachability research from internal network evidence."),
+        ("paths", "create/list/show/evaluate ordered path claims without pivoting."),
+        ("graph", "inspect confirmed edges separately from unverified hypotheses."),
+        ("evidence", "append validation/contradiction records for reviewed path transitions."),
+    ),
+    "cleanup_recovery": (
+        ("operations", "prepare the operator-reviewed cleanup and recovery checklist."),
+        ("tasks", "list Task outcomes and inspect their lifecycle events."),
+        ("evidence", "review activity and evidence provenance before closure."),
+        ("engagements", "build the read-only evidence-linked engagement report."),
+    ),
+    "reporting": (
+        ("engagements", "build a read-only evidence-linked report for the active Engagement."),
+        ("history", "compare persisted reports and review assessment history."),
+        ("findings", "review final finding status, severity and provenance."),
+        ("graph", "inspect evidence-derived attack surface and path evaluations."),
+        ("evidence", "list the immutable Evidence history used by the report."),
+    ),
+}
+
+
+def _print_stage_guide_plain(stage_id: str) -> None:
+    """Show existing command families and their actual stage execution boundaries."""
+    entries = _STAGE_GUIDE_ENTRIES.get(stage_id)
+    if entries is None:
+        print(f"No stage guide is registered for {stage_id}.")
+        return
+    print(f"STAGE GUIDE // {stage_id}")
+    print("COMMAND FAMILY          WHAT IT IS USED FOR")
+    for command, description in entries:
+        print(f"  {command:<22} {description}")
+    if stage_id == "engagement_setup":
+        print(
+            "  Note: this stage has no Core operation registry entries; "
+            "workspace, Engagement and Scope commands provide its workflow."
+        )
+    elif stage_id in {"external_reconnaissance", "vulnerability_research"}:
+        print(
+            "  Worker boundary: only explicitly mapped adapters execute tools; "
+            "all other operations remain evidence-driven."
+        )
+    else:
+        print(
+            "  Worker boundary: this stage has no direct Worker adapter; "
+            "operations are evidence-driven review/import workflows."
+        )
+    print("Use 'help <command>' for the regular CLI command syntax.")
+
+
+def _print_stage_guide(stage_id: str) -> None:
+    output = StringIO()
+    with redirect_stdout(output):
+        _print_stage_guide_plain(stage_id)
+    _print_help_output(output.getvalue())
+
+
 def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
     """Show the commands available in the active lifecycle-stage context."""
     commands = {
         "operations": "List Core operations registered for this stage.",
+        "guide": "Show stage-specific command families and their execution boundaries.",
         "plan": (
             "Select an operation, collect its inputs, evaluate prerequisites and save "
             "an immutable plan. It does not create a Task, queue a Worker, or execute a tool."
@@ -489,6 +619,9 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
     if topic == "operations":
         _list_stage_operations(stage_id)
         return
+    if topic == "guide":
+        _print_stage_guide_plain(stage_id)
+        return
     if topic in {"activity", "history"}:
         _list_stage_activity(stage_id)
         return
@@ -505,6 +638,7 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
     if topic is None:
         print("\nExamples:")
         print("  operations    List operations available in this stage")
+        print("  guide         Show the workflow and command families for this stage")
         print("  plan          Prepare/save a plan only; no Worker execution")
         print("  run           Prepare plan -> create Task -> optional operator start")
         print("  followups     Turn a Planner recommendation into a fresh plan/Task")
@@ -889,6 +1023,8 @@ def _list_operation_status_plain(stage_id: str | None = None) -> None:
             hosts = parsed.get("hosts", [])
             services = parsed.get("services", [])
             task_findings = parsed.get("findings", [])
+            if not isinstance(task_findings, list):
+                task_findings = []
             print(
                 f"    Result: hosts={len(hosts) if isinstance(hosts, list) else 0}, "
                 f"services={len(services) if isinstance(services, list) else 0}, "
@@ -1376,7 +1512,7 @@ def _guided_stage_task(
                 print(f"Operation: {operation_title} [{operation_id}]")
                 print(
                     "This operation has no executable Worker adapter. "
-                    "It is a guided import/review workflow, not a scanner command."
+                    "It is an operator-driven import/review workflow, not a scanner command."
                 )
                 print(
                     "No Task was created or queued. Continue with the relevant "
@@ -1761,7 +1897,7 @@ def _print_task_output(output: str) -> None:
             "ARTIFACT PREVIEW", "PLANNER REFRESH", "RESULT SUMMARY", "STAGE ACTIVITY",
             "LATEST RECONNAISSANCE", "LATEST TASK PROGRESS", "LATEST PLANNER REFRESH",
             "PLANNER FOLLOW-UPS", "DISCOVERED ", "SCANNER FINDINGS",
-            "ENGAGEMENT FINDINGS", "LIFECYCLE //",
+            "ENGAGEMENT FINDINGS", "STAGE FINDINGS", "LIFECYCLE //",
         )):
             rendered.append(f"\033[38;5;203m{content}\033[0m{ending}")
             continue
@@ -3065,13 +3201,13 @@ def run_shell(
             run_shell_action(_watch_operation_status, active_stage_id, interval)
             continue
         if active_stage_id is None and command in {
-            "plan", "run", "activity", "results", "findings"
+            "plan", "run", "activity", "results", "guide"
         }:
             print("Open a stage first with 'stage open <stage_id>'.")
             continue
         if active_stage_id is not None and command in {
             "operations", "plan", "run", "followups", "task", "activity", "history",
-            "status", "watch", "results", "findings"
+            "status", "watch", "results", "findings", "guide"
         }:
             if command == "operations":
                 _list_stage_operations(active_stage_id)
@@ -3110,6 +3246,8 @@ def run_shell(
                 )
             elif command == "findings":
                 _list_stage_findings(active_stage_id)
+            elif command == "guide":
+                _print_stage_guide(active_stage_id)
             else:
                 _list_stage_activity(active_stage_id)
             continue

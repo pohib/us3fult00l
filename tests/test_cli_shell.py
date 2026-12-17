@@ -1836,3 +1836,39 @@ def test_stage_operations_distinguish_worker_adapters_from_review_workflows(
     output = capsys.readouterr().out
     assert "Execution: Worker-backed (nmap)" in output
     assert "no executable Worker adapter" in output
+
+
+def test_stage_guide_covers_all_lifecycle_stages(capsys):
+    from vre.cli.shell import _STAGE_GUIDE_ENTRIES, _print_stage_guide_plain
+
+    expected = {
+        "engagement_setup",
+        "external_reconnaissance",
+        "vulnerability_research",
+        "poc_engineering",
+        "initial_access",
+        "internal_reconnaissance",
+        "privilege_escalation_research",
+        "persistence_research",
+        "post_exploitation_research",
+        "lateral_movement_pivot_research",
+        "cleanup_recovery",
+        "reporting",
+    }
+    assert set(_STAGE_GUIDE_ENTRIES) == expected
+    for stage_id in sorted(expected):
+        _print_stage_guide_plain(stage_id)
+        output = capsys.readouterr().out
+        assert f"STAGE GUIDE // {stage_id}" in output
+        assert "COMMAND FAMILY" in output
+
+
+def test_engagement_setup_operations_explains_workspace_commands(monkeypatch, capsys):
+    from vre.cli.shell import _list_stage_operations_plain
+
+    monkeypatch.setattr("vre.core.operations.list_stage_operations", lambda _stage: [])
+    _list_stage_operations_plain("engagement_setup")
+    output = capsys.readouterr().out
+    assert "ENGAGEMENT SETUP // WORKSPACE COMMANDS" in output
+    assert "Scope" in output
+    assert "no Core operation registry entries" in output
