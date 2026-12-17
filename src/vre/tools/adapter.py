@@ -129,7 +129,7 @@ class OutputLimitExceeded(ExecutionError):
         self.partial_result = partial_result
 
 
-class ExecutionCancelled(ExecutionError):
+class ExecutionCancelled(RuntimeError):
     """Cancelled process execution with bounded output captured before termination."""
 
     def __init__(
