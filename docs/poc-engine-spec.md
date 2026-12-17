@@ -1,6 +1,6 @@
 # PoC Engine specification
 
-**Status:** Core authoring, immutable revision history and non-executing static validation are implemented. Public-source discovery, code generation, applicability analysis, repair and Task/Worker execution integration remain in progress.
+**Status (2026-12-17):** PoC identity creation, immutable content-addressed source revisions, append-only revision-bound static validation records, CLI/API operations, and the TUI workbench are implemented. Public-source retrieval/review and applicability analysis, diagnostic/exploit source generation, dependency/runtime validation, bounded repair, CVSS assessment, and Task/Worker execution/result verification are not yet implemented.
 
 ## Purpose
 
@@ -105,6 +105,6 @@ Research supplies vulnerability context; Evidence Resolver supplies trusted targ
 
 ## Current implementation and acceptance
 
-The audited repository contains public PoC reference discovery and metadata clients, but no dedicated revision, authoring, validation, repair, CVSS and execution-lineage subsystem.
+The repository now contains a dedicated initial PoC identity/revision store and non-executing static validation slice. It does not yet provide the complete PoC lifecycle: source retrieval/review, applicability analysis, diagnostic or exploit generation, dependency/runtime validation, bounded repair, CVSS workflow, execution attempts, Task/Worker dispatch, or runtime result verification. The implemented static validator parses Python syntax and flags selected risky patterns; it does not prove safety, applicability, or exploitability.
 
 Acceptance requires immutable revisions, provenance/license handling, CVE/CWE separation, direct exploit-generation requests, CIA warning acknowledgement, bounded repair, result-state separation, policy revalidation, secret redaction and report lineage.
