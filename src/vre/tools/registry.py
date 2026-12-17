@@ -262,6 +262,19 @@ BUILTIN_TOOL_CAPABILITIES = (
                 impact="active",
             ),
             ToolOption(
+                key="profile", flag="",
+                description=(
+                    "Built-in Nmap scan preset used when an operation does not "
+                    "override its per-run profile."
+                ),
+                value_type="enum", default="quick_tcp",
+                choices=(
+                    "quick_tcp", "top_tcp", "syn_tcp", "full_tcp", "os_detection",
+                    "nse", "top_udp", "common_udp", "tcp_udp",
+                ),
+                impact="active",
+            ),
+            ToolOption(
                 key="scripts", flag="--script",
                 description="Select NSE categories or script names (comma-separated).",
                 value_type="string", default=None,
