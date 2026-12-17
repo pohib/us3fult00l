@@ -223,7 +223,11 @@ Inside a stage:
 | `plan` | Select an operation, collect its inputs, evaluate prerequisites and policy compatibility, then save an immutable plan. It does **not** create a Task or start a Worker. |
 | `run` | Perform the planning flow, then hand the exact newly saved plan to Task Manager. The operator is asked whether to queue the Task; approval and execution-time Scope checks remain authoritative. |
 | `task` | Inspect and manage Tasks, including reviewing completed artifacts before accepting them as Evidence. |
-| `activity` | Show stage plans, Tasks, Findings, Evidence records, and the latest Worker-triggered Planner refresh. |
+| `activity` | Show stage plans, Tasks, normalized latest Worker results, Findings, Evidence records, and the latest Worker-triggered Planner refresh. |
+| `results` | Show normalized hosts, services, endpoints and scanner observations from a selected Task; no download is required. |
+| `findings` | Separate canonical Engagement Findings from unreviewed scanner observations for the active stage. |
+| `status` | Show every registered operation's latest plan/Task state, Worker heartbeat, artifact integrity availability and finding counts. |
+| `watch` | Poll operation/Task state and newly persisted results until Ctrl+C. |
 | `back` | Return to the global Shell without discarding the selected workspace. |
 
 A typical external-reconnaissance flow is:
@@ -236,6 +240,28 @@ run
 activity
 ```
 
-For a Worker-backed operation, `run` creates a Task from the plan produced in that same command; it does not ask the operator to identify a plan by UUID or accidentally select an older matching plan. A running Worker process must be available to claim queued Tasks. In native/source deployments, start it in another terminal with `aptt worker --worker-id worker-host-a --concurrency 1`; the standard Compose installation starts the Worker service.
+For a Worker-backed operation, `run` creates a Task from the plan produced in that same command; it does not ask the operator to identify a plan by UUID or accidentally select an older matching plan. A running Worker process must be available to claim queued Tasks. In native/source deployments, start it in another terminal with `aptt worker --worker-id worker-host-a --concurrency 1`; the standard Compose installation starts the Worker service. Pressing Enter at the third-party prompt means `unknown`; the prompt is still part of the guided handoff, not a new Shell command. A completed Task is inspected with `results`, `findings`, or `task results`; raw artifacts are optional exports, not the normal results view.
 
 An unscoped Engagement has no target allowlist and is not authorization. A plan's `ready_for_analysis` status is not permission to execute an active scan: fresh Scope, impact, operating-mode, approval, and Worker execution gates still apply. The Shell formats command output with a neutral body, distinct section headings, green success states, yellow prerequisite/Scope warnings, and red errors instead of coloring all output green. JSON plan snapshots are summarized rather than dumped as large internal documents.
+
+
+## Stage operation execution coverage — 2026-12-17
+
+The stage navigator exposes all twelve lifecycle stages, but registered Core operations do not all represent executable scanners. The current registry contains 23 operations across 11 stages; `engagement_setup` is a workspace/setup stage and has no Core operation entry.
+
+| Stage | Registered Core operations | Worker-backed operations | Current workflow boundary |
+|---|---:|---:|---|
+| `engagement_setup` | 0 | 0 | Engagement, Scope, and campaign setup use the shared workspace commands; no stage-specific Core operation. |
+| `external_reconnaissance` | 5 | 4 | Nmap, Subfinder, HTTPX and dnsx collection; SBOM/source inventory is operator-supplied and has no Worker adapter. |
+| `vulnerability_research` | 4 | 1 | Nuclei scan is Worker-backed; source/dependency review and finding validation are evidence-driven Core workflows. |
+| `poc_engineering` | 1 | 0 | PoC authoring/revision/static validation use the PoC Engine workbench; the stage operation is a review/planning entry point, not a Worker scan. |
+| `initial_access` | 1 | 0 | Readiness and authorization review only; no automatic initial-access execution. |
+| `internal_reconnaissance` | 6 | 0 | Kubernetes inventory/audit/snapshot imports and RBAC/environment review consume operator-supplied evidence; no Kubernetes Worker adapter is registered. |
+| `privilege_escalation_research` | 1 | 0 | Evidence-driven privilege-path research; no escalation execution. |
+| `persistence_research` | 1 | 0 | Persistence exposure/detection review; no persistence installation or modification. |
+| `post_exploitation_research` | 1 | 0 | Post-access evidence correlation; no destructive or data-exfiltration operation. |
+| `lateral_movement_pivot_research` | 1 | 0 | Trust/reachability path research; no pivot or adjacent-system authentication. |
+| `cleanup_recovery` | 1 | 0 | Activity reconciliation and operator-reviewed recovery checklist; no automatic cleanup. |
+| `reporting` | 1 | 0 | Evidence synthesis and reporting workflow. |
+
+The five Worker-backed operation mappings are explicit: `network.service_inventory → nmap`, `network.subdomain_enumeration → subfinder`, `network.dns_resolution → dnsx`, `web.endpoint_inventory → httpx`, and `web.vulnerability_scan → nuclei`. The Shell now labels this distinction in each operation catalog and refuses to imply that an evidence-driven review plan can be queued to a Worker. For non-Worker operations, `plan` remains useful for prerequisite analysis and planning, but `run` reports that no executable adapter exists and does not create a misleading queued Task.

@@ -35,6 +35,14 @@ _STYLE = Style.from_dict({
     "completion-menu.completion.current": "bg:#651b2a #fff4e3",
 })
 
+_WORKER_TOOL_BY_OPERATION = {
+    "network.service_inventory": "nmap",
+    "network.subdomain_enumeration": "subfinder",
+    "network.dns_resolution": "dnsx",
+    "web.endpoint_inventory": "httpx",
+    "web.vulnerability_scan": "nuclei",
+}
+
 
 def _command_tree(
     parser: argparse.ArgumentParser, *, include_builtins: bool = True
@@ -359,7 +367,16 @@ def _list_stage_operations_plain(stage_id: str) -> None:
         return
     print(f"OPERATIONS // {stage_id}")
     for index, item in enumerate(operations, start=1):
-        print(f"  {index}. {item['title']} [{item['operation_id']}]")
+        operation_id = str(item["operation_id"])
+        print(f"  {index}. {item['title']} [{operation_id}]")
+        worker_tool = _WORKER_TOOL_BY_OPERATION.get(operation_id)
+        if worker_tool:
+            print(f"     Execution: Worker-backed ({worker_tool})")
+        else:
+            print(
+                "     Execution: Evidence-driven Core workflow; "
+                "no executable Worker adapter"
+            )
         summary = item.get("summary") or item.get("description")
         if summary:
             print(f"     {summary}")
@@ -439,8 +456,17 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
             "an immutable plan. It does not create a Task, queue a Worker, or execute a tool."
         ),
         "run": (
-            "Prepare a plan, create a Task, and ask whether to queue it. The Worker "
-            "executes only after Task dispatch rechecks Scope and policy."
+            "Prepare a plan and create/queue a Task only for the five operations "
+            "with executable Worker adapters. Evidence-driven review/import operations "
+            "remain plans until their required evidence workflow is completed."
+        ),
+        "results": (
+            "Show normalized hosts, services, endpoints and scanner observations "
+            "from the selected Task. No artifact download is required."
+        ),
+        "findings": (
+            "Show persisted Engagement findings and unreviewed scanner observations "
+            "for this stage."
         ),
         "followups": (
             "Select a recommendation from the latest successful Planner snapshot, "
@@ -484,6 +510,8 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
         print("  followups     Turn a Planner recommendation into a fresh plan/Task")
         print("  task          List Tasks associated with this stage")
         print("  task results  View discovered hosts, services and findings")
+        print("  results       View the latest Task's normalized results")
+        print("  findings      View findings and scanner observations for this stage")
         print("  task refresh  Retry Planner feedback for a completed Task")
         print("  task artifacts 1  Preview artifact metadata/content; export is optional")
         print("  task show     View Task state, Worker and lifecycle events")
@@ -650,6 +678,103 @@ def _list_stage_activity_plain(stage_id: str) -> None:
             )
 
 
+def _list_stage_findings_plain(stage_id: str) -> None:
+    """Show canonical findings and raw scanner observations for one stage."""
+    from vre.application.context import WorkspaceContextService
+    from vre.core.operations import list_stage_operations
+    from vre.storage import get_engagement_findings, list_tasks
+
+    engagement = WorkspaceContextService().restore().engagement
+    if engagement is None:
+        print("No active assessment. Open a stage or campaign first.")
+        return
+    engagement_id = str(engagement.engagement_id)
+    operation_ids = {
+        str(item["operation_id"]) for item in list_stage_operations(stage_id)
+    }
+    tasks = [
+        task for task in list_tasks(engagement_id, limit=500)
+        if isinstance(getattr(task, "input", None), dict)
+        and isinstance(task.input.get("aptt_core_operation"), dict)
+        and str(task.input["aptt_core_operation"].get("operation_id", ""))
+        in operation_ids
+    ]
+    report_ids = {
+        task.result.get("report_id")
+        for task in tasks
+        if isinstance(getattr(task, "result", None), dict)
+        and isinstance(task.result.get("report_id"), int)
+        and not isinstance(task.result.get("report_id"), bool)
+    }
+    canonical = [
+        item for item in get_engagement_findings(engagement_id)
+        if item.last_report_id in report_ids
+    ]
+    scanner_observations: list[tuple[Any, dict[str, object]]] = []
+    for task in tasks:
+        result = task.result if isinstance(task.result, dict) else {}
+        parsed = result.get("parsed")
+        raw_findings = parsed.get("findings", []) if isinstance(parsed, dict) else []
+        if not isinstance(raw_findings, list):
+            continue
+        for finding in raw_findings:
+            if isinstance(finding, dict):
+                scanner_observations.append((task, finding))
+
+    print(f"STAGE FINDINGS // {stage_id}")
+    print(
+        f"Persisted findings: {len(canonical)} · "
+        f"unreviewed scanner observations: {len(scanner_observations)}"
+    )
+    if canonical:
+        print("ENGAGEMENT FINDINGS // REVIEWED LIFECYCLE")
+        for item in canonical[:100]:
+            finding = item.finding
+            print(
+                f"  [{item.status}] {finding.severity or 'unrated'} · "
+                f"{finding.title} · report #{item.last_report_id}"
+            )
+            if finding.description:
+                print(f"      {str(finding.description).splitlines()[0][:220]}")
+    if scanner_observations:
+        print("SCANNER OBSERVATIONS // NOT AUTOMATICALLY CONFIRMED")
+        for task, finding in scanner_observations[:100]:
+            severity = finding.get("severity") or "unrated"
+            title = finding.get("title") or finding.get("finding_id") or "Scanner observation"
+            host = finding.get("host")
+            port = finding.get("port")
+            location = f" · {host}" if host else ""
+            if port:
+                location += f":{port}"
+            print(
+                f"  [{severity}] {title}{location} · "
+                f"{task.tool_id} · {str(task.task_id)[:8]}"
+            )
+            description = finding.get("description")
+            if description:
+                print(f"      {str(description).splitlines()[0][:220]}")
+    if not canonical and not scanner_observations:
+        print("No findings or scanner observations have been recorded for this stage.")
+        print("A successful inventory may still contain hosts/services; use 'results' to inspect it.")
+
+
+def _list_stage_findings(stage_id: str) -> None:
+    output = StringIO()
+    with redirect_stdout(output):
+        _list_stage_findings_plain(stage_id)
+    _print_task_output(output.getvalue())
+
+
+def _list_stage_results(stage_id: str, session, dispatch) -> None:
+    """Open normalized results for a Task in the current stage without downloads."""
+    output = StringIO()
+    with redirect_stdout(output):
+        _guided_task_action(
+            "results", session, dispatch, stage_id=stage_id
+        )
+    _print_task_output(output.getvalue())
+
+
 def _list_operation_status_plain(stage_id: str | None = None) -> None:
     """Show every registered operation and its latest persisted Task activity."""
     from vre.application.context import WorkspaceContextService
@@ -766,6 +891,17 @@ def _list_operation_status_plain(stage_id: str | None = None) -> None:
                 f"services={len(services) if isinstance(services, list) else 0}, "
                 f"scanner findings={len(task_findings) if isinstance(task_findings, list) else 0}"
             )
+            for finding in task_findings[:10]:
+                if not isinstance(finding, dict):
+                    continue
+                severity = finding.get("severity") or "unrated"
+                title = finding.get("title") or finding.get("finding_id") or "Scanner observation"
+                host = finding.get("host")
+                port = finding.get("port")
+                location = f" · {host}" if host else ""
+                if port:
+                    location += f":{port}"
+                print(f"      Scanner: [{severity}] {title}{location}")
         elif result:
             summary = {
                 key: value for key, value in result.items()
@@ -1153,13 +1289,7 @@ def _guided_stage_followups(
     if not selected_plan:
         print("The follow-up plan was not saved; no Task was created.")
         return selected_stage
-    worker_tools = {
-        "network.service_inventory": "nmap",
-        "network.subdomain_enumeration": "subfinder",
-        "network.dns_resolution": "dnsx",
-        "web.endpoint_inventory": "httpx",
-        "web.vulnerability_scan": "nuclei",
-    }
+    worker_tools = _WORKER_TOOL_BY_OPERATION
     if selected_operation_id not in worker_tools:
         print(
             "Plan saved. No executable Worker adapter is registered for this "
@@ -1224,9 +1354,55 @@ def _guided_stage_task(
         and item["plan"].get("status") == "ready_for_analysis"
     ]
     if not ready:
+        matching_plans = [
+            item for item in plans
+            if (plan_id is None or str(item.get("plan_id")) == plan_id)
+            and item.get("operation_id") in operations
+        ]
+        if matching_plans:
+            selected_plan = matching_plans[0]
+            plan_payload = selected_plan.get("plan", {})
+            operation_id = str(selected_plan.get("operation_id", ""))
+            operation_title = operations[operation_id]["title"]
+            plan_status = (
+                plan_payload.get("status", "unknown")
+                if isinstance(plan_payload, dict) else "unknown"
+            )
+            if operation_id not in worker_tools and plan_status == "ready_for_analysis":
+                print("PLAN READY // EVIDENCE-DRIVEN OPERATION")
+                print(f"Operation: {operation_title} [{operation_id}]")
+                print(
+                    "This operation has no executable Worker adapter. "
+                    "It is a guided import/review workflow, not a scanner command."
+                )
+                print(
+                    "No Task was created or queued. Continue with the relevant "
+                    "asset/source/evidence workflow, then review the resulting Evidence."
+                )
+                return
+            missing = (
+                plan_payload.get("missing_prerequisites", [])
+                if isinstance(plan_payload, dict) else []
+            )
+            print(f"PLAN NOT DISPATCHABLE // {operation_title}")
+            print(f"Plan status: {plan_status}")
+            if missing:
+                print(
+                    "Missing prerequisites: "
+                    + ", ".join(
+                        str(item.get("key", item))
+                        if isinstance(item, dict) else str(item)
+                        for item in missing
+                    )
+                )
+            print(
+                "Resolve the listed inputs/Evidence and prepare a fresh plan. "
+                "No Task was created or queued."
+            )
+            return
         print(
             "No ready Worker-backed plan exists for this stage. "
-            "Use 'stage <stage_id> plan' first and resolve its prerequisites."
+            "Use 'plan' to save a plan; only Worker-backed operations can be queued."
         )
         return
 
@@ -1278,7 +1454,7 @@ def _guided_stage_task(
         return
 
     third_party_raw = session.prompt([
-        ("class:prompt", "Third-party target? [unknown/yes/no] > ")
+        ("class:prompt", "Third-party target? [yes/no; Enter = unknown] > ")
     ]).strip().casefold()
     if third_party_raw in {"yes", "y"}:
         third_party = True
@@ -1355,7 +1531,11 @@ def _guided_stage_task(
         status = str(getattr(updated.status, "value", updated.status))
         print(f"Task status: {status}")
     if status == "queued":
-        print("Task queued. A Worker may claim it when available.")
+        print("Task queued. A running APTT Worker will claim it automatically.")
+        print(
+            "If no Worker service is running, start one in another terminal with "
+            "'aptt worker'; it will poll the queue until stopped."
+        )
 
 
 def _guided_evidence_action(action: str, session, dispatch) -> None:
@@ -2673,6 +2853,7 @@ def run_shell(
     dispatch = shell_dispatch
     tree = _command_tree(parser)
     tree.setdefault("followups", {})
+    tree.setdefault("results", {})
     command_names = set(tree)
     active_stage_id: str | None = None
     config_home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
@@ -2880,12 +3061,14 @@ def run_shell(
                     continue
             run_shell_action(_watch_operation_status, active_stage_id, interval)
             continue
-        if active_stage_id is None and command in {"plan", "run", "activity"}:
+        if active_stage_id is None and command in {
+            "plan", "run", "activity", "results", "findings"
+        }:
             print("Open a stage first with 'stage open <stage_id>'.")
             continue
         if active_stage_id is not None and command in {
             "operations", "plan", "run", "followups", "task", "activity", "history",
-            "status", "watch"
+            "status", "watch", "results", "findings"
         }:
             if command == "operations":
                 _list_stage_operations(active_stage_id)
@@ -2918,6 +3101,12 @@ def run_shell(
                 _list_operation_status(active_stage_id)
             elif command == "watch":
                 run_shell_action(_watch_operation_status, active_stage_id, 2)
+            elif command == "results":
+                run_shell_action(
+                    _list_stage_results, active_stage_id, session, dispatch
+                )
+            elif command == "findings":
+                _list_stage_findings(active_stage_id)
             else:
                 _list_stage_activity(active_stage_id)
             continue

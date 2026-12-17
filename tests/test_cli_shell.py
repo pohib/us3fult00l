@@ -910,7 +910,7 @@ def test_stage_activity_shows_stage_plans_and_shared_engagement_records(
     output = capsys.readouterr().out
     # Stage activity intentionally styles headings, labels and values separately.
     # Assert on the readable terminal text rather than ANSI escape boundaries.
-    plain_output = re.sub(r"\\x1b\\[[0-9;]*m", "", output)
+    plain_output = re.sub(r"\x1b\[[0-9;]*m", "", output)
     assert "Plans: 1" in plain_output
     assert "Tasks: 1" in plain_output
     assert "Findings: 1" in plain_output
@@ -1761,3 +1761,78 @@ def test_stage_activity_uses_distinct_heading_and_field_styles(monkeypatch, caps
     output = capsys.readouterr().out
     assert "\x1b[38;5;203mSTAGE ACTIVITY" in output
     assert "\x1b[38;5;180mPlans:" in output
+
+
+def test_stage_findings_lists_unreviewed_scanner_observations(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    from vre.cli.shell import _list_stage_findings_plain
+
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    task = SimpleNamespace(
+        task_id="12345678-1234-1234-1234-123456789012",
+        input={"aptt_core_operation": {"operation_id": "network.service_inventory"}},
+        result={
+            "report_id": 7,
+            "parsed": {
+                "findings": [{
+                    "severity": "high",
+                    "title": "Exposed service",
+                    "host": "192.0.2.10",
+                    "port": 8443,
+                    "description": "Service observation.",
+                }]
+            },
+        },
+        tool_id="nmap",
+    )
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(engagement=engagement),
+    )
+    monkeypatch.setattr(
+        "vre.core.operations.list_stage_operations",
+        lambda _stage: [{"operation_id": "network.service_inventory"}],
+    )
+    monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [task])
+    monkeypatch.setattr("vre.storage.get_engagement_findings", lambda *_args: [])
+
+    _list_stage_findings_plain("external_reconnaissance")
+    output = capsys.readouterr().out
+    assert "unreviewed scanner observations: 1" in output
+    assert "[high] Exposed service" in output
+    assert "192.0.2.10:8443" in output
+    assert "NOT AUTOMATICALLY CONFIRMED" in output
+
+
+def test_stage_operations_distinguish_worker_adapters_from_review_workflows(
+    monkeypatch, capsys
+):
+    from vre.cli.shell import _list_stage_operations_plain
+
+    monkeypatch.setattr(
+        "vre.core.operations.list_stage_operations",
+        lambda _stage: [
+            {
+                "operation_id": "network.service_inventory",
+                "title": "Network service inventory",
+                "summary": "Discover services.",
+                "entry_points": ["ip"],
+                "prerequisites": [],
+                "expected_evidence": ["network.services"],
+            },
+            {
+                "operation_id": "poc.engineering_review",
+                "title": "PoC engineering review",
+                "summary": "Review a PoC.",
+                "entry_points": ["*"],
+                "prerequisites": [],
+                "expected_evidence": ["poc.static_validation"],
+            },
+        ],
+    )
+
+    _list_stage_operations_plain("external_reconnaissance")
+    output = capsys.readouterr().out
+    assert "Execution: Worker-backed (nmap)" in output
+    assert "no executable Worker adapter" in output
