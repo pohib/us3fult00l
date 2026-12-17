@@ -43,11 +43,13 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def save_task_artifact(
-    task_id: str, *, expected_attempt: int, **kwargs: Any
+    task_id: str, *, expected_attempt: int, allow_expired_lease: bool = False,
+    **kwargs: Any,
 ) -> dict[str, object]:
-    """Persist output only for the exact attempt that owns the active lease."""
+    """Persist output for an active lease or its exact recovered attempt."""
     kwargs["expected_attempt"] = expected_attempt
-    kwargs["require_active_lease"] = True
+    kwargs["require_active_lease"] = not allow_expired_lease
+    kwargs["allow_expired_lease"] = allow_expired_lease
     return _save_task_artifact(task_id, **kwargs)
 
 
@@ -149,7 +151,11 @@ class TaskWorker:
             await asyncio.gather(*self._active, return_exceptions=True)
 
     async def _persist_partial_process_output(
-        self, task: TaskRecord, error: BaseException
+        self,
+        task: TaskRecord,
+        error: BaseException,
+        *,
+        allow_expired_lease: bool = False,
     ) -> None:
         """Retain bounded subprocess output before a failed/cancelled Task is finalized."""
         partial = getattr(error, "partial_result", None)
@@ -179,6 +185,7 @@ class TaskWorker:
                     media_type=media_type,
                     content=content,
                     actor=self.config.worker_id,
+                    allow_expired_lease=allow_expired_lease,
                 )
             except (OSError, RuntimeError, ValueError):
                 _LOGGER.exception(
@@ -221,7 +228,17 @@ class TaskWorker:
                     return
                 if monitor_result == "lease_lost":
                     execution.cancel()
-                    await asyncio.gather(execution, return_exceptions=True)
+                    execution_outcome = await asyncio.gather(
+                        execution, return_exceptions=True
+                    )
+                    if execution_outcome and isinstance(
+                        execution_outcome[0], BaseException
+                    ):
+                        await self._persist_partial_process_output(
+                            task,
+                            execution_outcome[0],
+                            allow_expired_lease=True,
+                        )
                     return
             result = await execution
             latest = await asyncio.to_thread(get_task, task.task_id)

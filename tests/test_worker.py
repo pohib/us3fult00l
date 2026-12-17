@@ -21,6 +21,7 @@ from vre.storage import (
     get_engagement_report_source,
     get_report,
     get_task,
+    get_task_artifact,
     list_asset_observations,
     list_asset_relationships,
     list_assets,
@@ -2150,3 +2151,81 @@ def test_reported_nmap_timeout_for_192_168_1_103_keeps_partial_artifacts(monkeyp
         f"nmap-{task.task_id}-attempt-1.partial.stdout.txt",
         f"nmap-{task.task_id}-attempt-1.partial.stderr.txt",
     }
+
+def test_worker_retains_partial_output_after_expired_lease_recovery(monkeypatch) -> None:
+    from vre import storage
+    from vre.tools.adapter import ExecutionCancelled
+
+    engagement, task = _queued_nmap_task()
+    started = asyncio.Event()
+    now = datetime.now(UTC)
+    partial = ProcessResult(
+        exit_code=-1,
+        stdout=b"<nmaprun><host><status state='up'/></host>",
+        stderr=b"WARNING: partial output before lease recovery",
+        started_at=now,
+        finished_at=now + timedelta(seconds=1),
+        duration_seconds=1,
+        timed_out=True,
+    )
+
+    async def blocked_nmap(self, **kwargs):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError as exc:
+            raise ExecutionCancelled(
+                "Worker lease was lost.",
+                partial_result=partial,
+            ) from exc
+
+    async def expire_lease(self, task_id, expected_attempt, execution):
+        await started.wait()
+        expired_at = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
+        with storage._connect() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at = ? WHERE task_id = ?",
+                (expired_at, task_id),
+            )
+        recovered = await asyncio.to_thread(
+            storage.recover_expired_task_leases,
+            actor="lease-recovery-test",
+        )
+        assert recovered == [task_id]
+        return "lease_lost"
+
+    monkeypatch.setattr(NmapExecutionService, "run_quick_tcp", blocked_nmap)
+    monkeypatch.setattr(TaskWorker, "_monitor_lease", expire_lease)
+    worker = TaskWorker(WorkerConfig(worker_id="lease-partial-output-test"))
+
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id))
+
+    failed = get_task(task.task_id)
+    assert failed is not None and failed.status is TaskStatus.FAILED
+    artifacts = list_task_artifacts(task.task_id)
+    assert {item["name"] for item in artifacts} == {
+        f"nmap-{task.task_id}-attempt-1.partial.stdout.txt",
+        f"nmap-{task.task_id}-attempt-1.partial.stderr.txt",
+    }
+    by_name = {item["name"]: item for item in artifacts}
+    stdout = get_task_artifact(task.task_id, by_name[
+        f"nmap-{task.task_id}-attempt-1.partial.stdout.txt"
+    ]["artifact_id"])
+    stderr = get_task_artifact(task.task_id, by_name[
+        f"nmap-{task.task_id}-attempt-1.partial.stderr.txt"
+    ]["artifact_id"])
+    assert stdout is not None and stdout["content"] == partial.stdout
+    assert stderr is not None and stderr["content"] == partial.stderr
+    event_types = [event.event_type for event in list_task_events(task.task_id)]
+    assert event_types.count("late_partial_artifact_saved") == 2
+
+    with pytest.raises(ValueError, match="expired task lease"):
+        storage.save_task_artifact(
+            task.task_id,
+            name="stale-worker.txt",
+            media_type="text/plain",
+            content=b"must not be attached",
+            actor="different-worker",
+            expected_attempt=1,
+            allow_expired_lease=True,
+        )

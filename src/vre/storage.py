@@ -4481,7 +4481,7 @@ def recover_expired_task_leases(*, actor: str, limit: int = 100) -> list[str]:
     recovered: list[str] = []
     with _connect() as connection:
         rows = connection.execute(
-            "SELECT task_id, status, attempt FROM tasks WHERE status IN (?, ?) "
+            "SELECT task_id, status, attempt, worker_id FROM tasks WHERE status IN (?, ?) "
             "AND lease_expires_at IS NOT NULL AND lease_expires_at <= ? "
             "ORDER BY lease_expires_at LIMIT ? FOR UPDATE SKIP LOCKED",
             (
@@ -4536,6 +4536,7 @@ def recover_expired_task_leases(*, actor: str, limit: int = 100) -> list[str]:
                         {
                             "automatic_retry": False,
                             "attempt": row["attempt"],
+                            "worker_id": row["worker_id"],
                             "outcome": "uncertain",
                             "artifact_count": len(artifact_snapshot),
                             "artifacts": artifact_snapshot,
@@ -4552,6 +4553,7 @@ def recover_expired_task_leases(*, actor: str, limit: int = 100) -> list[str]:
 def save_task_artifact(
     task_id: str, *, name: str, media_type: str, content: bytes, actor: str,
     expected_attempt: int | None = None, require_active_lease: bool = False,
+    allow_expired_lease: bool = False,
 ) -> dict[str, object]:
     """Persist immutable task output bytes with engagement and hash provenance."""
     normalized_name = name.strip()
@@ -4605,6 +4607,31 @@ def save_task_artifact(
                 raise ValueError("Worker task lease has expired; artifact write rejected.")
             if task["worker_id"] != normalized_actor:
                 raise ValueError("Artifact writer does not own the active task lease.")
+        elif allow_expired_lease:
+            if expected_attempt is None:
+                raise ValueError("Late worker artifact write requires the claimed task attempt.")
+            if (
+                task["status"] != TaskStatus.FAILED.value
+                or task["attempt"] != expected_attempt
+            ):
+                raise ValueError("Late artifact does not match the failed task attempt.")
+            recovery_event = connection.execute(
+                "SELECT payload_json FROM task_events "
+                "WHERE task_id = ? AND event_type = ? "
+                "ORDER BY event_id DESC LIMIT 1",
+                (task_id, "lease_expired"),
+            ).fetchone()
+            recovery_payload = (
+                json.loads(recovery_event["payload_json"])
+                if recovery_event is not None else {}
+            )
+            if (
+                recovery_payload.get("attempt") != expected_attempt
+                or recovery_payload.get("worker_id") != normalized_actor
+            ):
+                raise ValueError(
+                    "Late artifact writer does not match the expired task lease."
+                )
         connection.execute(
             "INSERT INTO task_artifacts (artifact_id, task_id, engagement_id, name, "
             "media_type, content, sha256, size_bytes, attempt, created_at, created_by) "
@@ -4615,6 +4642,29 @@ def save_task_artifact(
                 now.isoformat(), normalized_actor,
             ),
         )
+        if allow_expired_lease:
+            connection.execute(
+                "INSERT INTO task_events (task_id, event_type, from_status, to_status, "
+                "actor, payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    task_id,
+                    "late_partial_artifact_saved",
+                    TaskStatus.FAILED.value,
+                    TaskStatus.FAILED.value,
+                    normalized_actor,
+                    json.dumps(
+                        {
+                            "artifact_id": artifact_id,
+                            "name": normalized_name,
+                            "attempt": expected_attempt,
+                            "sha256": digest,
+                            "size_bytes": len(content),
+                        },
+                        ensure_ascii=False,
+                    ),
+                    now.isoformat(),
+                ),
+            )
     return {
         "artifact_id": artifact_id, "task_id": task_id,
         "engagement_id": task["engagement_id"], "name": normalized_name,
