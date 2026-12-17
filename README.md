@@ -128,13 +128,13 @@ dispatch tools; normal Scope checks and operating-mode task flow remain in effec
 read-only refresh automatically; rejected artifacts do not. The CLI and TUI
 therefore refresh the campaign preview after operator-approved evidence review.
 
-## Project Readiness
+## Project Readiness (last weighted snapshot)
 
 <sub>Last weighted estimate: **38%** (2026-12-17) · branch: `main` · source audit: [2026-12-18](docs/current-state-audit.md) · percentage not yet reweighted</sub>
 
-**Overall readiness:** `████████░░░░░░░░░░░` **38%**
+**Last weighted readiness estimate:** `████████░░░░░░░░░░░` **38%**
 
-This percentage represents APTT's readiness as a complete product, not the volume of code written. A stage is considered complete only when its implementation works, is integrated with the shared Core, has meaningful positive and negative tests, is documented, and has CI evidence. A tool directory, placeholder interface, or roadmap description does not count as implemented functionality. The overall score is the weighted sum of the stages; weights represent their contribution to the complete product. Percentages are rounded and reassessed when the verified implementation scope changes. The twelve-stage TUI navigator improves workflow discoverability but does not complete lifecycle capabilities or change their acceptance status; the last weighted estimate remains **38%** as of 2026-12-17; it has not been recalculated by the 2026-12-18 source audit.
+The table below is the historical weighted snapshot from 2026-12-17; it has not been reweighted by the 2026-12-18 source audit. This percentage represents APTT's readiness as a complete product, not the volume of code written. A stage is considered complete only when its implementation works, is integrated with the shared Core, has meaningful positive and negative tests, is documented, and has CI evidence. A tool directory, placeholder interface, or roadmap description does not count as implemented functionality. The overall score is the weighted sum of the stages; weights represent their contribution to the complete product. Percentages are rounded and reassessed when the verified implementation scope changes. The twelve-stage TUI navigator improves workflow discoverability but does not complete lifecycle capabilities or change their acceptance status; the last weighted estimate remains **38%** as of 2026-12-17; it has not been recalculated by the 2026-12-18 source audit.
 
 | Major stage | Readiness | What works and what remains |
 |---|---:|---|
