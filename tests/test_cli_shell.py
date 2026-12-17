@@ -538,6 +538,7 @@ def test_shell_task_artifacts_are_metadata_only_and_do_not_download(
     from types import SimpleNamespace
 
     import pytest
+
     import vre.storage
     from vre.application import context
 
