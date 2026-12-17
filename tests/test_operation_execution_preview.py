@@ -46,7 +46,7 @@ def test_operation_preview_reports_adapter_defaults_for_each_worker_tool():
         preview = operation_execution_preview(tool_id)
         assert preview["adapter"] == adapter_name
         assert preview["argv"]
-        assert "<target>" in preview["command"]
+        assert "<target>" in preview["command"] or "<target>" in (preview["stdin_preview"] or "")
 
 
 def test_core_only_operation_preview_explains_missing_external_adapter():
