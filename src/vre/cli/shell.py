@@ -497,7 +497,10 @@ _STAGE_GUIDE_ENTRIES = {
         ("assets", "analyze two timestamped Kubernetes snapshots with supplied audit events."),
         ("graph", "inspect evidence-derived assets, relationships and path claims."),
         ("evidence", "append provenance-bound internal inventory and validation records."),
-        ("operations", "plan RBAC, audit and workload-change reviews; no Kubernetes Worker exists."),
+        (
+            "operations",
+            "plan RBAC, audit and workload-change reviews; no Kubernetes Worker exists.",
+        ),
     ),
     "privilege_escalation_research": (
         ("operations", "plan privilege-path research from verified session and host evidence."),
