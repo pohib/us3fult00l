@@ -446,8 +446,11 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
             "Manage stage Tasks; use task review to accept or reject "
             "completed artifacts as Evidence."
         ),
-        "activity": "Show plans, Tasks, findings and evidence for the active Engagement.",
-        "history": "Show this stage's recent activity and plan history.",
+        "activity": (
+            "Show plans, Task progress and the latest normalized reconnaissance "
+            "results directly in the terminal."
+        ),
+        "history": "Show this stage's recent plans and Task lifecycle activity.",
         "status": "Show operation Tasks, live states, artifacts and persisted findings.",
         "watch": "Poll operation status and newly persisted findings until Ctrl+C.",
         "back": "Return to the global APTT Shell command context.",
@@ -477,7 +480,7 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
         print("  task          List Tasks associated with this stage")
         print("  task results  View discovered hosts, services and findings")
         print("  task refresh  Retry Planner feedback for a completed Task")
-        print("  task refresh  Retry Planner feedback for a completed Task")
+        print("  task artifacts 1  Preview artifact metadata/content; export is optional")
         print("  task show     View Task state, Worker and lifecycle events")
         print("  activity      Review plans, findings and evidence")
         print("  status        Show every operation's latest Task and findings")
@@ -548,7 +551,7 @@ def _list_stage_activity_plain(stage_id: str) -> None:
     print(f"STAGE ACTIVITY // {stage_id}")
     print(
         f"Plans: {len(plans)}  ·  Tasks: {len(tasks)}  ·  "
-        f"Findings: {len(findings)}  ·  Evidence records: {len(evidence)}"
+        f"Findings: {len(findings)}  ·  Engagement evidence records: {len(evidence)}"
     )
     if tasks:
         print("TASKS // LATEST FIRST")
@@ -573,6 +576,25 @@ def _list_stage_activity_plain(stage_id: str) -> None:
                 f"{task_status}{report_label}"
             )
         print("  Inspect results: task results <number> · follow progress: watch")
+        latest_task = tasks[0]
+        latest_status = str(getattr(latest_task.status, "value", latest_task.status))
+        if latest_status == "succeeded":
+            print("\nLATEST RECONNAISSANCE RESULT // NO DOWNLOAD REQUIRED")
+            _print_task_results(latest_task, str(engagement.engagement_id))
+        elif latest_status in {"queued", "running", "awaiting_operator", "awaiting_approval"}:
+            print(
+                f"\nLATEST TASK PROGRESS // {latest_status.upper()}"
+            )
+            if latest_task.worker_id:
+                print(f"Worker: {latest_task.worker_id}")
+            if latest_task.heartbeat_at:
+                print(f"Last heartbeat: {latest_task.heartbeat_at}")
+            print("Use 'watch' to follow state changes automatically.")
+        elif latest_status == "failed":
+            print("\\nLATEST TASK FAILED")
+            if latest_task.error:
+                print(str(latest_task.error))
+            print("Use 'task show 1' for lifecycle details or 'task retry 1' to retry.")
     stage_task_ids = {str(item.task_id) for item in tasks}
     refreshes = [
         item for item in list_engagement_core_operation_refreshes(
@@ -1429,7 +1451,10 @@ def _print_task_help_plain(topic: str | None = None) -> None:
         "show": "Show Task state, Worker, timing, result summary and artifacts.",
         "results": "Show normalized hosts, services, endpoints and scanner findings.",
         "events": "Show the append-only lifecycle history of a Task.",
-        "artifacts": "Preview text artifacts and optionally export an artifact to disk.",
+        "artifacts": (
+            "Preview an artifact from a Task; exporting to disk is optional and "
+            "never required to inspect reconnaissance results."
+        ),
         "start": "Start a Task awaiting operator start; policy checks still apply.",
         "approve": "Approve a Task awaiting explicit approval.",
         "cancel": "Request cancellation of a queued or running Task.",
@@ -1454,6 +1479,7 @@ def _print_task_help_plain(topic: str | None = None) -> None:
         print("  task list")
         print("  task show 1")
         print("  task results 1")
+        print("  task artifacts 1")
         print("  task events 1")
         print("  task artifacts 1")
         print("  task start 1")
@@ -1613,6 +1639,8 @@ def _select_task(
         else:
             print(f"No Task matches '{selector}'. Use 'task list' to see available Tasks.")
         return None
+    if len(tasks) == 1:
+        return tasks[0]
     for index, task in enumerate(tasks, start=1):
         print(f"  {index}. {label_of(task)}")
     selected = session.prompt([("class:prompt", "Select Task [1] > ")]).strip()
@@ -2068,7 +2096,11 @@ def _guided_task_action(
             current_status = status_of(selected_task)
             print(f"Task is already '{current_status}' and is not eligible for '{action}'.")
             if current_status == "succeeded":
-                print("The Task has completed. Use 'task results' to inspect its findings.")
+                print(
+                    "The Task has completed. Use 'task results 1' to inspect "
+                    "hosts/services/findings; use 'task artifacts 1' only to inspect "
+                    "or optionally export raw files."
+                )
             elif current_status == "queued" or current_status == "running":
                 print("The Worker lifecycle is already in progress; use 'task show' or 'watch'.")
             return
@@ -2521,7 +2553,8 @@ def run_shell(
                 print("Usage: task <command> [task_number|target|id_prefix]")
                 continue
             if action == "list" or (
-                action in {"show", "results", "events", "refresh"} and selector
+                action in {"show", "results", "events", "artifacts", "refresh"}
+                and selector
             ):
                 task_output = StringIO()
                 with redirect_stdout(task_output):

@@ -1568,3 +1568,40 @@ def test_task_help_is_focused_and_does_not_open_task_selector(capsys):
     assert "results" in output
     assert "normalized hosts, services, endpoints and scanner findings" in output
     assert "TASKS AVAILABLE" not in output
+
+
+def test_task_selector_automatically_uses_the_only_task_without_prompting():
+    from types import SimpleNamespace
+
+    from vre.cli.shell import _select_task
+
+    task = SimpleNamespace(task_id="task-123", target="192.0.2.10")
+    selected = _select_task(
+        [task],
+        None,
+        SimpleNamespace(prompt=lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("A single Task must not trigger an unnecessary prompt.")
+        )),
+        lambda item: item.target,
+    )
+    assert selected is task
+
+
+def test_task_artifacts_selector_is_routed_inline_in_stage_shell():
+    import inspect
+
+    from vre.cli import shell as shell_module
+
+    source = inspect.getsource(shell_module.run_shell)
+    assert '"artifacts", "refresh"' in source
+    assert 'and selector' in source
+
+
+def test_stage_activity_displays_latest_reconnaissance_result_without_export():
+    import inspect
+
+    from vre.cli import shell as shell_module
+
+    source = inspect.getsource(shell_module._list_stage_activity_plain)
+    assert "LATEST RECONNAISSANCE RESULT // NO DOWNLOAD REQUIRED" in source
+    assert "_print_task_results(latest_task" in source
