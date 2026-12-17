@@ -114,11 +114,19 @@ class ToolUnavailable(ExecutionError):
 
 
 class ExecutionTimedOut(ExecutionError):
-    pass
+    """A process timeout with bounded output captured before termination."""
+
+    def __init__(self, message: str, *, partial_result: ProcessResult | None = None) -> None:
+        super().__init__(message)
+        self.partial_result = partial_result
 
 
 class OutputLimitExceeded(ExecutionError):
-    pass
+    """An output-limit failure with bounded output captured before termination."""
+
+    def __init__(self, message: str, *, partial_result: ProcessResult | None = None) -> None:
+        super().__init__(message)
+        self.partial_result = partial_result
 
 
 def locate_executable(binary_name: str, *, tool_id: str) -> ToolAvailability:
@@ -285,10 +293,13 @@ class SubprocessExecutor:
         assert process.stderr is not None
 
         total = 0
+        stdout_chunks: list[bytes] = []
+        stderr_chunks: list[bytes] = []
 
-        async def read_bounded(stream: asyncio.StreamReader) -> bytes:
+        async def read_bounded(
+            stream: asyncio.StreamReader, chunks: list[bytes]
+        ) -> bytes:
             nonlocal total
-            chunks: list[bytes] = []
             while chunk := await stream.read(65536):
                 total += len(chunk)
                 if total > self._limits.max_output_bytes:
@@ -297,6 +308,18 @@ class SubprocessExecutor:
                     )
                 chunks.append(chunk)
             return b"".join(chunks)
+
+        def partial_result(*, timed_out: bool = False) -> ProcessResult:
+            finished_at = datetime.now(UTC)
+            return ProcessResult(
+                exit_code=process.returncode if process.returncode is not None else -1,
+                stdout=b"".join(stdout_chunks),
+                stderr=b"".join(stderr_chunks),
+                started_at=started_at,
+                finished_at=finished_at,
+                duration_seconds=max(0.0, loop.time() - start_clock),
+                timed_out=timed_out,
+            )
 
         async def stop_process() -> None:
             if process.returncode is not None:
@@ -322,8 +345,8 @@ class SubprocessExecutor:
                     pass
                 await process.wait()
 
-        stdout_task = asyncio.create_task(read_bounded(process.stdout))
-        stderr_task = asyncio.create_task(read_bounded(process.stderr))
+        stdout_task = asyncio.create_task(read_bounded(process.stdout, stdout_chunks))
+        stderr_task = asyncio.create_task(read_bounded(process.stderr, stderr_chunks))
         wait_task = asyncio.create_task(process.wait())
         stdin_task: asyncio.Task[None] | None = None
         if command.stdin_data is not None:
@@ -357,19 +380,22 @@ class SubprocessExecutor:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             raise ExecutionTimedOut(
-                f"Process exceeded {self._limits.timeout_seconds} seconds."
+                f"Process exceeded {self._limits.timeout_seconds} seconds.",
+                partial_result=partial_result(timed_out=True),
             ) from exc
-        except OutputLimitExceeded:
+        except OutputLimitExceeded as exc:
             await stop_process()
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+            exc.partial_result = partial_result()
             raise
-        except asyncio.CancelledError:
+        except asyncio.CancelledError as exc:
             await stop_process()
             for task in tasks:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+            exc.partial_result = partial_result()
             raise
 
         finished_at = datetime.now(UTC)
