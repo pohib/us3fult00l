@@ -1,6 +1,6 @@
 # APTT Background Worker Operations
 
-The Worker executes queued Nmap discovery/service-detection tasks, passive Subfinder domain-enumeration tasks, bounded ProjectDiscovery dnsx DNS inventory tasks, and low-impact ProjectDiscovery HTTPX origin probes through concrete adapters. Other catalog entries remain non-executable until their adapters are implemented.
+The Worker executes five bounded tool integrations through concrete adapters: Nmap discovery/service detection, passive Subfinder domain enumeration, low-impact ProjectDiscovery dnsx DNS inventory, low-impact ProjectDiscovery HTTPX origin probes, and scoped Nuclei vulnerability scans. Other catalog entries remain non-executable until their adapters are implemented.
 
 ## Start the Worker
 
@@ -20,7 +20,7 @@ Useful options:
 - `--once`: claim and process at most one eligible task, then exit.
 - `--engagement-id`: restrict `--once` to one Engagement.
 
-The Worker requires Nmap, Subfinder, ProjectDiscovery HTTPX, and dnsx on `PATH`. The standard Compose Worker image installs Nmap, checksum-verified Subfinder v2.17.0, HTTPX v1.13.1, and dnsx v1.3.1 binaries for amd64/arm64. HTTPX is installed as `pd-httpx` to avoid colliding with the Python `httpx` package CLI; the interactive CLI image also includes Subfinder. Native/source deployments must install Nmap, Subfinder, dnsx, and ProjectDiscovery HTTPX as `pd-httpx` separately. When `input.enrich` is omitted or `true` (the default), it runs the existing NVD/CISA KEV/GitHub/Exploit-DB and service-fingerprint research pipeline before saving the report. Set `input.enrich=false` to skip external enrichment while still creating a report from scanner evidence. If an external research source fails, the Worker records a warning and still saves the scan report rather than discarding successfully collected scanner evidence. Compose passes optional `APTT_NVD_API_KEY`, `APTT_GITHUB_TOKEN`, and HTTP client settings from `.env` to API, Worker, and CLI containers. The Compose deployment includes a separate Worker image with Nmap, Subfinder, and HTTPX installed:
+The Worker requires Nmap, Subfinder, ProjectDiscovery HTTPX, dnsx, and Nuclei on `PATH`. The standard Compose Worker image installs all five tools for amd64/arm64, with checksum-verified Subfinder and pinned ProjectDiscovery tool versions. HTTPX is installed as `pd-httpx` to avoid colliding with the Python `httpx` package CLI; the interactive CLI image also includes Subfinder. Native/source deployments must install Nmap, Subfinder, dnsx, and ProjectDiscovery HTTPX as `pd-httpx` separately. When `input.enrich` is omitted or `true` (the default), it runs the existing NVD/CISA KEV/GitHub/Exploit-DB and service-fingerprint research pipeline before saving the report. Set `input.enrich=false` to skip external enrichment while still creating a report from scanner evidence. If an external research source fails, the Worker records a warning and still saves the scan report rather than discarding successfully collected scanner evidence. Compose passes optional `APTT_NVD_API_KEY`, `APTT_GITHUB_TOKEN`, and HTTP client settings from `.env` to API, Worker, and CLI containers. The Compose deployment includes a separate Worker image with Nmap, Subfinder, HTTPX, dnsx, and Nuclei installed:
 
 ```bash
 docker compose --env-file .env up --build -d postgres api worker
@@ -39,7 +39,7 @@ Task creation follows the Engagement operating mode:
 
 These are task scheduling controls, not legal authorization checks or consent attestations. APTT does not ask users to confirm that they have legal permission; that responsibility remains with the operator.
 
-The Worker claims only `tool_id=nmap`, `tool_id=subfinder`, `tool_id=dnsx`, and `tool_id=httpx` tasks. Tasks for other catalog entries remain queued until an executable adapter is implemented. Supported task inputs are:
+The Worker claims only the five explicitly supported tool IDs: `nmap`, `subfinder`, `dnsx`, `httpx`, and `nuclei`. Tasks for other catalog entries remain queued until an executable adapter is implemented. Supported task inputs are:
 
 **Nmap**
 
@@ -74,6 +74,12 @@ The Worker claims only `tool_id=nmap`, `tool_id=subfinder`, `tool_id=dnsx`, and 
 - The adapter performs one GET probe, disables scheme fallback, redirects, retries, and inherited proxy settings; it uses one worker thread, caps response reads/saves at 1 MiB, and uses a 10-second per-request timeout. Literal-IP targets do not use stdin; hostname mode sends only APTT-generated pinned JSONL records.
 - Raw JSONL, stderr, and normalized JSON are retained as immutable Task artifacts. Each distinct responding IP produces its own unverified URL asset observation, preserving per-address HTTP status, title, server, content type, technology labels, Task ID, and tool version. Multiple addresses share the normalized URL asset identity but remain separate append-only observations; repeated records for the same URL/IP pair are collapsed. A valid pinned endpoint IP is also recorded as an unverified IP asset and linked to the URL with a provenance-bound `serves_application` relationship. The Core Planner can expose these related endpoint/application assets during exact CWE asset resolution, but never converts the relationship into an automatic target binding or a confirmed Attack Graph edge. These are inventory observations, not vulnerability findings.
 - Hostname targets are resolved once and pinned through HTTPX's JSONL IP-input feature. Every DNS answer must independently pass the same protocol/port Scope policy, and all hostname/IP decisions are revalidated immediately before launch to prevent DNS rebinding and out-of-scope address selection.
+
+**Nuclei**
+
+- `tool_id=nuclei`; execution is available only through the declared scoped vulnerability-scan task contract.
+- The Worker uses Nuclei JSONL output and normalizes supported findings into the canonical Finding and Research Report persistence path.
+- Nuclei execution remains separate from PoC execution; imported/template findings are evidence requiring analyst review, not proof that exploitation succeeded.
 
 The Worker applies the selected Nmap profile rather than silently reducing every task to a fast TCP connect scan. TCP profiles use their declared connect/SYN, port-range, OS-detection, or safe NSE behavior; UDP and combined profiles use their bounded UDP port sets and timeouts. For discovered open TCP ports, a separate `-sV --version-light` pass runs only against ports with individual allowed Scope decisions. The execution-time gate revalidates every included port immediately before process creation and refuses the batch if the Scope policy version changes while those checks are being made. Ports denied by Scope are omitted and recorded as report warnings. Service detection is capped at 100 distinct ports per task.
 
@@ -115,13 +121,13 @@ With the Compose CLI launcher, `/app/data` is mounted to the host app data direc
 
 ## Failure and recovery semantics
 
-- A missing Nmap, Subfinder, or HTTPX binary, unsupported profile, nonzero exit, timeout, output-limit violation, or parse failure marks the task failed. When process output exists, raw bytes are retained before a parse failure is reported.
+- A missing required tool binary (Nmap, Subfinder, HTTPX, dnsx, or Nuclei), unsupported profile, nonzero exit, timeout, output-limit violation, or parse failure marks the task failed. When process output exists, raw bytes are retained before a parse failure is reported.
 - A Scope denial immediately before launch marks the task blocked; no process is created.
 - Worker heartbeats renew leases only while the same Worker owns a non-expired lease.
 - Expired leases are marked failed with an uncertain-outcome message. APTT does not automatically replay work whose external side effects may have occurred.
 - A graceful shutdown stops new claims and drains active tasks. If a Worker is killed abruptly outside container supervision, an Nmap child process may outlive its parent; expired-lease recovery records uncertainty but does not yet provide cross-platform PID/process-group recovery. Review the target and host before manually retrying.
 
-Worker actor IDs are currently caller-supplied audit labels, not authenticated user identities. Remote API security, authenticated operator identity, distributed priorities/dependencies, and adapters beyond Nmap, Subfinder, dnsx, and HTTPX remain separate implementation work.
+Worker actor IDs are currently caller-supplied audit labels, not authenticated user identities. Remote API security, authenticated operator identity, distributed priorities/dependencies, and adapters beyond Nmap, Subfinder, dnsx, HTTPX, and Nuclei remain separate implementation work.
 
 
 ## Task retries
