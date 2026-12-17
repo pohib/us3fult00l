@@ -1638,7 +1638,10 @@ def _guided_task_action(
     from vre.application.context import WorkspaceContextService
     from vre.core.tasks import TaskAction
     from vre.storage import (
-        get_task_artifact, list_task_artifacts, list_task_events, list_tasks,
+        get_task_artifact,
+        list_task_artifacts,
+        list_task_events,
+        list_tasks,
         transition_task_record,
     )
 

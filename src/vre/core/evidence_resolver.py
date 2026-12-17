@@ -9,8 +9,6 @@ from collections.abc import Callable, Mapping, Sequence
 from urllib.parse import urlsplit
 
 
-
-
 def resolve_core_worker_report_evidence(
     engagement_id: str,
     task: object,
