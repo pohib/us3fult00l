@@ -1714,6 +1714,8 @@ def test_followups_command_is_a_persistent_shell_builtin():
 def test_task_artifacts_help_flag_is_focused_without_selecting_a_task(
     monkeypatch, tmp_path, capsys
 ):
+    import pytest
+
     from vre.cli import shell as shell_module
 
     commands = iter(["task artifacts -h", "exit"])
@@ -1749,9 +1751,9 @@ def test_stage_activity_uses_distinct_heading_and_field_styles(monkeypatch, caps
     monkeypatch.setattr(
         shell_module,
         "_list_stage_activity_plain",
-        lambda _stage_id: print("STAGE ACTIVITY // external_reconnaissance\\nPlans: 3"),
+        lambda _stage_id: print("STAGE ACTIVITY // external_reconnaissance\nPlans: 3"),
     )
     shell_module._list_stage_activity("external_reconnaissance")
     output = capsys.readouterr().out
-    assert "\\x1b[38;5;203mSTAGE ACTIVITY" in output
-    assert "\\x1b[38;5;180mPlans:" in output
+    assert "\x1b[38;5;203mSTAGE ACTIVITY" in output
+    assert "\x1b[38;5;180mPlans:" in output
