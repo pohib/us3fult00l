@@ -45,9 +45,11 @@ def prepare_standalone_assessment_context(
 ) -> StandaloneAssessmentContext:
     """Prepare/reuse internal workspace records without a manual campaign wizard.
 
-    The default is deliberately conservative: manual operation, low-impact
-    ceiling, and unscoped mode (no target allowlist). Unscoped is not legal
-    authorization and does not bypass action policy, approvals, or impact gates.
+    Manual operation, a low-impact profile, and unscoped mode are convenience
+    defaults, not ceilings. The operator can change operating mode, impact
+    profile, Scope mode, and Stealth Strategy in the shared Engagement settings.
+    Unscoped mode means no target allowlist is applied; it does not assert legal
+    authorization or add an application-specific permission gate.
     """
     if stage_id not in _STAGE_ENTRY_POINTS:
         raise ValueError(f"Unsupported standalone assessment stage: {stage_id}")

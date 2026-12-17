@@ -27,7 +27,10 @@ from prompt_toolkit.styles import Style
 from vre.application.operation_execution import (
     WORKER_TOOL_BY_OPERATION as _WORKER_TOOL_BY_OPERATION,
 )
-from vre.application.operation_execution import format_operation_execution_preview
+from vre.application.operation_execution import (
+    describe_stealth_strategy,
+    format_operation_execution_preview,
+)
 
 UPDATE_REQUEST_EXIT = 42
 _STYLE = Style.from_dict({
@@ -721,12 +724,11 @@ def _list_stage_operations_plain(stage_id: str) -> None:
         from vre.application.context import WorkspaceContextService
 
         active = WorkspaceContextService().restore().engagement
-        strategy = getattr(active, "stealth_strategy", None)
-        if strategy is not None:
-            print(
-                "Stealth Strategy (assessment setting): "
-                f"{strategy.profile} / {strategy.execution_mode}"
-            )
+        strategy_label = describe_stealth_strategy(
+            getattr(active, "stealth_strategy", None)
+        )
+        if strategy_label:
+            print(f"Stealth Strategy (assessment setting): {strategy_label}")
             print(
                 "Effective argv below is adapter-generated; Stealth Strategy "
                 "is not itself an Nmap or scanner flag preset."

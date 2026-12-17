@@ -74,6 +74,19 @@ def operation_execution_preview(
     }
 
 
+def describe_stealth_strategy(strategy: Any) -> str | None:
+    """Format the operator-selected assessment strategy without assuming its model type."""
+    if strategy is None:
+        return None
+    if isinstance(strategy, dict):
+        profile = strategy.get("profile", "standard")
+        execution_mode = strategy.get("execution_mode", "controlled_validation")
+    else:
+        profile = getattr(strategy, "profile", "standard")
+        execution_mode = getattr(strategy, "execution_mode", "controlled_validation")
+    return f"{profile} / {execution_mode}"
+
+
 def format_operation_execution_preview(
     tool_id: str | None,
     *,

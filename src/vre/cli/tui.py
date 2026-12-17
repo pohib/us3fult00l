@@ -712,9 +712,6 @@ _RU = {
         "Сначала выберите сохранённый план и проверенный артефакт."
     ),
     "Reviewer and rationale are required.": "Укажите проверяющего и обоснование.",
-    "Type REVIEW exactly; no review was recorded.": (
-        "Введите REVIEW точно; запись не создана."
-    ),
     "Choose an allowed evidence category.": "Выберите допустимую категорию доказательства.",
     "Artifact review recorded": "Проверка артефакта записана",
     "Artifact review failed": "Не удалось проверить артефакт",
@@ -4729,14 +4726,17 @@ class OperatorWorkspaceApp(App[None]):
         )
         from vre.application.operation_execution import (
             WORKER_TOOL_BY_OPERATION,
+            describe_stealth_strategy,
             format_operation_execution_preview,
         )
-        strategy = getattr(self.active_engagement, "stealth_strategy", None)
-        if strategy is not None:
+        strategy_label = describe_stealth_strategy(
+            getattr(self.active_engagement, "stealth_strategy", None)
+        )
+        if strategy_label:
             detail += (
                 "\n\n"
                 + self._tr("Stealth Strategy (assessment setting)")
-                + f": {strategy.profile} / {strategy.execution_mode}"
+                + f": {strategy_label}"
                 + "\n"
                 + self._tr(
                     "Effective argv below is adapter-generated; Stealth Strategy "
@@ -4938,8 +4938,9 @@ class OperatorWorkspaceApp(App[None]):
         self._refresh_dashboard()
         self._set_notice(
             f"{self._tr('Standalone assessment context prepared')}: "
-            f"{self._tr(stage['title'])}. Manual execution, low-impact ceiling. "
-            f"{self._tr('Unscoped mode has no target allowlist and is not authorization.')}"
+            f"{self._tr(stage['title'])}. "
+            f"{self._tr('Manual mode and low-impact profile are initial defaults; change them in Assessment Settings.')}"
+            f" {self._tr('Unscoped mode has no target allowlist and is not authorization.')}"
         )
         self._render_stage_activity(
             stage, _stage_operation_records(stage, self.operation_loader())

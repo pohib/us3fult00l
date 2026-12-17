@@ -64,3 +64,19 @@ def test_operation_preview_is_shared_and_never_invokes_process(monkeypatch):
     lines = format_operation_execution_preview("nmap")
     assert any("Preview only" in line for line in lines)
     assert any("Effective argv:" in line for line in lines)
+
+
+def test_stealth_strategy_description_supports_dict_and_model_values():
+    from types import SimpleNamespace
+
+    from vre.application.operation_execution import describe_stealth_strategy
+
+    assert describe_stealth_strategy({
+        "profile": "low_observability",
+        "execution_mode": "analysis",
+    }) == "low_observability / analysis"
+    assert describe_stealth_strategy(SimpleNamespace(
+        profile="standard",
+        execution_mode="controlled_validation",
+    )) == "standard / controlled_validation"
+    assert describe_stealth_strategy(None) is None
