@@ -19,3 +19,8 @@ Operations depend on concrete foundations, not milestone labels. Internal reconn
 The roadmap's strategic order is **M7 → remaining required M0–M6 work in dependency-aware order → standalone platform completion, including native GUI migration and autonomous desktop delivery → optional M8**. This does not authorize expanding M7 against missing foundations. Required Core, persistence, policy, CLI/headless parity, integration tests and recovery gates precede broad GUI migration. The existing PySide6 shell is transitional and receives critical maintenance only until those gates are met. M8 must not become a Core prerequisite or own Scope, evidence ownership, deterministic plans or task verification.
 
 When milestone scope changes, update the roadmap first, then this mapping and the stage traceability matrix. Do not silently convert a lifecycle requirement into a milestone or claim that a milestone closes a lifecycle area without stage-specific acceptance evidence.
+
+
+## Current implementation snapshot
+
+For the source-verified status of the current branch, including the M7 boundary, five executable Worker integrations, lifecycle maturity, CLI/TUI gaps and latest CI result, see [the current-state audit](../current-state-audit.md). The audit does not replace the milestone checklist in [the roadmap](../roadmap.md); use the roadmap's checked/unchecked acceptance criteria to determine milestone completion. As of the 2026-12-18 audit, M7's Planner feedback foundation is present, but complete follow-up Task queueing/resume is not established, so M7 must not be marked complete.
