@@ -15,9 +15,13 @@ def task_reference(task_id: str) -> str:
         return str(task_id)
 
 
-def diagnose_task_error(tool_id: str, error: str | None) -> list[str]:
-    """Explain common tool failures without rewriting operator-selected settings."""
-    message = str(error or "").strip()
+def diagnose_task_error(
+    tool_id: str, error: str | None, *, stderr: str | None = None
+) -> list[str]:
+    """Explain common tool failures using Task errors and retained process stderr."""
+    message = "\\n".join(
+        part for part in (str(error or "").strip(), str(stderr or "").strip()) if part
+    )
     if not message:
         return []
     folded = message.casefold()
@@ -35,7 +39,11 @@ def diagnose_task_error(tool_id: str, error: str | None) -> list[str]:
                 "For a focused retry, narrow ports or choose an appropriate scan profile; "
                 "do not globally increase every timeout.",
             ])
-    elif tool == "nmap" and ("host seems down" in folded or "no route to host" in folded):
+    elif tool == "nmap" and (
+        "host seems down" in folded
+        or "no route to host" in folded
+        or "network is unreachable" in folded
+    ):
         advice.extend([
             "Nmap: verify routing, target availability and discovery response filtering.",
             "Choose a discovery method appropriate to the network; review "
@@ -50,6 +58,18 @@ def diagnose_task_error(tool_id: str, error: str | None) -> list[str]:
         advice.extend([
             "Nmap: the selected scan requires packet privileges unavailable to this process.",
             "Check the deployment's user capabilities/privileges or select a compatible scan type.",
+        ])
+    elif tool == "nmap" and any(
+        token in folded
+        for token in (
+            "failed to resolve", "temporary failure in name resolution",
+            "name or service not known", "could not resolve",
+        )
+    ):
+        advice.extend([
+            "Nmap: DNS resolution failed before scanning; verify the hostname, "
+            "resolver configuration and Worker network access.",
+            "If the target has multiple addresses, inspect the retained resolution artifact.",
         ])
     elif any(
         token in folded for token in ("not found", "no such file", "executable")
