@@ -5358,7 +5358,7 @@ def test_textual_tool_editor_manages_named_presets(monkeypatch, tmp_path) -> Non
         monkeypatch.setenv("APTT_TOOL_PROFILES_FILE", str(tmp_path / "profiles.json"))
         app = OperatorWorkspaceApp(context_service=_ContextService())
         app.tool_registry = create_default_tool_registry()
-        async with app.run_test(size=(180, 90)) as pilot:
+        async with app.run_test(size=(180, 140)) as pilot:
             app._show_view("tools")
             await pilot.pause()
             app._select_tool("nmap")
@@ -5406,7 +5406,7 @@ def test_tui_manual_command_preview_and_import_are_read_only(monkeypatch, tmp_pa
         worker_calls = []
         app.worker_once_runner = lambda **kwargs: worker_calls.append(kwargs)
 
-        async with app.run_test(size=(180, 100)) as pilot:
+        async with app.run_test(size=(180, 140)) as pilot:
             app._show_view("planner")
             await pilot.pause()
             await pilot.click("#planner-manual-preview")
