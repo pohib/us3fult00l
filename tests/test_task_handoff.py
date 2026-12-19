@@ -430,3 +430,47 @@ def test_post_access_handoff_rejects_missing_or_corrupt_source_artifact(
             access_contexts=contexts,
             evidence_records=records,
         )
+
+
+
+def test_integrity_verified_plan_with_advisory_blocked_status_can_be_handed_off(
+    monkeypatch,
+) -> None:
+    created: dict[str, object] = {}
+
+    def create_task(**kwargs):
+        created.update(kwargs)
+        return _namespace(
+            model_dump=lambda mode="json": {
+                "task_id": "task-advisory-status",
+                "status": "awaiting_operator",
+            }
+        )
+
+    monkeypatch.setattr("vre.core.task_handoff.create_task", create_task)
+    stored = _stored_plan(
+        operation_id="network.service_inventory",
+        entry_point="external_reconnaissance",
+    )
+    stored["request"]["inputs"] = {"target": "192.0.2.10"}
+    stored["plan"]["status"] = "impact_profile_blocked"
+    stored["plan_sha256"] = hashlib.sha256(
+        json.dumps(
+            stored["plan"], sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+    ).hexdigest()
+
+    result = handoff_core_operation_plan(
+        engagement_id="engagement-1",
+        engagement=_namespace(status="active", engagement_id="engagement-1"),
+        stored_plan=stored,
+        target="192.0.2.10",
+        tool_id="nmap",
+        idempotency_key="handoff-advisory-status",
+        created_by="operator",
+    )
+
+    assert result["task"]["task_id"] == "task-advisory-status"
+    assert created["tool_id"] == "nmap"
+    assert result["handoff"]["scope_advisory_recorded"] is True
+    assert result["handoff"]["impact_profile_recorded"] is True
