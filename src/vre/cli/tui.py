@@ -7640,7 +7640,7 @@ class OperatorWorkspaceApp(App[None]):
             content = stored.get("content") if stored else None
             if isinstance(content, bytes):
                 stderr_parts.append(content.decode("utf-8", errors="replace"))
-        stderr_text = "\\n".join(stderr_parts)
+        stderr_text = "\n".join(stderr_parts)
         if task.error:
             detail_lines.append(f"{self._tr('Error')}: {task.error}")
         if task.error or stderr_text:
