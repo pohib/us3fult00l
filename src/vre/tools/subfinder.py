@@ -26,7 +26,10 @@ class SubdomainObservation:
 class SubfinderAdapter:
     """Detect Subfinder, construct argv-only commands, and parse JSONL output."""
 
-    def __init__(self, binary_name: str = "subfinder", *, profile_store: ToolOptionProfileStore | None = None) -> None:
+    def __init__(
+        self, binary_name: str = "subfinder", *,
+        profile_store: ToolOptionProfileStore | None = None,
+    ) -> None:
         self.binary_name = binary_name
         capability = create_default_tool_registry().get("subfinder")
         if capability is None:
