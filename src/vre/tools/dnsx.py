@@ -110,11 +110,12 @@ class DnsxAdapter:
         ):
             if resolved.get(key, True):
                 args.append(flag)
-        for key, flag in (("retries", "-retry"), ("timeout", "-timeout"),
-                          ("threads", "-t"), ("rate_limit", "-rl")):
-            value = resolved.get(key)
-            if value is not None:
-                args.extend((flag, str(value)))
+        for key, flag, default in (
+            ("retries", "-retry", 1), ("timeout", "-timeout", 2),
+            ("threads", "-t", 1), ("rate_limit", "-rl", 5),
+        ):
+            value = resolved.get(key, default)
+            args.extend((flag, str(value)))
         return ToolCommand(
             executable=executable_path or self.binary_name,
             args=tuple(args),
