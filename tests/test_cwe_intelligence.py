@@ -451,3 +451,49 @@ def test_cwe_correlation_collapses_aliases_but_keeps_independent_tools() -> None
     assert correlations[0].independent_source_count == 2
     assert correlations[0].independently_corroborated is True
 
+def test_cloud_read_access_database_and_container_privilege_indicators() -> None:
+    public_read = _infer(
+        "Cloud storage bucket is publicly readable",
+        "Anonymous read access to the bucket is allowed by the effective policy.",
+        source="cloud_inventory",
+    )
+    database_credentials = _infer(
+        "Default credentials for PostgreSQL database",
+        "The database service accepts its vendor-provided default credentials.",
+        source="database_audit",
+    )
+    database_transport = _infer(
+        "Database connection without TLS",
+        "Database traffic is transmitted without encryption.",
+        source="database_scanner",
+    )
+    container_privileges = _infer(
+        "Privileged container enabled",
+        "The workload runs as root and has CAP_SYS_ADMIN.",
+        source="kubernetes_audit",
+    )
+
+    assert [item.cwe_id for item in public_read] == ["CWE-732"]
+    assert public_read[0].domain == "cloud"
+    assert [item.cwe_id for item in database_credentials] == ["CWE-798"]
+    assert database_credentials[0].domain == "database"
+    assert [item.cwe_id for item in database_transport] == ["CWE-319"]
+    assert database_transport[0].domain == "database"
+    assert [item.cwe_id for item in container_privileges] == ["CWE-250"]
+    assert container_privileges[0].domain == "containers"
+    assert all(
+        item.confidence == "low"
+        for group in (
+            public_read, database_credentials, database_transport, container_privileges
+        )
+        for item in group
+    )
+
+
+def test_generic_cloud_database_and_container_inventory_is_not_a_cwe_hypothesis() -> None:
+    assert _infer(
+        "Public cloud storage bucket",
+        "PostgreSQL database and Kubernetes container were discovered.",
+        source="inventory",
+    ) == []
+
