@@ -132,7 +132,10 @@ def _build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("shell", help="Open the interactive command shell.")
     subparsers.add_parser("tui", help="Open the Textual Operator Workspace.")
     use_context = subparsers.add_parser(
-        "use", help="Open an assessment stage context; interactive selection is available in CLI Shell."
+        "use",
+        help=(
+            "Open an assessment stage context; interactive selection is available in CLI Shell."
+        ),
     )
     use_context.add_argument(
         "stage_id",
