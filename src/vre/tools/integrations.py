@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from vre.application.tool_profiles import ToolOptionProfileStore
 from vre.tools.adapter import ToolAdapter, ToolAvailability
 from vre.tools.dnsx import DnsxAdapter
 from vre.tools.httpx import HttpxAdapter
@@ -83,16 +84,18 @@ class ToolAdapterRegistry:
 
 def create_default_adapter_registry(
     capabilities: ToolCapabilityRegistry | None = None,
+    *,
+    profile_store: ToolOptionProfileStore | None = None,
 ) -> ToolAdapterRegistry:
     """Return concrete runtime adapters supported by this APTT build."""
     catalog = capabilities or create_default_tool_registry()
     return ToolAdapterRegistry(
         catalog,
         (
-            NmapAdapter(),
-            SubfinderAdapter(),
-            HttpxAdapter(),
-            DnsxAdapter(),
-            NucleiAdapter(),
+            NmapAdapter(profile_store=profile_store),
+            SubfinderAdapter(profile_store=profile_store),
+            HttpxAdapter(profile_store=profile_store),
+            DnsxAdapter(profile_store=profile_store),
+            NucleiAdapter(profile_store=profile_store),
         ),
     )
