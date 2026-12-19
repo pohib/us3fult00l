@@ -2037,7 +2037,11 @@ def run(argv: Sequence[str] | None = None) -> None:
                         }
                     else:
                         deleted = store.delete_named_preset(capability.tool_id, args.name)
-                        result = {"tool_id": capability.tool_id, "name": args.name, "deleted": deleted}
+                        result = {
+                            "tool_id": capability.tool_id,
+                            "name": args.name,
+                            "deleted": deleted,
+                        }
                 except (OSError, ValueError, json.JSONDecodeError) as exc:
                     print(f"aptt tools presets {action}: {exc}", file=sys.stderr)
                     raise SystemExit(2) from exc
