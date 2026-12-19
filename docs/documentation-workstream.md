@@ -19,6 +19,10 @@ This contributor-facing index tracks APTT's public product and engineering docum
 
 The twelve areas are Engagement Setup; External Reconnaissance; Vulnerability Research; PoC Engineering; Initial Access; Internal Reconnaissance; Privilege Escalation Research; Persistence Research; Post-Exploitation Research; Lateral Movement & Pivot Research; Cleanup & Recovery; Reporting. They are assessment capabilities, not a mandatory sequence or development milestones. Entry is valid wherever prerequisites and evidence exist.
 
+## Latest synchronization status (2026-12-19)
+
+The current-state audit, source inventory, data-source matrix, stage navigation, lifecycle traceability and CLI UX coverage are synchronized against the current Shell grammar and existing CVE/CWE implementations. The Roadmap remains the source of truth for open M7 acceptance criteria; historical implementation-audit entries are retained as chronology and are not current status claims.
+
 ## Specification standard
 
 Each stage specification defines purpose, boundaries, entry conditions, operator workflow, inputs/outputs, evidence and policy constraints, current implementation status, and acceptance tests. The documents distinguish product targets from audited implementation and do not imply that described workflows are executable.

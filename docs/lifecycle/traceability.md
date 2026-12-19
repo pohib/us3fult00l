@@ -6,7 +6,7 @@ Status applies to each named capability, not an entire stage. **Implemented and 
 |---|---|---|---|---|
 | 01 Engagement Setup | Project, Engagement, Scope policy, strategy, entry point | Models, storage, operating and Scope services | Partial | M0, M4, M6 |
 | 02 External Reconnaissance | Targets, assets, observations, scanner evidence, tasks | Parsers, asset model, network evidence, bounded Nmap | Partial | M1, M2, M5, M6, M7 |
-| 03 Vulnerability Research | CVE/CWE, applicability, findings, source evidence | Research, correlation, NVD/KEV/OSV/vendor sources | Partial | M1, M2, M3, M4 |
+| 03 Vulnerability Research | CVE/CWE, applicability, findings, source evidence | NVD/CPE, CISA KEV, OSV/PURL, supported Red Hat CSAF VEX, Linux/Windows no-CVE inventory follow-ups, persistent CWE hypotheses and source-code indicators | Partial | M1, M2, M3, M4, M7 |
 | 04 PoC Engineering | PoC, revision, validation, execution attempt | Public references; immutable PoC revisions; revision-bound static validation; CLI/API/TUI | Partial | M2, M3, M4, M6 |
 | 05 Initial Access | PoC revision, task, attempt, Access Context | Scope/task foundations; no complete access subsystem | Target | M0, M2, M3, M6 |
 | 06 Internal Reconnaissance | Access Context, vantage, internal assets | Selected Docker/Kubernetes/network import and analysis | Partial | M1, M2, M5, M7 |
@@ -25,6 +25,7 @@ Status applies to each named capability, not an entire stage. **Implemented and 
 | Arbitrary entry | Operation registry and Planner | No forced Recon-first sequence | Entry tests for supported operations |
 | Scope/action enforcement | Scope service and execution boundary | UI cannot bypass; revalidate before dispatch | Direct service/API/Worker denial tests |
 | Evidence trust | Resolver and artifact store | Verify owner, hash, source, target, context | Tamper, wrong-owner, stale, mismatch tests |
+| CVE/CWE separation | Research, CWE Intelligence, Finding and PoC records | CVE applicability and CWE weakness hypotheses retain independent identity, provenance, confidence and lifecycle; neither is inferred from the other | CVE-only, CWE-only, combined, unknown-applicability and no-CVE follow-up tests |
 | State semantics | Domain services | Hypothesis, task, attempt, observation, access, impact differ | Invalid-promotion tests |
 | Tool maturity | Capability registry/adapters | Catalog/import/guidance/execute/session differ | Registry and missing-binary tests |
 | Planner determinism | Core Planner | LLM not required for eligibility or plan structure | No-provider deterministic tests |

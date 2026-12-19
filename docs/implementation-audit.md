@@ -1,5 +1,16 @@
-> **Current audit:** this file is a chronological implementation log and contains historical snapshots. The latest source-level status is maintained in [docs/current-state-audit.md](current-state-audit.md), audited on 2026-12-18 at HEAD `3954be13061888a3f4bc1043dc65d25c5a3ef12b`. The latest CI run [50155647447](https://github.com/pohib/us3fult00l/actions/runs/50155647447) completed successfully; GUI packaging and scheduled fuzz campaign jobs were skipped. Do not treat older “latest CI”, readiness, or implementation statements below as current without checking the current-state audit.
+> **Current audit:** this file is a chronological implementation log and contains historical snapshots. The latest source-level status is maintained in [docs/current-state-audit.md](current-state-audit.md), audited against `main` at `891736b5e8724d03e6e18b69639f2450b2c66aac` on 2026-12-19. CI run [50522957101](https://github.com/pohib/us3fult00l/actions/runs/50522957101) is the verification run for that source base; read its actual conclusion before treating the code as CI-qualified. Do not treat older “latest CI”, readiness, or implementation statements below as current without checking the current-state audit.
 
+
+## Current intelligence and M7 audit — 2026-12-19
+
+This is a current-state index, not a replacement of the dated historical entries below. The CVE and CWE subsystems are partially implemented and must be continued in place.
+
+- **CVE Intelligence:** NVD CVE/CPE/keyword lookup, CISA KEV enrichment, NVD exploit references, GitHub repository and Exploit-DB metadata, OSV PURL/version advisory lookup, and Red Hat CSAF VEX RPM package/product-stream correlation are present. Exact source-specific lookup states and conservative applicability evaluation preserve unknown/failed/deferred results. Linux and Windows no-CVE inventory follow-ups already exist and are regression-tested. Remaining breadth limitations are vendor coverage beyond supported Red Hat RPM VEX and unsupported/ambiguous CPE/product identities; public PoC source retrieval/review belongs to the shared PoC Engine lifecycle.
+- **CWE Intelligence:** deterministic indicators, provenance, low-confidence candidates, selected multi-domain coverage, persistent PostgreSQL hypothesis records/events, report-ingestion materialization, artifact-backed validation, alternative explanations and Planner follow-up candidates are present. Remaining work includes broad evidence-driven domain coverage, complete Django/DRF object-access analysis, Blackbox/Hybrid CWE-639, and unified CVE/CWE PoC lifecycle.
+- **M7 integration:** Discovery, Classification, Attack Surface, Domain Workflow Registry, Core Planner, Worker feedback and Task handoff already exist. The remaining work is their complete iterative evidence loop and persisted recommendation-to-Task/Campaign lifecycle, not replacement implementations.
+- **Delivery order:** the Roadmap and milestone reconciliation prescribe M7 before remaining required M0–M6 work, then standalone product completion and GUI, with optional M8 last. Older chronological audit text must not override this order.
+
+See [the current-state audit](current-state-audit.md), [source inventory](lifecycle/source-inventory.md), and [data-source matrix](data-sources.md) for the latest bounded implementation evidence.
 # Existing implementation audit
 
 Audit date: 2026-12-17  

@@ -3,34 +3,27 @@
 **Audit date:** 2026-12-19  
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
-**Source audit base:** `bd1e4f1bd640f9dff587769937730188f0553ad7`  
-**Latest CI:** run [50496625406](https://github.com/pohib/us3fult00l/actions/runs/50496625406) on HEAD `a202d4a6c84b7670cb9474629a2500198512c142` — completed successfully.
+**Source audit base:** `891736b5e8724d03e6e18b69639f2450b2c66aac`  
+**CI:** run [50522957101](https://github.com/pohib/us3fult00l/actions/runs/50522957101) is the verification run for this source base; its final result must be read from GitHub Actions. The preceding run [50522113746](https://github.com/pohib/us3fult00l/actions/runs/50522113746) passed 1619 tests but exposed one TUI Pilot OutOfBounds failure when clicking a non-visible stage button. The test now exercises the same stage-opening action through keyboard focus and Enter. Earlier stale label and row-focus assertions were also corrected.
 
-This audit supersedes the stale 2026-12-18 snapshot. The product roadmap remains authoritative for milestone scope and acceptance criteria. The CLI/TUI interaction inventory is maintained in [cli-ux-coverage.md](cli-ux-coverage.md).
+The roadmap remains authoritative for milestone scope, acceptance criteria and delivery order. This document reports implementation evidence and must not redefine milestone gates.
 
-## Repository and CI
+## Repository and runtime
 
-- Recursive Git tree: 700 tracked files, including 282 Python files and 102 Python test files.
 - Runtime persistence uses PostgreSQL; Alembic manages schema migrations.
-- CI run 50496625406 passed Quality (full test suite and Ruff), PostgreSQL schema, Windows installer, fuzz smoke and container-build jobs on HEAD `a202d4a6c84b7670cb9474629a2500198512c142`. GUI packaging and preview jobs were skipped as intended. GUI packaging jobs remain intentionally skipped and are not part of this audit.
-- The current HEAD is CI-verified; this does not replace physical-terminal qualification or clean-deployment workflow validation.
-
-## Implemented architecture
-
 - Shared Core/application services are consumed by CLI, Textual TUI, API and Worker paths.
-- Persistent Projects/Engagements, Scope decisions, Tasks/events/artifacts, assets, findings, recommendations, Evidence, reports and Attack Graph foundations exist.
-- All twelve lifecycle stages can be entered independently through CLI Shell and TUI Stage Hub. Independent entry does not mean every stage has a complete execution workflow.
-- Core registry contains **23 operations** across eleven lifecycle stages. Engagement Setup is a workspace/setup stage and has no Core operation entry.
-- Five Worker-backed integrations are implemented: Nmap, Subfinder, HTTPX, dnsx and Nuclei. Other catalog entries must not be described as executable adapters.
+- The Core operation registry contains **23 operations across eleven lifecycle stages**. Engagement Setup is a workspace/setup stage and has no Core operation entry.
+- Five Worker-backed integrations are implemented: Nmap, Subfinder, HTTPX, dnsx and Nuclei. Other catalog entries are not executable merely because they are listed.
+- All twelve lifecycle stages can be entered independently through the CLI Shell and TUI Stage Hub. Independent entry is not equivalent to complete stage execution.
 
-## Lifecycle stage maturity
+## Lifecycle maturity
 
 | Lifecycle stage | Registered operations | Current maturity |
 |---|---:|---|
-| Engagement Setup | 0 | Partial — Project/Engagement workspace, Scope and settings flows exist. |
-| External Reconnaissance | 5 | Partial — Nmap, Subfinder, HTTPX and dnsx execution plus import/analysis paths. |
-| Vulnerability Research | 4 | Partial — CVE/CPE/package intelligence, source enrichment and Nuclei exist; full CWE intelligence and validation remain open. |
-| PoC Engineering | 1 | Partial — PoC identity, immutable revisions and non-executing static validation exist; generation, repair and runtime validation remain open. |
+| Engagement Setup | 0 | Partial — Project/Engagement workspace, Scope and assessment settings exist. |
+| External Reconnaissance | 5 | Partial — Nmap, Subfinder, HTTPX and dnsx execution plus SBOM/scanner import and analysis. |
+| Vulnerability Research | 4 | Partial — NVD CVE/CPE, CISA KEV, OSV package advisories, Red Hat CSAF VEX for supported RPM identities, public exploit-reference metadata, Nuclei, and persistent CWE hypotheses exist; broad applicability, CWE coverage and validation remain open. |
+| PoC Engineering | 1 | Partial — PoC identity, immutable revisions and non-executing static validation exist; source review, generation, repair and runtime validation remain open. |
 | Initial Access | 1 | Foundations only — readiness review exists; exploit execution and confirmed Access Context/session workflows remain open. |
 | Internal Reconnaissance | 6 | Partial — selected Docker/Kubernetes inventory and review exist; general session-bound discovery remains open. |
 | Privilege Escalation Research | 1 | Partial — selected Kubernetes RBAC analysis and evidence foundations exist; host-specific verification remains open. |
@@ -40,63 +33,61 @@ This audit supersedes the stale 2026-12-18 snapshot. The product roadmap remains
 | Cleanup & Recovery | 1 | Foundations only — recovery review exists; cleanup execution and restoration verification remain open. |
 | Reporting | 1 | Partial — report persistence, history and comparison exist; lifecycle-wide coverage reporting remains open. |
 
-## CLI Shell and Textual TUI — Stage 1 UX audit
+## CVE Intelligence — current implementation
 
-Implemented and source-verified:
+The following is present in source and regression tests; it must be extended rather than reimplemented:
 
-1. **Operation details:** Shell and Stage Hub use the same adapter-generated preview. Worker-backed operations show tool, adapter, effective profile, exact argv, saved options and configuration route. Required inputs/evidence, assessment-profile compatibility, action category and expected Evidence are shown. Stealth Strategy remains separate from native tool flags.
-2. **Operation configuration:** Shell `use operation [selector]` opens the operation's mapped tool profile. TUI Stage Hub's Tools action selects the same mapped tool and opens the shared editor. The shared editor exposes validated schema options, named presets and target-specific Nmap argv preview.
-3. **Tool profiles:** schema v2 preserves schema-v1 active settings and adds named per-tool presets. CLI and TUI support preset list/save/activate/delete. Nmap exposes nine built-in scan profiles, TCP/UDP selection, ports, SYN, ARP discovery, OS/service/version detection, NSE, T0–T5, retries, host timeout, probe delay, packet-rate cap, source port and JSON-array additional argv tokens. Additional tokens are passed directly to subprocess argv, never through a shell; they cannot add positional targets or replace APTT-managed output arguments. Worker and preview use the same adapter command builder.
-4. **Task workflow:** `task open` provides an arrow-key Task selector and displays Task details, attempts, normalized results, events/history and artifact metadata. The handoff guide distinguishes a created Task from a queued Task and shows native/Compose Worker startup, monitoring, results, artifact inspection, cancellation and retry. Explicit `run` queues the Task without a second confirmation.
-5. **Dynamic Shell context:** the parser-backed Shell retains ordinary commands, subcommands, flags, help, completion, history and non-interactive dispatch. `use` opens stage/operation pickers, supports direct stage entry, tool configuration and `use back`. All twelve stage IDs remain reachable. TUI Stage Hub provides equivalent stage and operation navigation.
-6. **Worker diagnostics:** timeout/cancel paths retain bounded partial stdout/stderr artifacts. Shell and TUI Task detail views inspect retained stderr and use a shared tool-aware diagnostic helper. The regression case for `192.168.1.103` verifies that a timed-out Nmap Task keeps both partial artifacts. Additional Shell/TUI tests check that Nmap's `Host seems down` stderr produces reachability/discovery guidance. No global timeout increase is used as a workaround.
-7. **Read-only manual assessment:** `aptt manual [stage_id]` / `manual` uses the Core Planner and exact adapter preview, displays target, Scope mode, assessment profile and Stealth Strategy, and never starts a process. `manual submit` imports operator-supplied stdout and optional stderr through the shared assessment importer. Stdout-only, stdout+stderr and stderr-only diagnostic reports are persisted; recognized assets/findings receive Evidence records. TUI uses the same importer and now accepts stderr-only manual diagnostics.
+- NVD exact CVE lookup, CPE configuration-tree evaluation, bounded product/version keyword lookup and CVSS metadata preservation.
+- CISA KEV enrichment, NVD exploit-reference metadata, GitHub repository search and Exploit-DB metadata lookup.
+- PURL normalization and package research through OSV, including supported distro-specific package identities and affected-version evaluation.
+- Red Hat CSAF VEX client/parser and conservative RPM package/product-stream applicability evaluation.
+- Separate service/component lookup states for not attempted, completed, partial, failed and deferred; unknown applicability is preserved when identity or version evidence is insufficient.
+- Linux and Windows no-CVE follow-up are both implemented in `follow_up.py`: Linux requests distribution/release and exact package revisions; Windows requests edition/build, installed application versions/publishers and hotfix identifiers. Both are regression-tested. These read-only/operator-run inventory recommendations are evidence requests, not host vulnerability conclusions.
 
-The source-level CLI inventory currently counts **25 top-level command families and 90 nested subcommands**. See [the detailed CLI/TUI coverage audit](cli-ux-coverage.md) for per-family workflows and qualification evidence.
+**CVE status:** the M7 requirement to preserve and continue the existing CVE definition/workflow is checked in the Roadmap. The implemented baseline includes NVD, CISA KEV, OSV, supported Red Hat CSAF VEX, public PoC metadata, service-level lookup states, and Linux/Windows no-CVE inventory follow-ups. This is not universal vendor coverage: Red Hat is the currently integrated vendor VEX path, GitHub Advisory Database is not queried, and ambiguous/unsupported product identities remain unknown. Further vendor/source expansion should be treated as an explicit scope extension or a dependency of the shared PoC/evidence work, not as a missing greenfield CVE engine.
 
-### Remaining Stage 1 exit gates before transitioning to M7
+## CWE Intelligence — current implementation
 
-Stage 1 implementation is close, but it is **not yet declared complete**. Two external qualification gates remain:
+The following is already present:
 
-1. **Physical-terminal qualification:** manually test CLI Shell and Textual TUI on supported Windows and Kali terminals, including keyboard-only navigation, narrow layouts, completion/history, color/NO_COLOR, Task selection and manual import. Hosted CI does not prove these device/terminal checks.
-2. **Clean-deployment workflow:** run at least one real Worker-backed scan and one read-only manual-import workflow in a clean local PostgreSQL deployment. Verify persisted Task attempts, partial artifacts, normalized observations, Evidence and Planner follow-ups. The 192.168.1.103 case is an automated deterministic regression, not a claim that the user's live host was scanned during this audit.
+- Deterministic CWE mapping and low-confidence, provenance-preserving hypotheses across selected web/API, network, identity/AD, Windows/Linux, mobile, wireless, cloud, container, source-code and firmware indicators.
+- Persistent engagement/finding-scoped CWE hypothesis records and append-only lifecycle events in PostgreSQL.
+- Report-ingestion materialization for explicit scanner CWE IDs and supported inferred candidates.
+- Evidence-backed validation references resolved to immutable Task artifacts, including ownership and integrity checks.
+- Structured component context, assessment domain, prerequisites, alternative explanations, missing evidence, confidence and validation guidance.
+- CWE follow-up operation candidates in the existing Core Planner; CWE remains distinct from CVE and Finding status.
 
-The GUI is explicitly out of scope. Do not add GUI screens, controls, GUI-only business logic or a Tauri migration during Stage 1 or M7. GUI work resumes only after the standalone APTT product is complete.
+**Remaining CWE work from the roadmap:** broader evidence-driven domain coverage; more complete Django/DRF object-access analysis and black-box/hybrid CWE-639 workflows; stronger lifecycle states and domain-specific validation; broader source/asset/Evidence correlation; and CVE/CWE PoC lifecycle integration. The current AST and scanner-text rules are bounded enrichment, not a complete SAST or IDOR engine.
 
-## Worker execution and the reported timeout
+## M7 Core foundations
 
-- The reported `192.168.1.103` timeout has a deterministic regression: a simulated Nmap timeout retains partial XML stdout and stderr as Task artifacts, and the Task remains failed with its attempt/history available.
-- Task detail views read the retained stderr artifact and present tool-specific diagnosis. Nmap timeout advice points to the selected profile, port set, reachability and packet loss; it explicitly avoids globally increasing every timeout.
-- A live scan of the user's target was not performed as part of this source audit. The real local deployment still needs the clean-deployment qualification above.
+| Component | Existing implementation | Remaining integration |
+|---|---|---|
+| Discovery | `core/discovery.py`, entry-point candidates | Full source collection and normalized domain inputs |
+| Classification | `core/classification.py`, provenance/conflicts/confidence | Coverage states and complete update lifecycle |
+| Attack Surface | `core/attack_surface.py`, confirmed and hypothesis relationships | Full Discovery/Planner integration |
+| Domain workflows | `core/surface_workflows.py` | Broader prerequisite-aware workflows |
+| Planner | `core/planner.py`, prerequisites, evidence gaps, forward/backward candidates and CWE follow-ups | Evidence-driven multi-domain iterative planning and parallel branches |
+| Worker feedback | `core/operation_feedback.py`, verified result-to-candidate refresh | Follow-up Task creation, policy-aware queueing, deduplication and resume |
+| Task handoff | `core/task_handoff.py`, lineage, source plan/evidence and idempotency | Complete recommendation lifecycle and branch continuation |
+| Campaign workflow | Shared Engagement/Stage context | Persistent stage routing, revisit/skip/repeat/resume and standalone linking |
 
-## Tool configuration and Stealth Strategy
+The M7 roadmap section currently has **29 checked and 80 unchecked acceptance items**. This is checklist progress only, not a weighted implementation percentage.
 
-- `ToolOptionProfileStore` schema v2 stores a current profile plus named presets, validates schema-backed values, and migrates schema-v1 settings without losing active values.
-- All five Worker adapters now declare schema-backed native options and resolve the same per-user saved profile during command construction. Operation preview and Worker execution delegate to those adapter builders, so both render/use the same effective argv. Nmap retains the broadest scan profile controls; Subfinder, HTTPX, dnsx and Nuclei expose native source, request, record-type, template and throughput options. HTTPX redirect following remains disabled to preserve single-origin DNS-pinning semantics.
-- Stealth Strategy remains engagement-level assessment context. It is not silently translated into Nmap flags; actual native parameters are shown separately in the effective argv.
+## CLI Shell and TUI status
 
-### Tool-profile parity gap
+- `config` edits local workspace preferences (language, theme and output density); `settings` edits assessment settings (profile, operating mode, impact, Scope and Stealth Strategy). They are separate commands.
+- Stage navigation uses `stage open <stage_id>` / `stages open <stage_id>`; the obsolete root `use` selector is not part of the current Shell grammar.
+- `operations configure [operation_id]` opens the mapped Worker-backed tool profile. Stage operation previews expose inputs, evidence, adapter, effective profile and argv where an executable adapter exists.
+- The Shell retains argparse commands, subcommands, flags, help, history and non-interactive dispatch. Dynamic live completion currently covers Task IDs in supported Task action positions; broader identifier completion is still work.
+- The Stage Hub exposes all twelve stages, operation selection, stage activity, findings, tools, reports and related workspaces. This is navigation and visibility, not proof that all stages have executable adapters.
 
-The profile store/editor infrastructure now has schema-backed native option
-coverage across all five Worker adapters. Each adapter resolves its saved
-profile inside the same command builder used by operation preview and Worker
-execution. Adapter regression tests cover option validation and effective argv
-for Subfinder, HTTPX, dnsx and Nuclei; Nmap's existing option and argv tests
-remain in place. The latest CI run must pass before this code-level parity is
-considered qualified. External clean-deployment and physical-terminal gates
-remain separate.
+See [CLI UX coverage](cli-ux-coverage.md) for the interface inventory and [operator stage navigation](lifecycle/operator-stage-navigation.md) for stage routing.
 
-## Read-only manual mode
+## Delivery order and qualification
 
-The CLI Shell and TUI expose a manual workflow over the existing Core Planner and assessment importer. APTT proposes the command and expected context; the operator executes it independently and submits stdout/stderr or a file. APTT does not start a process in this mode. The shared importer stores report provenance, stderr hash/content in report diagnostics, normalized observations and Evidence records where the parser identifies assets/findings. Stderr-only output is represented as a persisted `manual_stderr` diagnostic report instead of being rejected as empty stdout.
+The authoritative strategic order is **M7 → remaining required M0–M6 work in dependency-aware order → standalone product completion, including GUI → optional M8**. The conflicting historical Stage 1 → M7 statement previously present in this file is superseded.
 
-## Milestone 7 boundary and transition estimate
+Physical-terminal qualification on supported Windows/Kali terminals and clean-deployment Worker/manual-import qualification remain release-quality tasks. They must be tracked, but they are not a reason to postpone M7 engineering. GUI work remains deferred until the standalone product is complete.
 
-The strategic roadmap order remains **Stage 1 CLI/TUI UX qualification → M7 → remaining required M0–M6 work in dependency-aware order → standalone platform completion → deferred GUI → optional M8**.
-
-- Stage 1 has two remaining external qualification gates listed above. CI must also pass on the current HEAD after every subsequent change; the last confirmed successful full run is `50496625406` on HEAD `a202d4a6c84b7670cb9474629a2500198512c142`. After CI and the two external gates pass, the project can transition to M7 without waiting for GUI work or for all twelve lifecycle stages to become fully implemented.
-- M7 itself is a large engineering milestone, not a small follow-up. At this audit snapshot its roadmap section contains **29 checked and 80 unchecked acceptance items**. The first M7 implementation foundations exist, but broad CWE intelligence, evidence-driven multi-domain hypotheses, unified CVE/CWE PoC lifecycle, diagnostic/exploit PoC generation and validation, and complete guided follow-up/resume remain open.
-- Current M7 feedback foundations must not be described as full M7 completion: candidate refresh is not the same as complete, evidence-backed follow-up Task queueing, deterministic branching and resume.
-- Do not use the historical README readiness percentage as a fresh estimate. Recalculate it only from the weighted roadmap criteria after the Stage 1 exit gates and milestone reconciliation are updated.
-
-This audit does not create, rename, reorder or mark complete any Milestone. The roadmap remains authoritative.
+Do not infer completion from a navigation entry, catalog item, knowledge-base article, or candidate recommendation. Update this audit only when source, tests and CI evidence support the stated boundary.

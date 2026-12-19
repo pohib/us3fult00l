@@ -40,7 +40,7 @@ This document defines the operator workflow, inputs, outputs, constraints, imple
 
 **Constraints:** CVE is a specific vulnerability record; CWE is a weakness class. Never fabricate a CVE from CWE. Preserve vendor/CNA score separately from APTT assessment. Unknown version or unsupported identity remains unknown.
 
-**Current boundary:** CVE/CPE/package research, selected vendor advisory enrichment, OSV/KEV and source correlation are partially implemented. Complete CWE workflow and universal vendor/platform coverage are not established.
+**Current boundary (2026-12-19):** NVD CVE/CPE/keyword research, CISA KEV, NVD exploit-reference metadata, GitHub/Exploit-DB PoC metadata, OSV PURL/version advisory research, and Red Hat CSAF VEX for supported RPM package/product-stream identities are implemented or partially integrated. Separate lookup states preserve failed/deferred/partial and completed-empty outcomes. Persistent CWE hypothesis records, report-ingestion materialization, selected multi-domain indicators, provenance, alternative explanations, artifact-backed validation, and CWE Planner candidates also exist. Linux and Windows no-CVE inventory follow-ups already exist and are regression-tested. Remaining CVE breadth limitations are vendor coverage beyond supported Red Hat RPM VEX and unsupported/ambiguous product/CPE identities. Public PoC source retrieval/review is part of the shared PoC Engine lifecycle. Remaining CWE gaps include broad evidence-driven domain coverage, complete Django/DRF object-access analysis, Blackbox/Hybrid CWE-639, and cross-domain fixtures.
 
 **Acceptance:** affected/fixed/unaffected/unknown cases, backports, versionless advisories, conflicting sources, CWE-only cases, and source outages.
 

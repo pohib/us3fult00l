@@ -1,9 +1,34 @@
 # Lifecycle source inventory (DOC-01)
 
-**Audit ref:** `main` at `3954be13061888a3f4bc1043dc65d25c5a3ef12b`  
-**Baseline audit date:** 2026-12-17; current delta audited 2026-12-18  
-**Implementation delta reviewed:** 2026-12-18 (23 Core operations, five Worker integrations, Stage Hub/CLI Shell audit, timeout partial-output gap, tool-profile usability gaps, read-only assistant mode status, and CI run 50155647447)  
+**Audit ref:** `main` at `891736b5e8724d03e6e18b69639f2450b2c66aac`  
+**Baseline audit date:** 2026-12-17; implementation delta audited 2026-12-19  
+**Implementation delta reviewed:** 2026-12-19 (CVE/CWE Intelligence source audit, 23 Core operations, five Worker integrations, current Shell command grammar and TUI Stage Hub selection, and CI run 50522957101 verification)  
 **Purpose:** establish traceable source evidence before writing the canonical stage specifications. For the latest concise repository-wide status and confirmed operator UX gaps, see [current-state-audit.md](../current-state-audit.md). This remains a bounded source inventory, not a claim that every implementation path has been exhaustively tested.
+
+## 2026-12-19 implementation delta — Intelligence and M7 Core
+
+This delta supersedes older source-inventory statements where the code has since advanced. It is a bounded audit of the current source paths and associated regression suites, not a claim that the whole subsystem is complete.
+
+| Area | Existing source and tests | Verified boundary / remaining work |
+|---|---|---|
+| CVE research | `src/vre/research.py`, `src/vre/sources/nvd.py`, `cisa_kev.py`, `osv.py`, `redhat_csaf.py`; `src/vre/correlation/cpe.py`, `identity.py`, `purl.py`, `osv_applicability.py`, `redhat_vex.py`; `tests/test_research.py` and source-specific suites | NVD CVE/CPE/keyword research, CISA KEV, NVD exploit references, GitHub/Exploit-DB metadata, exact PURL/OSV package research and Red Hat RPM CSAF VEX are present. OSV and Red Hat VEX are not merely planned. Broader vendor support and explicit CPE identity coverage remain limited; Linux and Windows no-CVE inventory follow-ups already exist with regression coverage. PoC source retrieval/review belongs to the shared PoC Engine lifecycle, not to the existing CVE lookup adapters. |
+| CWE research | `src/vre/cwe_intelligence.py`, `src/vre/core/cwe_records.py`, report-ingestion persistence in `src/vre/storage.py`; `tests/test_cwe_intelligence.py` and CWE storage/API tests | Deterministic evidence-derived indicators, low-confidence hypotheses, selected multi-domain rules, provenance, alternative explanations, persistent lifecycle and artifact-backed validation exist. Broad domain coverage, complete Django/DRF object authorization, black-box/hybrid CWE-639 and complete PoC integration remain open. |
+| CWE Planner integration | `src/vre/core/planner.py`, `src/vre/core/operations.py`, `src/vre/core/evidence_resolver.py` | Existing persisted CWE hypotheses and correlation produce follow-up operation candidates. These are planning candidates, not automatically created or queued Tasks. |
+| Discovery / classification | `src/vre/core/discovery.py`, `classification.py`; `tests/test_discovery.py`, `test_asset_classification.py` | Entry-point candidate selection and asset claims/classification foundations exist. Full iterative source collection, coverage states and update loop remain open. |
+| Attack Surface / workflows | `src/vre/core/attack_surface.py`, `surface_workflows.py`; `tests/test_attack_surface.py`, `test_surface_workflows.py` | Confirmed and hypothesis relationships and a domain workflow registry exist. Full Discovery-to-Classification-to-Attack-Surface-to-Planner loop remains open. |
+| Planner / feedback / handoff | `src/vre/core/planner.py`, `operation_feedback.py`, `task_handoff.py`; corresponding test modules | Prerequisite/evidence-gap planning, candidate refresh after Worker completion, and idempotent Task handoff from saved plans exist. Automatic follow-up queueing, durable recommendation lifecycle, branch resume and complete Campaign routing remain open. |
+
+### CVE/CWE status rules
+
+- CVE and CWE remain independent identities and lifecycles. A CWE does not manufacture a CVE; a CVE does not automatically prove a CWE.
+- Scanner CVE IDs, CPE hits, OSV advisories, KEV membership and public PoC references are source leads/evidence with source-specific meaning, not host vulnerability confirmation.
+- Red Hat VEX raw vendor status remains distinct from derived package applicability. Unknown, unsupported, conflicting or ambiguous states remain unknown.
+- CWE indicator rules generate candidates with provenance and missing evidence; they do not confirm a weakness or replace specialist scanners.
+- Existing implementations must be extended in place. Do not create duplicate CVE/CWE engines or a second Planner.
+
+### Documentation and delivery order
+
+The Roadmap is authoritative. Strategic delivery order is M7, then remaining required M0–M6 in dependency-aware order, then standalone product completion and GUI, with optional M8 last. Physical terminal and clean-deployment qualification remain release tasks but do not defer M7 engineering. The stale Stage 1-before-M7 sentence in the previous current-state audit is superseded.
 
 ## Status vocabulary
 
