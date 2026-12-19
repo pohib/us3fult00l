@@ -100,7 +100,7 @@ The Worker applies the selected Nmap profile rather than silently reducing every
 
 Before dispatch, APTT verifies that the Engagement is active and the task's target/action lineage is intact. Scope and impact decisions are retained as advisory metadata. Immediately before process creation, `PersistentScopeExecutionGate` checks the exact target/action/protocol context and persists a fresh advisory decision; an out-of-scope result does not block the operator-selected action.
 
-A configured Scope policy with port-specific inclusions does not authorize the current all-fast-ports Nmap profiles; such a task is denied rather than silently scanning ports outside the permitted list. Subfinder uses the `passive_collection` action and domain target, without a port context. Explicit Unscoped mode skips target allowlist matching only. It does not establish legal authorization or bypass impact/action controls.
+Port-specific Scope inclusions are evaluated and retained as advisory decisions; they do not filter Nmap's selected ports or block a task. All discovered open TCP ports are included in service/version detection. Subfinder uses the `passive_collection` action and domain target, without a port context. Explicit Unscoped mode skips target allowlist matching. Scope/action and impact results are advisory, not product permission gates; legal authorization remains the operator's responsibility.
 
 ## Run one Worker cycle from the TUI
 
