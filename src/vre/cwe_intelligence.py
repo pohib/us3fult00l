@@ -1092,17 +1092,39 @@ def _independent_source_family(source: str) -> str:
     """Collapse parser/format aliases so one scanner cannot count as two sources."""
     normalized = re.sub(r"[^a-z0-9]+", "_", source.casefold()).strip("_")
     aliases = (
-        (("nmap",), "nmap"),
+        # Collapse native tool names and their common export/parser suffixes.
+        # Otherwise one scanner imported twice (for example JSON and SARIF)
+        # could be mistaken for independent corroboration.
+        (("nmap", "masscan"), "network_scanner"),
         (("nuclei",), "nuclei"),
+        (("subfinder",), "subfinder"),
+        (("httpx",), "httpx"),
+        (("dnsx",), "dnsx"),
         (("burp",), "burp"),
         (("zap", "owasp_zap"), "zap"),
+        (("nessus",), "nessus"),
+        (("openvas", "greenbone"), "openvas"),
+        (("qualys",), "qualys"),
+        (("acunetix",), "acunetix"),
         (("semgrep",), "semgrep"),
+        (("codeql",), "codeql"),
         (("bandit",), "bandit"),
         (("trivy",), "trivy"),
         (("grype",), "grype"),
+        (("osv", "osv_scanner"), "osv_scanner"),
         (("checkov",), "checkov"),
         (("prowler",), "prowler"),
+        (("kubescape",), "kubescape"),
+        (("kube_bench", "kube_bench"), "kube_bench"),
         (("kube", "kubernetes"), "kubernetes"),
+        (("osquery",), "osquery"),
+        (("lynis",), "lynis"),
+        (("wireshark", "tshark"), "wireshark"),
+        (("aircrack",), "aircrack"),
+        (("bettercap",), "bettercap"),
+        (("mob_sf", "mobsf"), "mobsf"),
+        (("jadx",), "jadx"),
+        (("apktool",), "apktool"),
     )
     for tokens, family in aliases:
         if any(token in normalized for token in tokens):
