@@ -338,7 +338,7 @@ aptt scope history --engagement-id <ENGAGEMENT_ID>
 aptt scope decisions --engagement-id <ENGAGEMENT_ID>
 ```
 
-`--third-party` is retained as request metadata for audit/context; it is not a legal authorization check and does not itself block a Scope decision. Target inclusion/exclusion, action category, and time-window rules determine the technical Scope result. Policy versions and decision records are append-only in PostgreSQL. The `--created-by` value is currently an operator-supplied audit label, not a verified user identity. Manual scope evaluation records a decision but does not enqueue or launch a scan; task creation and the currently supported Nmap execution path enforce their own technical checks.
+`--third-party` is retained as request metadata for audit/context; it is not a legal authorization check and does not itself block a Scope decision. Target inclusion/exclusion, action category, and time-window rules determine the technical Scope result. Policy versions and decision records are append-only in PostgreSQL. The `--created-by` value is currently an operator-supplied audit label, not a verified user identity. Manual Scope evaluation records a decision but does not enqueue or launch a scan. Task creation and Worker execution retain Scope decisions for provenance; only technical input validation, adapter availability, task-state integrity, and actual environment failures can prevent execution.
 
 ### 2. Native GUI (early development)
 
