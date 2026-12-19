@@ -1095,7 +1095,8 @@ def _independent_source_family(source: str) -> str:
         # Collapse native tool names and their common export/parser suffixes.
         # Otherwise one scanner imported twice (for example JSON and SARIF)
         # could be mistaken for independent corroboration.
-        (("nmap", "masscan"), "network_scanner"),
+        (("nmap",), "nmap"),
+        (("masscan",), "masscan"),
         (("nuclei",), "nuclei"),
         (("subfinder",), "subfinder"),
         (("httpx",), "httpx"),
@@ -1115,7 +1116,7 @@ def _independent_source_family(source: str) -> str:
         (("checkov",), "checkov"),
         (("prowler",), "prowler"),
         (("kubescape",), "kubescape"),
-        (("kube_bench", "kube_bench"), "kube_bench"),
+        (("kube_bench",), "kube_bench"),
         (("kube", "kubernetes"), "kubernetes"),
         (("osquery",), "osquery"),
         (("lynis",), "lynis"),
