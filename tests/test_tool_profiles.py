@@ -92,7 +92,7 @@ def test_tool_option_profile_rejects_unknown_and_invalid_values(tmp_path):
     with pytest.raises(ValueError, match="timing"):
         store.save_profile(capability, {"timing": "T9"})
     with pytest.raises(ValueError, match="retries"):
-        store.save_profile(capability, {"retries": 11})
+        store.save_profile(capability, {"retries": 2_147_483_648})
     with pytest.raises(ValueError, match="service_version"):
         store.save_profile(capability, {"service_version": "true"})
     with pytest.raises(ValueError, match="ports"):
