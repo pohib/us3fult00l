@@ -164,6 +164,25 @@ def test_bounded_nuclei_operation_requires_web_url_and_active_scanning() -> None
     assert incompatible["status"] == "incompatible_entry_point"
 
 
+
+
+
+def test_impact_profile_mismatch_is_advisory_and_does_not_hide_followups() -> None:
+    plan = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-impact-advisory",
+            "assessment_profile": "black_box",
+            "execution_impact_profile": "passive",
+        },
+        operation_id="network.service_inventory",
+        entry_point="network_target",
+        inputs={"target": "192.0.2.10"},
+    )
+    assert plan["status"] == "impact_profile_mismatch"
+    assert plan["impact_profile_allows_action"] is False
+    assert plan["forward_candidates"]
+
+
 def test_operation_plan_rejects_unknown_operation() -> None:
     with pytest.raises(ValueError, match="Unknown Core operation"):
         build_operation_plan(

@@ -67,8 +67,8 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         expected_evidence=("network.hosts", "network.services"),
         action_category=ScopeAction.ACTIVE_SCANNING,
         summary=(
-            "Prepare a bounded Nmap service inventory; the Worker handoff requires "
-            "an active-scanning impact profile and fresh Scope authorization."
+            "Prepare a bounded Nmap service inventory; active-scanning impact and "
+            "Scope decisions are recorded as advisory assessment metadata."
         ),
     ),
     CoreOperation(
@@ -355,8 +355,8 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         ),
         expected_evidence=("access.readiness_assessments",),
         summary=(
-            "Assess prerequisites, authorization gates, and evidence needed before "
-            "an operator-controlled initial-access activity."
+            "Assess operational prerequisites and evidence relevant to an initial-access "
+            "decision; the operator chooses whether and how to proceed."
         ),
     ),
     CoreOperation(
@@ -540,8 +540,8 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         expected_evidence=("web.vulnerability_findings", "vulnerability.candidates"),
         action_category=ScopeAction.ACTIVE_SCANNING,
         summary=(
-            "Run a rate-limited, single-target Nuclei scan after fresh Scope "
-            "authorization; template matches remain unverified scanner observations."
+            "Run a rate-limited, single-target Nuclei scan while recording a fresh "
+            "advisory Scope decision; template matches remain unverified observations."
         ),
     ),
     CoreOperation(
@@ -711,12 +711,12 @@ def build_operation_plan(
 
     if not entry_point_compatible:
         status = "incompatible_entry_point"
+    elif missing:
+        status = "needs_prerequisites"
     elif not profile_compatible:
         status = "profile_incompatible"
     elif not impact_allowed:
-        status = "impact_profile_blocked"
-    elif missing:
-        status = "needs_prerequisites"
+        status = "impact_profile_mismatch"
     else:
         status = "ready_for_analysis"
 
@@ -740,7 +740,7 @@ def build_operation_plan(
     ]
 
     forward_candidates: list[dict[str, object]] = []
-    if status == "ready_for_analysis":
+    if entry_point_compatible and not missing:
         available_after_selected = verified_keys | set(operation.expected_evidence)
         for candidate in _OPERATIONS:
             if candidate.operation_id == operation.operation_id:
@@ -829,7 +829,7 @@ def build_operation_plan(
             "operating_mode": engagement.get("operating_mode"),
             "operator_start_required": engagement.get("operating_mode") == "manual",
             "operator_approval_required": engagement.get("operating_mode") == "assisted",
-            "automated_mode_still_requires_policy_gates": True,
+            "automated_mode_uses_configured_task_lifecycle": True,
             "stealth_strategy_is_independent": True,
         },
         "execution_gate": {
@@ -840,6 +840,8 @@ def build_operation_plan(
             "automatic_task_creation": False,
             "automatic_execution": False,
             "stealth_strategy_changes_permissions": False,
+            "scope_decisions_are_advisory": True,
+            "impact_profile_is_advisory": True,
         },
         "interpretation": (
             "The selected operation was evaluated directly; earlier lifecycle "
@@ -847,8 +849,9 @@ def build_operation_plan(
             "Suggested branches are evidence/input dependencies, not completed "
             "work. Caller-supplied evidence labels remain unverified until a trusted "
             "resolver validates engagement ownership, integrity, and provenance. "
-            "Scope, impact, operating-mode, approval, and audit checks "
-            "remain mandatory in the normal task lifecycle."
+            "Scope and impact decisions are advisory metadata, not permission gates. "
+            "Operating-mode and explicitly configured approval settings shape the "
+            "Task lifecycle; the operator retains control of execution."
         ),
     }
 
@@ -987,7 +990,7 @@ def build_campaign_operation_candidates(
     status_order = {
         "ready_for_analysis": 0,
         "needs_prerequisites": 1,
-        "impact_profile_blocked": 2,
+        "impact_profile_mismatch": 2,
         "profile_incompatible": 3,
         "incompatible_entry_point": 4,
     }
@@ -1000,8 +1003,10 @@ def build_campaign_operation_candidates(
     for item in candidates:
         status = str(item["status"])
         counts[status] = counts.get(status, 0) + 1
-    ready = [item["operation_id"] for item in candidates
-             if item["status"] == "ready_for_analysis"]
+    ready = [
+        item["operation_id"] for item in candidates
+        if item["status"] not in {"needs_prerequisites", "incompatible_entry_point"}
+    ]
     return {
         "engagement_id": engagement.get("engagement_id"),
         "entry_point": "campaign_evidence_refresh",

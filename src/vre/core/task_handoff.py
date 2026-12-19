@@ -76,12 +76,15 @@ def handoff_core_operation_plan(
             "Stored plan no longer matches a registered Core operation."
         )
     plan_status = str(plan.get("status") or "")
-    if plan_status in {
-        "needs_prerequisites", "profile_incompatible", "incompatible_entry_point"
+    missing_prerequisites = plan.get("missing_prerequisites", [])
+    if not isinstance(missing_prerequisites, list):
+        raise ValueError("Stored Core operation prerequisite metadata is invalid.")
+    if missing_prerequisites or plan_status in {
+        "needs_prerequisites", "incompatible_entry_point"
     }:
         raise ValueError(
-            "Task handoff requires a ready Core operation plan; "
-            f"current plan status is {plan_status!r}."
+            "Task handoff requires a compatible entry point and complete required "
+            f"inputs/evidence; current plan status is {plan_status!r}."
         )
     expected_tool_id = {
         "network.subdomain_enumeration": "subfinder",

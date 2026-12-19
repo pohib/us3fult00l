@@ -192,7 +192,7 @@ def test_tool_profile_accepts_arp_discovery_and_host_timeout(tmp_path):
         store.save_profile(capability, {"host_timeout": "999999999999999s"})
     with pytest.raises(ValueError, match="additional_args"):
         store.save_profile(
-            capability, {"additional_args": '["--data-length","24; touch /tmp/x"]'}
+            capability, {"additional_args": '["-iL","targets.txt"]'}
         )
     with pytest.raises(ValueError, match="max_rate"):
         store.save_profile(capability, {"max_rate": 2_147_483_648})
