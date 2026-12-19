@@ -654,8 +654,6 @@ _RU = {
     "Preview manual command": "Предпросмотр команды для ручного запуска",
     "Import operator output": "Импортировать результат оператора",
     "READ-ONLY MANUAL COMMAND": "РУЧНОЙ РЕЖИМ — ТОЛЬКО ЧТЕНИЕ",
-    "Scope mode": "Режим области тестирования",
-    "Assessment profile": "Профиль тестирования",
     "Exact argv": "Точные аргументы",
     (
         "APTT will not launch this process. Run the command independently, "
