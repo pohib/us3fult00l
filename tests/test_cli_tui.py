@@ -5371,10 +5371,14 @@ def test_textual_tool_editor_manages_named_presets(monkeypatch, tmp_path) -> Non
 
             assert app.query_one("#tools-named-preset-select", Select).value == "internal-audit"
             app._tool_profile_draft = {"profile": "quick_tcp", "timing": "T1"}
+            app.query_one("#tools-named-preset-use", Button).scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#tools-named-preset-use")
             await pilot.pause()
             assert app._tool_profile_draft == {"profile": "syn_tcp", "timing": "T4"}
 
+            app.query_one("#tools-named-preset-delete", Button).scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#tools-named-preset-delete")
             await pilot.pause()
             assert app.query_one("#tools-named-preset-select", Select).value in (None, Select.NULL)
@@ -5409,6 +5413,8 @@ def test_tui_manual_command_preview_and_import_are_read_only(monkeypatch, tmp_pa
         async with app.run_test(size=(180, 140)) as pilot:
             app._show_view("planner")
             await pilot.pause()
+            app.query_one("#planner-manual-preview", Button).scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#planner-manual-preview")
             await pilot.pause()
 
@@ -5419,6 +5425,8 @@ def test_tui_manual_command_preview_and_import_are_read_only(monkeypatch, tmp_pa
             assert "192.0.2.10" in preview
             assert "network.service_inventory" in preview
 
+            app.query_one("#planner-manual-import", Button).scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#planner-manual-import")
             await pilot.pause()
             assert app.query_one("#analyze-format", Select).value == "nmap_xml"
