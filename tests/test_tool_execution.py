@@ -9,7 +9,6 @@ import pytest
 from vre.core.models import ParseResult
 from vre.core.scope import ScopeAction, ScopeDecision
 from vre.tools.adapter import (
-    ExecutionDenied,
     ExecutionPermit,
     ProcessResult,
     ToolAvailability,
