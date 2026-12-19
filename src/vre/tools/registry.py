@@ -159,9 +159,25 @@ BUILTIN_TOOL_CAPABILITIES = (
         domains=("network",), supported_platforms=("kali", "linux", "macos", "windows"),
         actions=("low_impact_discovery",), output_formats=("dnsx_jsonl",),
         integration_level="command_guidance", execution_adapter=True,
+        options=(
+            ToolOption(key="a_records", flag="-a", description="Collect A records.", default=True),
+            ToolOption(key="aaaa_records", flag="-aaaa", description="Collect AAAA records.", default=True),
+            ToolOption(key="cname_records", flag="-cname", description="Collect CNAME records.", default=True),
+            ToolOption(key="mx_records", flag="-mx", description="Collect MX records.", default=True),
+            ToolOption(key="ns_records", flag="-ns", description="Collect NS records.", default=True),
+            ToolOption(key="txt_records", flag="-txt", description="Collect TXT records.", default=True),
+            ToolOption(key="srv_records", flag="-srv", description="Collect SRV records.", default=True),
+            ToolOption(key="soa_records", flag="-soa", description="Collect SOA records.", default=True),
+            ToolOption(key="caa_records", flag="-caa", description="Collect CAA records.", default=True),
+            ToolOption(key="retries", flag="-retry", description="DNS retry count.", value_type="integer", default=1, minimum=0, maximum=10),
+            ToolOption(key="timeout", flag="-timeout", description="Per-query timeout in seconds.", value_type="integer", default=2, minimum=1, maximum=30),
+            ToolOption(key="threads", flag="-t", description="Concurrent DNS workers.", value_type="integer", default=1, minimum=1, maximum=100),
+            ToolOption(key="rate_limit", flag="-rl", description="Maximum DNS queries per second.", value_type="integer", default=5, minimum=1, maximum=10000),
+        ),
         notes=(
-            "Bounded DNS record inventory for one scoped domain; no subdomain "
-            "enumeration, brute force, recursion, or AXFR."
+            "Bounded DNS record inventory for one scoped domain; record types and "
+            "query throughput are configurable. No subdomain enumeration, brute "
+            "force, recursion, or AXFR."
         ),
     ),
     ToolCapability(
@@ -173,9 +189,23 @@ BUILTIN_TOOL_CAPABILITIES = (
         output_formats=("httpx_jsonl",),
         integration_level="command_guidance",
         execution_adapter=True,
+        options=(
+            ToolOption(key="status_code", flag="-sc", description="Collect HTTP status codes.", default=True),
+            ToolOption(key="title", flag="-title", description="Collect page titles.", default=True),
+            ToolOption(key="webserver", flag="-server", description="Collect web server headers.", default=True),
+            ToolOption(key="content_type", flag="-ct", description="Collect content types.", default=True),
+            ToolOption(key="technologies", flag="-td", description="Collect technology fingerprints.", default=True),
+            ToolOption(key="host_ip", flag="-ip", description="Collect the connected host IP.", default=True),
+            ToolOption(key="method", flag="-x", description="HTTP request method.", value_type="enum", default="GET", choices=("GET", "HEAD")),
+            ToolOption(key="timeout", flag="-timeout", description="Per-request timeout in seconds.", value_type="integer", default=10, minimum=1, maximum=120),
+            ToolOption(key="threads", flag="-threads", description="Concurrent HTTP workers.", value_type="integer", default=1, minimum=1, maximum=100),
+            ToolOption(key="retries", flag="-retries", description="Request retry count.", value_type="integer", default=0, minimum=0, maximum=5),
+            ToolOption(key="rate_limit", flag="-rate-limit", description="Maximum requests per second.", value_type="integer", default=5, minimum=1, maximum=1000),
+        ),
         notes=(
-            "Runs a single-origin, IP-literal HTTP service probe with redirects and "
-            "retries disabled; requires a fresh low-impact Scope decision."
+            "Runs a single-origin HTTP service probe with DNS pinning. Redirect "
+            "following remains disabled so the request cannot silently leave the "
+            "operator-selected origin; output fields and request tuning are configurable."
         ),
     ),
     ToolCapability(
@@ -187,9 +217,19 @@ BUILTIN_TOOL_CAPABILITIES = (
         output_formats=("subfinder_jsonl",),
         integration_level="command_guidance",
         execution_adapter=True,
+        options=(
+            ToolOption(key="all_sources", flag="-all", description="Use all configured passive sources.", default=False),
+            ToolOption(key="recursive", flag="-recursive", description="Enable recursive passive enumeration.", default=False),
+            ToolOption(key="sources", flag="-s", description="Comma-separated passive source names.", value_type="string", pattern=r"^[A-Za-z0-9_.-]+(?:,[A-Za-z0-9_.-]+)*$"),
+            ToolOption(key="exclude_sources", flag="-es", description="Comma-separated passive sources to exclude.", value_type="string", pattern=r"^[A-Za-z0-9_.-]+(?:,[A-Za-z0-9_.-]+)*$"),
+            ToolOption(key="timeout", flag="-timeout", description="Per-source timeout in seconds.", value_type="integer", default=10, minimum=1, maximum=300),
+            ToolOption(key="max_time", flag="-max-time", description="Maximum enumeration time in minutes.", value_type="integer", default=10, minimum=1, maximum=120),
+            ToolOption(key="threads", flag="-t", description="Concurrent source workers.", value_type="integer", default=10, minimum=1, maximum=100),
+            ToolOption(key="rate_limit", flag="-rl", description="Maximum requests per second.", value_type="integer", minimum=1, maximum=10000),
+        ),
         notes=(
-            "Executes passive subdomain enumeration for a domain and normalizes "
-            "JSONL observations into engagement-scoped domain assets."
+            "Executes passive subdomain enumeration for a domain. Source selection, "
+            "recursion, concurrency and time budgets are configurable."
         ),
     ),
     ToolCapability(
