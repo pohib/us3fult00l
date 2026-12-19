@@ -384,7 +384,7 @@ def _build_parser() -> argparse.ArgumentParser:
     operation_history.add_argument("--operation-id")
     operation_history.add_argument("--limit", type=int, default=100)
     operation_handoff = operation_sub.add_parser(
-        "handoff", help="Create a Task from a ready Core plan without dispatching it."
+        "handoff", help="Create a Task from a saved Core plan without dispatching it."
     )
     operation_handoff.add_argument("--engagement-id", required=True)
     operation_handoff.add_argument("--plan-id", required=True)
