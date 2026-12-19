@@ -8,17 +8,29 @@ no persistence, task creation, authorization decision, or tool execution.
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 from vre.core.attack_surface import build_attack_surface_map
-from vre.core.operations import build_campaign_operation_candidates
+from vre.core.operations import build_campaign_operation_candidates, list_core_operations
 from vre.core.surface_workflows import build_surface_workflow_registry
 
 
 def _stable_id(*parts: str) -> str:
     material = "|".join(parts)
     return hashlib.sha256(material.encode("utf-8")).hexdigest()[:24]
+
+
+def _context_key(context: Mapping[str, Any]) -> str:
+    serialized = json.dumps(
+        dict(context),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+        default=str,
+    )
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
 def _asset_evidence_refs(node: Any) -> list[str]:
@@ -65,6 +77,9 @@ def build_campaign_discovery_snapshot(
     if not profile:
         raise ValueError("Campaign discovery requires an assessment profile.")
 
+    operation_records = (
+        tuple(registry) if registry is not None else tuple(list_core_operations())
+    )
     surface = build_attack_surface_map(
         engagement_id=engagement_id,
         assets=assets,
@@ -74,13 +89,7 @@ def build_campaign_discovery_snapshot(
     workflows = build_surface_workflow_registry(
         surface=surface,
         assessment_profile=profile,
-        registry=registry,
-    )
-    planner = build_campaign_operation_candidates(
-        engagement=engagement,
-        inputs_by_operation=inputs_by_operation,
-        evidence=evidence,
-        verified_evidence=verified_evidence,
+        registry=operation_records,
     )
 
     candidates_by_asset: dict[str, list[dict[str, object]]] = {}
@@ -89,6 +98,76 @@ def build_campaign_discovery_snapshot(
             candidates_by_asset.setdefault(candidate.asset_id, []).append(
                 candidate.model_dump(mode="json")
             )
+
+    operation_by_id = {
+        str(item.get("operation_id")): item for item in operation_records
+        if item.get("operation_id")
+    }
+    combined_inputs: dict[str, list[Mapping[str, Any]]] = {}
+    for operation_id, supplied in (inputs_by_operation or {}).items():
+        if isinstance(supplied, Mapping):
+            contexts = [dict(supplied)]
+        elif isinstance(supplied, Sequence) and not isinstance(
+            supplied, (str, bytes, bytearray)
+        ):
+            contexts = [dict(item) for item in supplied if isinstance(item, Mapping)]
+        else:
+            contexts = []
+        if contexts:
+            combined_inputs[str(operation_id)] = contexts
+
+    nodes_by_id = {node.asset_id: node for node in surface.nodes}
+    inputs_by_asset_operation: dict[tuple[str, str], dict[str, Any]] = {}
+    for group in workflows.groups:
+        for candidate in group.candidates:
+            if candidate.status != "candidate":
+                continue
+            node = nodes_by_id.get(candidate.asset_id)
+            operation = operation_by_id.get(candidate.operation_id)
+            if node is None or operation is None:
+                continue
+            matched = sorted(candidate.matched_entry_points)
+            declared_entry_points = tuple(
+                str(value) for value in operation.get("entry_points", [])
+            )
+            preferred_entry_point = next(
+                (value for value in declared_entry_points if value in matched),
+                matched[0] if matched else "",
+            )
+            context: dict[str, Any] = {
+                "entry_point": preferred_entry_point,
+                "asset_id": node.asset_id,
+                "asset_type": node.asset_type,
+            }
+            for requirement in operation.get("prerequisites", []):
+                if not isinstance(requirement, Mapping) or requirement.get("kind") != "input":
+                    continue
+                accepted_types = requirement.get("asset_types", ())
+                if (
+                    isinstance(accepted_types, (list, tuple))
+                    and node.asset_type in accepted_types
+                    and requirement.get("key")
+                ):
+                    context[str(requirement["key"])] = node.canonical_value
+            operation_contexts = combined_inputs.setdefault(
+                candidate.operation_id, []
+            )
+            context_key = _context_key(context)
+            if context_key not in {_context_key(item) for item in operation_contexts}:
+                operation_contexts.append(context)
+            inputs_by_asset_operation[(node.asset_id, candidate.operation_id)] = context
+
+    planner = build_campaign_operation_candidates(
+        engagement=engagement,
+        inputs_by_operation=combined_inputs,
+        evidence=evidence,
+        verified_evidence=verified_evidence,
+    )
+    planner_by_context = {
+        (str(item.get("operation_id")), str(item.get("context_key"))): item
+        for item in planner.get("candidates", [])
+        if isinstance(item, Mapping)
+    }
 
     coverage: list[dict[str, object]] = []
     next_actions: list[dict[str, object]] = []
@@ -165,6 +244,38 @@ def build_campaign_discovery_snapshot(
             matched = sorted(
                 str(value) for value in item.get("matched_entry_points", [])
             )
+            operation = operation_by_id.get(operation_id, {})
+            requirements = [
+                value for value in operation.get("prerequisites", [])
+                if isinstance(value, Mapping)
+            ]
+            required_inputs = [
+                {
+                    "key": str(value.get("key") or ""),
+                    "description": str(value.get("description") or ""),
+                    "asset_types": list(value.get("asset_types") or []),
+                }
+                for value in requirements if value.get("kind") == "input"
+            ]
+            required_evidence = [
+                {
+                    "key": str(value.get("key") or ""),
+                    "description": str(value.get("description") or ""),
+                }
+                for value in requirements if value.get("kind") == "evidence"
+            ]
+            action_inputs = inputs_by_asset_operation.get(
+                (node.asset_id, operation_id),
+                {"entry_point": matched[0] if matched else ""},
+            )
+            planner_candidate = planner_by_context.get(
+                (operation_id, _context_key(action_inputs))
+            )
+            planner_plan = (
+                planner_candidate.get("plan", {})
+                if isinstance(planner_candidate, Mapping)
+                else {}
+            )
             next_actions.append({
                 "action_id": _stable_id(
                     engagement_id, node.asset_id, operation_id, *matched
@@ -172,6 +283,7 @@ def build_campaign_discovery_snapshot(
                 "kind": "inspect_operation",
                 "asset_id": node.asset_id,
                 "asset_type": node.asset_type,
+                "asset_value": node.canonical_value,
                 "domain": item.get("domain"),
                 "phase": item.get("phase"),
                 "operation_id": operation_id,
@@ -181,6 +293,35 @@ def build_campaign_discovery_snapshot(
                     "point; inspect its exact inputs and evidence prerequisites before planning."
                 ),
                 "matched_entry_points": matched,
+                "inputs": dict(action_inputs),
+                "required_inputs": required_inputs,
+                "required_evidence": required_evidence,
+                "expected_evidence": list(operation.get("expected_evidence") or []),
+                "planner_status": (
+                    planner_candidate.get("status")
+                    if isinstance(planner_candidate, Mapping)
+                    else "not_evaluated"
+                ),
+                "missing_prerequisites": (
+                    list(planner_candidate.get("missing_prerequisites", []))
+                    if isinstance(planner_candidate, Mapping) else []
+                ),
+                "operator_input_requests": (
+                    list(planner_candidate.get("operator_input_requests", []))
+                    if isinstance(planner_candidate, Mapping) else []
+                ),
+                "suggested_branches": (
+                    list(planner_candidate.get("suggested_branches", []))
+                    if isinstance(planner_candidate, Mapping) else []
+                ),
+                "forward_candidates": (
+                    list(planner_candidate.get("forward_candidates", []))
+                    if isinstance(planner_candidate, Mapping) else []
+                ),
+                "verified_evidence": (
+                    list(planner_plan.get("verified_evidence", []))
+                    if isinstance(planner_plan, Mapping) else []
+                ),
                 "evidence_refs": evidence_refs,
                 "requires_operator_selection": True,
                 "planner_review_required": True,
@@ -201,6 +342,14 @@ def build_campaign_discovery_snapshot(
     ))
 
     gap_count = sum(item["gap_id"] is not None for item in coverage)
+    context_bound_evidence_categories = sorted({
+        str(record.get("key"))
+        for candidate in planner.get("candidates", [])
+        if isinstance(candidate, Mapping)
+        and isinstance(candidate.get("plan"), Mapping)
+        for record in candidate["plan"].get("verified_evidence", [])
+        if isinstance(record, Mapping) and record.get("key")
+    })
     return {
         "engagement_id": engagement_id,
         "entry_point": "campaign_discovery",
@@ -222,6 +371,8 @@ def build_campaign_discovery_snapshot(
             "asset_operation_candidate_count": len(next_actions),
             "campaign_operation_count": planner["summary"]["operation_count"],
             "campaign_ready_operation_count": planner["summary"]["ready_count"],
+            "verified_evidence_category_count": len(context_bound_evidence_categories),
+            "verified_evidence_categories": context_bound_evidence_categories,
             "confirmed_relationship_count": surface.confirmed_edge_count,
             "hypothesis_relationship_count": surface.hypothesis_edge_count,
         },

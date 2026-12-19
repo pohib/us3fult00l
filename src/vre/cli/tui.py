@@ -135,6 +135,12 @@ _RU = {
     "Asset": "Актив",
     "Evidence references": "Ссылки на доказательства",
     "Planner review required": "Требуется проверка Planner",
+    "Planner": "Планировщик",
+    "Inputs": "Входные данные",
+    "Required Evidence": "Требуемые доказательства",
+    "Expected Evidence": "Ожидаемые доказательства",
+    "operator input required": "требуется ввод оператора",
+    "not_evaluated": "не оценено",
     "Select a candidate first.": "Сначала выберите кандидата.",
     "Refresh campaign discovery": "Обновить разведку кампании",
     "Open selected operation": "Открыть выбранную операцию",
@@ -10324,6 +10330,7 @@ class OperatorWorkspaceApp(App[None]):
                 assets=list(self.asset_loader(engagement_id)),
                 observations=list(self.engagement_observation_loader(engagement_id)),
                 relationships=list(self.relationship_loader(engagement_id)),
+                verified_evidence=self.operation_reviewed_evidence_loader(engagement_id),
             )
         except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
             self._campaign_discovery_snapshot = None
@@ -10377,13 +10384,62 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_campaign_discovery_action_id = action_id
         evidence_refs = action.get("evidence_refs", [])
         matched = action.get("matched_entry_points", [])
+        input_lines = []
+        for item in action.get("required_inputs", []):
+            key = str(item.get("key") or "")
+            value = action.get("inputs", {}).get(key)
+            if value in (None, ""):
+                value = self._tr("operator input required")
+            input_lines.append(f"{key}: {value}")
+        evidence_lines = [
+            f"{item.get('key')}: {item.get('description', '')}"
+            for item in action.get("required_evidence", [])
+        ]
+        missing_lines = [
+            str(item.get("key", item)) if isinstance(item, dict) else str(item)
+            for item in action.get("missing_prerequisites", [])
+        ]
+        expected_lines = [str(item) for item in action.get("expected_evidence", [])]
         details = (
             f"{action.get('title')} · {action.get('operation_id')}\n"
             f"{self._tr('Asset')}: {action.get('asset_id')} "
-            f"({action.get('asset_type')})\n"
+            f"({action.get('asset_type')}) · {action.get('asset_value', 'unknown')}\n"
             f"{self._tr('Stage')}: {action.get('phase')}\n"
             f"{self._tr('Reason')}: {action.get('reason')}\n"
             f"{self._tr('Entry points')}: {', '.join(map(str, matched)) or '—'}\n"
+            f"{self._tr('Planner')}: "
+            f"{self._tr(str(action.get('planner_status') or 'not_evaluated'))}\n"
+            f"{self._tr('Inputs')}: {'; '.join(input_lines) or '—'}\n"
+            f"{self._tr('Required Evidence')}: {'; '.join(evidence_lines) or '—'}\n"
+            f"Missing: {'; '.join(missing_lines) or '—'}\n"
+            f"{self._tr('Expected Evidence')}: {', '.join(expected_lines) or '—'}\n"
+            f"{self._tr('Evidence references')}: "
+            f"{', '.join(map(str, evidence_refs)) or '—'}\n"
+            f"{self._tr('Planner review required')}: yes"
+        )
+            for item in action.get("required_inputs", [])
+        ]
+        evidence_lines = [
+            f"{item.get('key')}: {item.get('description', '')}"
+            for item in action.get("required_evidence", [])
+        ]
+        missing_lines = [
+            str(item.get("key", item)) if isinstance(item, dict) else str(item)
+            for item in action.get("missing_prerequisites", [])
+        ]
+        expected_lines = [str(item) for item in action.get("expected_evidence", [])]
+        details = (
+            f"{action.get('title')} · {action.get('operation_id')}\n"
+            f"{self._tr('Asset')}: {action.get('asset_id')} "
+            f"({action.get('asset_type')}) · {action.get('asset_value', 'unknown')}\n"
+            f"{self._tr('Stage')}: {action.get('phase')}\n"
+            f"{self._tr('Reason')}: {action.get('reason')}\n"
+            f"{self._tr('Entry points')}: {', '.join(map(str, matched)) or '—'}\n"
+            f"Planner: {action.get('planner_status', 'not_evaluated')}\n"
+            f"Inputs: {'; '.join(input_lines) or '—'}\n"
+            f"Required Evidence: {'; '.join(evidence_lines) or '—'}\n"
+            f"Missing: {'; '.join(missing_lines) or '—'}\n"
+            f"Expected Evidence: {', '.join(expected_lines) or '—'}\n"
             f"{self._tr('Evidence references')}: "
             f"{', '.join(map(str, evidence_refs)) or '—'}\n"
             f"{self._tr('Planner review required')}: yes"
@@ -10422,12 +10478,31 @@ class OperatorWorkspaceApp(App[None]):
         self._open_selected_stage_operation()
         matched = action.get("matched_entry_points", [])
         if matched:
-            entry_point = str(matched[0])
+            entry_point = str(
+                action.get("inputs", {}).get("entry_point") or matched[0]
+            )
             self.query_one("#planner-entry-point", Select).value = entry_point
             self._configure_planner_operation()
+        operation = next(
+            (
+                item for item in self.operation_loader()
+                if str(item.get("operation_id")) == operation_id
+            ),
+            None,
+        )
+        requirements = [
+            item for item in (operation or {}).get("prerequisites", [])
+            if item.get("kind") == "input"
+        ]
+        supplied_inputs = action.get("inputs", {})
+        for index, requirement in enumerate(requirements):
+            value = supplied_inputs.get(str(requirement.get("key") or ""))
+            if value not in (None, ""):
+                self.query_one(f"#planner-input-{index}", Input).value = str(value)
+        self._preview_operation_plan()
         self._set_notice(
-            "Core Planner opened with the selected asset entry point. "
-            "Review inputs and verified Evidence before saving a plan."
+            "Core Planner opened with the selected asset and prefilled supported inputs. "
+            "Review prerequisites and verified Evidence; no Task was created."
         )
 
     def _refresh_attack_graph(self) -> None:

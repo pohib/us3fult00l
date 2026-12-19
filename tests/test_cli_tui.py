@@ -5669,6 +5669,8 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
         ],
         engagement_observation_loader=lambda _engagement_id: [],
         relationship_loader=lambda _engagement_id: [],
+        operation_evidence_resolver=lambda *_args, **_kwargs: {},
+        operation_reviewed_evidence_loader=lambda _engagement_id: {},
     )
 
     async def scenario() -> None:
@@ -5676,10 +5678,20 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
             app._refresh_campaign_discovery()
             actions = app.query_one("#campaign-discovery-actions-table", DataTable)
             assert actions.row_count > 0
-            action_id = next(iter(app._campaign_discovery_actions_by_id))
+            action_id = next(
+                key for key, item in app._campaign_discovery_actions_by_id.items()
+                if item["operation_id"] == "network.service_inventory"
+            )
             app._select_campaign_discovery_action(action_id)
             assert app.query_one("#campaign-discovery-open", Button).disabled is False
             assert app.selected_campaign_discovery_action_id == action_id
+            app._open_selected_campaign_discovery_action()
+            assert app.query_one("#planner-operation", Select).value == (
+                "network.service_inventory"
+            )
+            assert app.query_one("#planner-entry-point", Select).value == "ip"
+            assert app.query_one("#planner-input-0", Input).value == "192.0.2.10"
+            assert app.pending_operation_plan["status"] == "ready_for_analysis"
 
     asyncio.run(scenario())
 

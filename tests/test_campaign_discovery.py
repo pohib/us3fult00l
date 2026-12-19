@@ -152,3 +152,114 @@ def test_campaign_discovery_requires_engagement_identity() -> None:
             observations=[],
             relationships=[],
         )
+
+
+
+def test_campaign_discovery_binds_asset_to_operation_inputs_and_prerequisites() -> None:
+    result = _build()
+    action = next(
+        item for item in result["next_actions"]
+        if item["operation_id"] == "network.service_inventory"
+    )
+
+    assert action["asset_value"] == "192.0.2.10"
+    assert action["inputs"]["entry_point"] == "ip"
+    assert action["inputs"]["target"] == "192.0.2.10"
+    assert action["required_inputs"][0]["key"] == "target"
+    assert action["planner_status"] == "ready_for_analysis"
+    assert action["missing_prerequisites"] == []
+    assert action["expected_evidence"] == ["network.hosts", "network.services"]
+    assert action["automatic_task_creation"] is False
+    assert action["automatic_execution"] is False
+
+
+
+def test_campaign_discovery_keeps_asset_operation_inputs_isolated() -> None:
+    result = build_campaign_discovery_snapshot(
+        engagement={
+            "engagement_id": ENGAGEMENT,
+            "assessment_profile": "black_box",
+            "operating_mode": "manual",
+            "execution_impact_profile": "passive",
+            "scope_mode": "scoped",
+        },
+        assets=[
+            _asset(ASSET_IP, "ip_address", "192.0.2.10"),
+            _asset("asset-00000000-0000-0000-0000-000000000003",
+                   "ip_address", "192.0.2.11"),
+        ],
+        observations=[],
+        relationships=[],
+    )
+
+    targets = {
+        item["asset_value"]: item["inputs"]["target"]
+        for item in result["next_actions"]
+        if item["operation_id"] == "network.service_inventory"
+    }
+    assert targets == {
+        "192.0.2.10": "192.0.2.10",
+        "192.0.2.11": "192.0.2.11",
+    }
+
+
+def test_campaign_discovery_only_promotes_context_bound_verified_evidence() -> None:
+    matching = _build(
+        verified_evidence={
+            "network.services": {
+                "resolver": "test_resolver",
+                "sources": [{"target": "192.0.2.10"}],
+            }
+        }
+    )
+    action = next(
+        item for item in matching["next_actions"]
+        if item["operation_id"] == "network.service_inventory"
+    )
+    assert action["verified_evidence"][0]["key"] == "network.services"
+    assert matching["summary"]["verified_evidence_category_count"] == 1
+
+    mismatched = _build(
+        verified_evidence={
+            "network.services": {
+                "resolver": "test_resolver",
+                "sources": [{"target": "192.0.2.99"}],
+            }
+        }
+    )
+    mismatched_action = next(
+        item for item in mismatched["next_actions"]
+        if item["operation_id"] == "network.service_inventory"
+    )
+    assert mismatched_action["verified_evidence"] == []
+
+
+
+def test_campaign_discovery_prefers_declared_entry_point_order_for_ambiguous_assets() -> None:
+    result = build_campaign_discovery_snapshot(
+        engagement={
+            "engagement_id": ENGAGEMENT,
+            "assessment_profile": "black_box",
+            "operating_mode": "manual",
+            "execution_impact_profile": "passive",
+            "scope_mode": "scoped",
+        },
+        assets=[_asset(
+            "asset-00000000-0000-0000-0000-000000000004",
+            "web_api",
+            "https://api.example.test",
+        )],
+        observations=[],
+        relationships=[],
+    )
+    action = next(
+        item for item in result["next_actions"]
+        if item["operation_id"] == "web.endpoint_inventory"
+    )
+
+    assert action["matched_entry_points"] == [
+        "graphql_schema", "openapi_schema", "web_url"
+    ]
+    assert action["inputs"]["entry_point"] == "web_url"
+    assert action["required_inputs"][0]["key"] == "base_url"
+    assert "base_url" not in action["inputs"]

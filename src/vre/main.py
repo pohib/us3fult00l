@@ -3370,6 +3370,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                 assets=list_assets(engagement_id),
                 observations=list_engagement_asset_observations(engagement_id),
                 relationships=list_asset_relationships(engagement_id),
+                verified_evidence=resolve_core_task_artifact_evidence(engagement_id),
             )
         except (OSError, RuntimeError, TypeError, ValueError) as exc:
             print(f"aptt discovery: {exc}", file=sys.stderr)
@@ -3398,12 +3399,49 @@ def run(argv: Sequence[str] | None = None) -> None:
             for missing in item["missing_evidence"]:
                 print(f"    Missing: {missing}")
         print("NEXT OPERATION CANDIDATES")
+        import shlex
+
         for item in snapshot["next_actions"]:
             print(
                 f"  {item['phase']} · {item['title']} · "
-                f"{item['asset_id'][:8]} · {item['operation_id']}"
+                f"{item['asset_id'][:8]} ({item.get('asset_value') or 'unknown'}) · "
+                f"{item['operation_id']}"
             )
             print(f"    Reason: {item['reason']}")
+            print(f"    Planner: {item.get('planner_status', 'not_evaluated')}")
+            for requirement in item.get("required_inputs", []):
+                key = str(requirement.get("key") or "")
+                value = item.get("inputs", {}).get(key)
+                state = f"prefilled: {value}" if value else "operator input required"
+                print(
+                    f"    Input {key}: {state} — "
+                    f"{requirement.get('description', '')}"
+                )
+            for requirement in item.get("required_evidence", []):
+                print(
+                    f"    Evidence {requirement.get('key')}: "
+                    f"{requirement.get('description', '')}"
+                )
+            for missing in item.get("missing_prerequisites", []):
+                key = missing.get("key", missing) if isinstance(missing, dict) else missing
+                print(f"    Missing prerequisite: {key}")
+            expected = item.get("expected_evidence", [])
+            if expected:
+                print("    Expected Evidence: " + ", ".join(map(str, expected)))
+            entry_point = item.get("inputs", {}).get("entry_point") or (
+                item.get("matched_entry_points", [""])[0]
+                if item.get("matched_entry_points") else ""
+            )
+            command = [
+                "operations", "plan",
+                "--engagement-id", engagement_id,
+                "--operation-id", str(item["operation_id"]),
+                "--entry-point", str(entry_point),
+                "--inputs-json",
+                json.dumps(item.get("inputs", {}), ensure_ascii=False, separators=(",", ":")),
+            ]
+            print("    Shell: " + shlex.join(command))
+            print("    CLI: aptt " + shlex.join(command))
         planner = snapshot["campaign_operation_candidates"]
         planner_summary = planner["summary"]
         print(

@@ -1970,11 +1970,27 @@ def test_cli_discovery_show_builds_read_only_campaign_snapshot(capsys) -> None:
     assert snapshot["summary"]["asset_count"] == 1
     assert snapshot["summary"]["confirmed_relationship_count"] == 0
     assert snapshot["next_actions"]
+    action = next(
+        item for item in snapshot["next_actions"]
+        if item["operation_id"] == "network.service_inventory"
+    )
+    assert action["inputs"]["target"] == "192.0.2.77"
+    assert action["planner_status"] == "ready_for_analysis"
+    assert "network.services" in action["expected_evidence"]
     assert all(
         item["automatic_task_creation"] is False
         and item["automatic_execution"] is False
         for item in snapshot["next_actions"]
     )
+
+    run([
+        "discovery", "show",
+        "--engagement-id", engagement.engagement_id,
+    ])
+    rendered = capsys.readouterr().out
+    assert "Shell: operations plan" in rendered
+    assert "CLI: aptt operations plan" in rendered
+    assert "--inputs-json" in rendered
 
 
 def test_cli_discovery_show_requires_an_active_or_explicit_engagement(
