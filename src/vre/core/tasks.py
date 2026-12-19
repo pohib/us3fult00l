@@ -59,17 +59,11 @@ def transition_task(
     if attempt < 0:
         raise ValueError("Task attempt counter cannot be negative.")
 
-    if requested is TaskAction.OPERATOR_START and current in {
-        TaskStatus.AWAITING_OPERATOR, TaskStatus.BLOCKED
-    }:
+    if requested is TaskAction.OPERATOR_START and current is TaskStatus.AWAITING_OPERATOR:
         next_status = (
             TaskStatus.AWAITING_APPROVAL if approval_required else TaskStatus.QUEUED
         )
-        reason = (
-            "Operator explicitly resumed the task."
-            if current is TaskStatus.BLOCKED
-            else "Operator explicitly started the task."
-        )
+        reason = "Operator explicitly started the task."
     elif requested is TaskAction.APPROVE and current is TaskStatus.AWAITING_APPROVAL:
         next_status = TaskStatus.QUEUED
         reason = "Required operator approval was recorded."
@@ -97,6 +91,7 @@ def transition_task(
         TaskStatus.AWAITING_APPROVAL,
         TaskStatus.QUEUED,
         TaskStatus.FAILED,
+        TaskStatus.BLOCKED,
     }:
         next_status = TaskStatus.CANCELLED
         reason = "Task was cancelled before execution or between attempts."
