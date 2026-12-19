@@ -10417,33 +10417,6 @@ class OperatorWorkspaceApp(App[None]):
             f"{', '.join(map(str, evidence_refs)) or '—'}\n"
             f"{self._tr('Planner review required')}: yes"
         )
-            for item in action.get("required_inputs", [])
-        ]
-        evidence_lines = [
-            f"{item.get('key')}: {item.get('description', '')}"
-            for item in action.get("required_evidence", [])
-        ]
-        missing_lines = [
-            str(item.get("key", item)) if isinstance(item, dict) else str(item)
-            for item in action.get("missing_prerequisites", [])
-        ]
-        expected_lines = [str(item) for item in action.get("expected_evidence", [])]
-        details = (
-            f"{action.get('title')} · {action.get('operation_id')}\n"
-            f"{self._tr('Asset')}: {action.get('asset_id')} "
-            f"({action.get('asset_type')}) · {action.get('asset_value', 'unknown')}\n"
-            f"{self._tr('Stage')}: {action.get('phase')}\n"
-            f"{self._tr('Reason')}: {action.get('reason')}\n"
-            f"{self._tr('Entry points')}: {', '.join(map(str, matched)) or '—'}\n"
-            f"Planner: {action.get('planner_status', 'not_evaluated')}\n"
-            f"Inputs: {'; '.join(input_lines) or '—'}\n"
-            f"Required Evidence: {'; '.join(evidence_lines) or '—'}\n"
-            f"Missing: {'; '.join(missing_lines) or '—'}\n"
-            f"Expected Evidence: {', '.join(expected_lines) or '—'}\n"
-            f"{self._tr('Evidence references')}: "
-            f"{', '.join(map(str, evidence_refs)) or '—'}\n"
-            f"{self._tr('Planner review required')}: yes"
-        )
         self.query_one("#campaign-discovery-details", Static).update(details)
         self.query_one("#campaign-discovery-open", Button).disabled = False
 
