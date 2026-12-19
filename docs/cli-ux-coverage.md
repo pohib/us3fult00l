@@ -316,7 +316,7 @@ This audit supersedes the stale 2026-12-18 gap list above. The implementation an
 
 ### Remaining Stage 1 qualification
 
-1. Allow the latest full CI run to finish on the current HEAD; Ruff, migrations and the complete pytest suite must pass after the stderr-only Shell/TUI additions.
+1. Current HEAD CI run [50477399432](https://github.com/pohib/us3fult00l/actions/runs/50477399432) passed Quality, PostgreSQL schema, Windows installer, fuzz smoke and container-build jobs. Continue to require CI on every subsequent change.
 2. Perform manual terminal qualification on supported Windows and Kali installations: keyboard-only navigation, narrow-terminal layout, command completion/history, color/NO_COLOR, task selection and manual import. CI and source-level tests do not substitute for physical-terminal checks.
 3. Exercise at least one real Worker-backed scan and one manual-import flow in a clean local PostgreSQL deployment, then inspect the persisted Task attempts, partial artifacts, normalized observations, Evidence and Planner follow-ups. The 192.168.1.103 regression is an automated deterministic reproduction, not a claim that the user's live host was scanned in this audit.
 
