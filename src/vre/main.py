@@ -468,6 +468,17 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     tool_preview.add_argument("--retries")
     tool_preview.add_argument("--scripts")
+    tool_preview.add_argument("--host-timeout")
+    tool_preview.add_argument("--scan-delay")
+    tool_preview.add_argument("--max-rate", type=int)
+    tool_preview.add_argument("--source-port", type=int)
+    tool_preview.add_argument(
+        "--additional-args",
+        help="Additional Nmap argv tokens encoded as a JSON string array.",
+    )
+    tool_preview.add_argument(
+        "--arp-discovery", action=argparse.BooleanOptionalAction, default=None
+    )
     tool_preview.add_argument(
         "--service-version", action=argparse.BooleanOptionalAction, default=None
     )
@@ -2131,7 +2142,8 @@ def run(argv: Sequence[str] | None = None) -> None:
             }
             for key in (
                 "service_version", "default_scripts", "os_detection",
-                "ports", "retries", "scripts",
+                "ports", "retries", "scripts", "host_timeout", "scan_delay",
+                "max_rate", "source_port", "additional_args", "arp_discovery",
             ):
                 value = getattr(args, key)
                 if value is not None:
