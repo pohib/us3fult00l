@@ -3771,7 +3771,7 @@ def run_interactive_workspace(
                             elif task.status is TaskStatus.QUEUED:
                                 write(
                                     "Task is queued. A running APTT Worker can claim it; "
-                                    "execution revalidates Scope immediately before launch."
+                                    "a fresh advisory Scope decision is recorded immediately before launch."
                                 )
                     read("Press Enter to return to the catalog: ")
                     continue
@@ -3868,8 +3868,8 @@ def run_interactive_workspace(
                             write(f"Task status: {task.status.value}")
                             if task.status is TaskStatus.BLOCKED:
                                 write(
-                                    "The task is blocked by Scope or execution-impact policy; "
-                                    "review the decision before proceeding."
+                                    "The Task is blocked by a technical or lifecycle condition; "
+                                    "inspect its error and event history before retrying."
                                 )
                             elif task.status is TaskStatus.AWAITING_OPERATOR:
                                 write(
