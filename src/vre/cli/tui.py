@@ -6563,7 +6563,6 @@ class OperatorWorkspaceApp(App[None]):
             from uuid import uuid4
 
             from vre.application.tool_profiles import ToolOptionProfileStore
-            from vre.core.tasks import TaskStatus
             from vre.storage import create_task
             from vre.tools.nmap import NmapAdapter
 
@@ -6619,11 +6618,6 @@ class OperatorWorkspaceApp(App[None]):
                 f"{self._tr('Nmap Task created')}: {task.task_id} · {status}. "
                 f"{self._tr('The Worker has not been started by this action.')}"
             )
-            if task.status is TaskStatus.BLOCKED:
-                self._set_notice(
-                    f"{self._tr('Nmap Task blocked by Scope policy')}: "
-                    f"{task.task_id} · {status}"
-                )
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('Nmap Task could not be created')}: {exc}")
 
@@ -6672,11 +6666,6 @@ class OperatorWorkspaceApp(App[None]):
                 f"{self._tr('Subfinder Task created')}: {task.task_id} · {status}. "
                 f"{self._tr('The Worker has not been started by this action.')}"
             )
-            if task.status is TaskStatus.BLOCKED:
-                self._set_notice(
-                    f"{self._tr('Subfinder Task blocked by Scope policy')}: "
-                    f"{task.task_id} · {status}"
-                )
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('Subfinder Task could not be created')}: {exc}")
 
@@ -6723,11 +6712,6 @@ class OperatorWorkspaceApp(App[None]):
                 f"{self._tr('HTTPX Task created')}: {task.task_id} · {status}. "
                 f"{self._tr('The Worker has not been started by this action.')}"
             )
-            if task.status is TaskStatus.BLOCKED:
-                self._set_notice(
-                    f"{self._tr('HTTPX Task blocked by Scope policy')}: "
-                    f"{task.task_id} · {status}"
-                )
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('HTTPX Task could not be created')}: {exc}")
 
@@ -6775,11 +6759,6 @@ class OperatorWorkspaceApp(App[None]):
                 f"{self._tr('dnsx Task created')}: {task.task_id} · {status}. "
                 f"{self._tr('The Worker has not been started by this action.')}"
             )
-            if task.status is TaskStatus.BLOCKED:
-                self._set_notice(
-                    f"{self._tr('dnsx Task blocked by Scope policy')}: "
-                    f"{task.task_id} · {status}"
-                )
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('dnsx Task could not be created')}: {exc}")
 
