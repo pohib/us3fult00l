@@ -164,10 +164,24 @@ def test_tool_profile_accepts_arp_discovery_and_host_timeout(tmp_path):
 
     saved = store.save_profile(
         capability,
-        {"arp_discovery": True, "host_timeout": "45s"},
+        {
+            "arp_discovery": True,
+            "host_timeout": "45s",
+            "scan_delay": "250ms",
+            "max_rate": 120,
+            "source_port": 53000,
+            "additional_args": '["--data-length","24"]',
+        },
     )
 
-    assert saved == {"arp_discovery": True, "host_timeout": "45s"}
+    assert saved == {
+        "arp_discovery": True,
+        "host_timeout": "45s",
+        "scan_delay": "250ms",
+        "max_rate": 120,
+        "source_port": 53000,
+        "additional_args": '["--data-length","24"]',
+    }
     assert store.get_profile("nmap") == saved
 
     with pytest.raises(ValueError, match="host_timeout"):
