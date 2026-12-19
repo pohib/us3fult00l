@@ -3611,7 +3611,10 @@ def run_shell(
                 selector = use_arguments[1] if len(use_arguments) == 2 else None
             elif use_arguments:
                 if len(use_arguments) != 1:
-                    print("Usage: use [stage_id|stage [stage_id]|operation [selector]|tool [tool_id]|back]")
+                    print(
+                        "Usage: use [stage_id|stage [stage_id]|operation [selector]|"
+                        "tool [tool_id]|back]"
+                    )
                     continue
                 selector = use_arguments[0]
             elif active_stage_id is not None:
