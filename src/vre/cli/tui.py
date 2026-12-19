@@ -836,7 +836,9 @@ _RU = {
     "ready_for_analysis": "Готова к анализу",
     "needs_prerequisites": "Не хватает предпосылок",
     "incompatible_entry_point": "Несовместимая начальная точка",
-    "profile_incompatible": "Профиль оценки отличается от рекомендуемого для операции (не блокирует)",
+    "profile_incompatible": (
+        "Профиль оценки отличается от рекомендуемого для операции (не блокирует)"
+    ),
     "impact_profile_blocked": "Профиль воздействия — информационная пометка, не ограничение",
     "external_reconnaissance": "Внешняя разведка",
     "vulnerability_research": "Исследование уязвимостей",
