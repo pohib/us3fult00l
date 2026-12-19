@@ -6,16 +6,17 @@ Use only the local test target `127.0.0.1` for the execution test below. The Com
 
 ## 1. Update and verify the installation
 
-Find the installed application directory and rerun its installer. It
+Find the installed application directory and use the dedicated updater. It
 updates the checkout, refreshes the launcher, rebuilds images, and applies
 migrations while preserving .env and the PostgreSQL volume:
 
 ```bash
 APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/aptt/app"
-git -C "$APP_DIR" pull --ff-only
-bash "$APP_DIR/scripts/install.sh"
+bash "$APP_DIR/scripts/update.sh"
 FIXTURE="/app/tests/fixtures/nmap_full_normal.txt"
 ```
+
+Do not use the fresh-install script to update an existing installation.
 
 If the installation directory is not present yet, use the one-line installer:
 
@@ -36,7 +37,7 @@ Expected:
 - `aptt tools list` displays the tool capability catalog;
 - no `[+] Running`, `Container ... Healthy`, or migration-container status block appears before CLI output.
 
-The launcher quietly ensures PostgreSQL, API, and Worker are running. It does not rebuild images or rerun migrations for every command. Rerun the installer after pulling application updates.
+The launcher quietly ensures PostgreSQL, API, and Worker are running. It does not rebuild images or rerun migrations for every command. Use `scripts/update.sh` after application updates; `scripts/install.sh` is reserved for a fresh installation.
 
 ## 2. Verify the local runtime and API
 
@@ -437,6 +438,44 @@ aptt projects set-status "$PROJECT_ID" archived
 The production runtime image intentionally does not include development dependencies. The complete pytest, PostgreSQL migration, container-build, Hypothesis, and Atheris suites run in GitHub Actions on pushes and pull requests. Check the latest run at [the repository Actions page](https://github.com/pohib/us3fult00l/actions).
 
 Current fuzzing is an initial baseline, not complete coverage of every parser and state machine. See [fuzzing.md](fuzzing.md) for running the property suite and Atheris locally from a development checkout.
+
+## 12. CLI Shell and TUI physical-terminal qualification
+
+Run these checks in real supported terminals on both Kali Linux and Windows.
+GitHub Actions tests parser logic and simulated terminal dimensions, but cannot
+prove keyboard behavior, terminal rendering, or input compatibility on every
+terminal emulator.
+
+CLI Shell:
+
+- Start `aptt shell`; verify the prompt uses one `>` and the active workspace
+  context is visible.
+- Exercise command completion, persistent history, Ctrl-C, Backspace, empty
+  input, invalid command recovery, and `help`.
+- Verify input remains readable while typing; valid command highlighting is
+  light green, invalid command tokens/errors are red, and redirected output or
+  `NO_COLOR=1` contains no ANSI escapes.
+- Open a stage and operation through `use`; return with `use back`; configure
+  a tool and inspect the effective argv preview.
+- Open the Task Manager, select a Task without typing its identifier, and
+  inspect attempts, events, results, errors, and artifacts.
+
+Textual TUI:
+
+- Start `aptt tui`; navigate all twelve lifecycle stages using keyboard only.
+- Open Stage Hub operations, tool configuration, Task Manager, Evidence,
+  Findings, PoC, and report views; verify that navigation returns to the
+  expected workspace without losing active Engagement context.
+- Resize to a narrow terminal (including 60x24 where supported); verify that
+  sidebar and main content remain usable.
+- Switch application language and verify that shortcuts and help labels remain
+  localized and interactive.
+- Import operator-collected stdout/stderr and confirm that the report and
+  resulting Evidence are visible from the same Engagement.
+
+Record OS, terminal emulator/version, terminal dimensions, tested workflows,
+and any failure output. Do not mark Stage 1 terminal qualification complete
+until both operating systems have been tested.
 
 ## What this test does not prove
 
