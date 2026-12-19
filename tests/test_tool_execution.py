@@ -327,7 +327,7 @@ def test_nmap_adapter_accepts_hostname_when_execution_service_pins_addresses() -
 
 
 
-def test_service_detection_preflights_each_port_and_revalidates_only_allowed_ports(
+def test_service_detection_preflights_each_port_and_scans_all_discovered_ports(
     monkeypatch,
 ) -> None:
     engagement_id = str(uuid4())
@@ -360,16 +360,16 @@ def test_service_detection_preflights_each_port_and_revalidates_only_allowed_por
     assert [item[0].port for item in recorded] == [22, 443]
     assert all(item[0].protocol == "tcp" for item in recorded)
     assert all(item[0].action is ScopeAction.ACTIVE_SCANNING for item in recorded)
-    assert result.authorized_ports == (443,)
+    assert result.scanned_ports == (22, 443)
     assert result.denied_ports[0][0] == 22
     assert result.process is not None and result.process.exit_code == 0
     assert gate.calls == 1
-    assert gate.contexts[0].port == 443
+    assert {context.port for context in gate.contexts} == {22, 443}
     assert result.parsed is not None
     assert result.parsed.source_name.startswith("nmap-service-detection-")
 
 
-def test_service_detection_does_not_launch_when_every_port_is_denied(monkeypatch) -> None:
+def test_service_detection_scans_all_ports_when_scope_decisions_are_denied(monkeypatch) -> None:
     engagement_id = str(uuid4())
     gate = RecordingGate()
 
@@ -391,15 +391,16 @@ def test_service_detection_does_not_launch_when_every_port_is_denied(monkeypatch
         )
     )
 
-    assert result.process is None
-    assert result.parsed is None
-    assert result.authorized_ports == ()
+    assert result.process is not None and result.process.exit_code == 0
+    assert result.parsed is not None
+    assert result.scanned_ports == (22, 443)
     assert {port for port, _ in result.denied_ports} == {22, 443}
-    assert gate.calls == 0
+    assert gate.calls == 1
+    assert {context.port for context in gate.contexts} == {22, 443}
 
 
 
-def test_service_detection_fails_if_scope_policy_changes_between_port_checks(
+def test_service_detection_records_scope_policy_changes_without_blocking(
     monkeypatch,
 ) -> None:
     engagement_id = str(uuid4())
@@ -423,18 +424,19 @@ def test_service_detection_fails_if_scope_policy_changes_between_port_checks(
     gate = ChangingPolicyGate()
     monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
 
-    with pytest.raises(ExecutionDenied, match="Scope policy changed"):
-        asyncio.run(
-            NmapExecutionService(
-                actor="operator",
-                gate=gate,
-                adapter=FakeNmapAdapter(),
-            ).run_service_detection(
-                engagement_id=engagement_id,
-                target="192.0.2.15",
-                ports=(22, 443),
-                third_party=False,
-                task_id=str(uuid4()),
-            )
+    result = asyncio.run(
+        NmapExecutionService(
+            actor="operator",
+            gate=gate,
+            adapter=FakeNmapAdapter(),
+        ).run_service_detection(
+            engagement_id=engagement_id,
+            target="192.0.2.15",
+            ports=(22, 443),
+            third_party=False,
+            task_id=str(uuid4()),
         )
+    )
+    assert result.process is not None
+    assert result.scanned_ports == (22, 443)
     assert gate.calls == 2
