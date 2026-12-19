@@ -169,8 +169,9 @@ class HttpxAdapter:
         ]
         method = str(resolved.get("method", "GET"))
         args.extend(("-x", method))
+        args.append("-sc")
         for key, flag in (
-            ("status_code", "-sc"), ("title", "-title"), ("webserver", "-server"),
+            ("title", "-title"), ("webserver", "-server"),
             ("content_type", "-ct"), ("technologies", "-td"), ("host_ip", "-ip"),
         ):
             if resolved.get(key, True):
