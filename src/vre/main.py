@@ -131,6 +131,20 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     subparsers.add_parser("shell", help="Open the interactive command shell.")
     subparsers.add_parser("tui", help="Open the Textual Operator Workspace.")
+    use_context = subparsers.add_parser(
+        "use", help="Open an assessment stage context; interactive selection is available in CLI Shell."
+    )
+    use_context.add_argument(
+        "stage_id",
+        nargs="?",
+        choices=(
+            "engagement_setup", "external_reconnaissance", "vulnerability_research",
+            "poc_engineering", "initial_access", "internal_reconnaissance",
+            "privilege_escalation_research", "persistence_research",
+            "post_exploitation_research", "lateral_movement_pivot_research",
+            "cleanup_recovery", "reporting",
+        ),
+    )
 
     kb = subparsers.add_parser(
         "kb", help="Browse and validate the offline APTT Knowledge Base."
@@ -1252,6 +1266,12 @@ def run(argv: Sequence[str] | None = None) -> None:
 
         print_tui_banner()
         run_textual_workspace()
+        return
+    if args.command == "use":
+        if args.stage_id is None:
+            parser.parse_args(["use", "--help"])
+            return
+        run(["stages", "open", args.stage_id])
         return
     if args.command is None:
         interactive_requested = os.environ.get("APTT_INTERACTIVE") == "1"
