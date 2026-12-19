@@ -3624,6 +3624,8 @@ def _format_shell_result(arguments: Sequence[str], output: str) -> str:
 def run_shell(
     parser: argparse.ArgumentParser,
     dispatch: Callable[[Sequence[str] | None], object],
+    *,
+    initial_command: str | None = None,
 ) -> None:
     """Run a persistent shell; every feature is dispatched by the main CLI."""
     from vre.cli.branding import print_shell_banner
