@@ -6,7 +6,7 @@ import ipaddress
 import json
 from dataclasses import dataclass
 
-from vre.application.tool_profiles import ToolOptionProfileStore
+from vre.application.tool_profiles import ToolOptionProfileStore, validate_tool_additional_args
 from vre.tools.adapter import (
     ProcessResult,
     ToolAvailability,
@@ -120,6 +120,11 @@ class DnsxAdapter:
         ):
             value = resolved.get(key, default)
             args.extend((flag, str(value)))
+        additional = validate_tool_additional_args(
+            "dnsx",
+            str(resolved.get("additional_args", "[]")),
+        )
+        args.extend(additional)
         return ToolCommand(
             executable=executable_path or self.binary_name,
             args=tuple(args),
