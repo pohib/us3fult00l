@@ -418,3 +418,36 @@ def test_cwe_correlation_ignores_findings_without_canonical_asset_identity() -> 
             title="SQL injection detected",
         )
     ]) == []
+
+def test_cwe_correlation_collapses_httpx_export_aliases_but_keeps_other_tools_independent() -> None:
+    from vre.cwe_intelligence import correlate_cwe_evidence
+
+    correlations = correlate_cwe_evidence([
+        Finding(
+            source="httpx_json",
+            finding_id="httpx-json-1",
+            title="SQL injection detected",
+            host="api.example.test",
+            port=443,
+        ),
+        Finding(
+            source="httpx_ndjson",
+            finding_id="httpx-ndjson-1",
+            title="SQL injection detected",
+            host="api.example.test",
+            port=443,
+        ),
+        Finding(
+            source="masscan_json",
+            finding_id="masscan-1",
+            title="SQL injection detected",
+            host="api.example.test",
+            port=443,
+        ),
+    ])
+
+    assert len(correlations) == 1
+    assert correlations[0].sources == ("httpx", "masscan")
+    assert correlations[0].independent_source_count == 2
+    assert correlations[0].independently_corroborated is True
+
