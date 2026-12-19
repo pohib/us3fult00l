@@ -75,6 +75,14 @@ def handoff_core_operation_plan(
         raise ValueError(
             "Stored plan no longer matches a registered Core operation."
         )
+    plan_status = str(plan.get("status") or "")
+    if plan_status in {
+        "needs_prerequisites", "profile_incompatible", "incompatible_entry_point"
+    }:
+        raise ValueError(
+            "Task handoff requires a ready Core operation plan; "
+            f"current plan status is {plan_status!r}."
+        )
     expected_tool_id = {
         "network.subdomain_enumeration": "subfinder",
         "network.dns_resolution": "dnsx",
