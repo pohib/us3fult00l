@@ -189,7 +189,7 @@ def test_nmap_adapter_rejects_invalid_timing_templates(timing) -> None:
         )
 
 
-@pytest.mark.parametrize("retries", ["0", "1", "5", "10"])
+@pytest.mark.parametrize("retries", ["0", "1", "5", "10", "11"])
 def test_nmap_adapter_accepts_retry_limits(retries) -> None:
     command = NmapAdapter().build_command(
         target="192.0.2.10", options={"profile": "top_udp", "retries": retries}
@@ -197,7 +197,7 @@ def test_nmap_adapter_accepts_retry_limits(retries) -> None:
     assert command.args[command.args.index("--max-retries") + 1] == retries
 
 
-@pytest.mark.parametrize("retries", ["-1", "11", "1.5", "x", "--script"])
+@pytest.mark.parametrize("retries", ["-1", "2147483648", "1.5", "x", "--script"])
 def test_nmap_adapter_rejects_invalid_retry_limits(retries) -> None:
     with pytest.raises(ValueError, match="retries"):
         NmapAdapter().build_command(
