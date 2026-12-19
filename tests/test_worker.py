@@ -2241,3 +2241,66 @@ def test_worker_retains_partial_output_after_expired_lease_recovery(monkeypatch)
             expected_attempt=1,
             allow_expired_lease=True,
         )
+
+
+
+def test_worker_uses_saved_nmap_profile_when_task_does_not_override_it(
+    monkeypatch, tmp_path
+):
+    from vre.application.tool_profiles import ToolOptionProfileStore
+    from vre.tools.registry import create_default_tool_registry
+
+    monkeypatch.setenv("APTT_TOOL_PROFILES_FILE", str(tmp_path / "profiles.json"))
+    capability = create_default_tool_registry().get("nmap")
+    assert capability is not None
+    ToolOptionProfileStore().save_profile(capability, {"profile": "top_udp"})
+
+    project = create_project("Worker saved Nmap profile")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker saved profile engagement",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.93",
+        action="active_scanning",
+        tool_id="nmap",
+        idempotency_key="worker-saved-nmap-profile-001",
+        created_by="worker-test",
+        input_data={"enrich": False},
+        third_party=False,
+    )
+    selected_profiles = []
+
+    async def fake_profile(
+        self, *, engagement_id, target, profile, third_party, task_id=None, attempt=1,
+        **_options,
+    ):
+        selected_profiles.append(profile)
+        now = datetime.now(UTC)
+        return SimpleNamespace(
+            process=ProcessResult(
+                exit_code=0,
+                stdout=b"<nmaprun />",
+                stderr=b"",
+                started_at=now,
+                finished_at=now + timedelta(milliseconds=1),
+                duration_seconds=0.001,
+            ),
+            parsed=ParseResult(parser="nmap_xml", source_name="saved-profile.xml", services=[]),
+            parse_error=None,
+            preflight_decision=SimpleNamespace(decision_id=task.scope_decision_id),
+            tool_version="7.99",
+        )
+
+    monkeypatch.setattr(NmapExecutionService, "run_discovery_profile", fake_profile)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-saved-nmap-profile-test"))
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+
+    completed = get_task(task.task_id)
+    assert completed is not None and completed.status is TaskStatus.SUCCEEDED
+    assert selected_profiles == ["top_udp"]
