@@ -7629,12 +7629,25 @@ class OperatorWorkspaceApp(App[None]):
         ]
         if lease_health:
             detail_lines.append(f"{self._tr('Lease health')}: {lease_health}")
+        artifacts = self.task_artifacts_loader(task_id)
+        stderr_parts = []
+        for artifact in artifacts:
+            if not str(artifact.get("name", "")).endswith(".stderr.txt"):
+                continue
+            stored = self.task_artifact_getter(
+                task_id, str(artifact.get("artifact_id", ""))
+            )
+            content = stored.get("content") if stored else None
+            if isinstance(content, bytes):
+                stderr_parts.append(content.decode("utf-8", errors="replace"))
+        stderr_text = "\\n".join(stderr_parts)
         if task.error:
             detail_lines.append(f"{self._tr('Error')}: {task.error}")
+        if task.error or stderr_text:
             from vre.application.worker_handoff import diagnose_task_error
 
             detail_lines.extend(
-                diagnose_task_error(task.tool_id, task.error)
+                diagnose_task_error(task.tool_id, task.error, stderr=stderr_text)
             )
         detail_lines.extend([
             f"{self._tr('Started')}: {task.started_at or '—'}",
@@ -7711,7 +7724,6 @@ class OperatorWorkspaceApp(App[None]):
             [(self._tr(action.value), action.value) for action in allowed_actions],
         )
         self.query_one("#tasks-apply", Button).disabled = not allowed_actions
-        artifacts = self.task_artifacts_loader(task_id)
         self.query_one("#tasks-artifacts", Static).update("\n".join(
             f"{item.get('name') or item.get('artifact_id')} · "
             f"{item.get('media_type') or '—'} · "
