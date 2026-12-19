@@ -1,101 +1,92 @@
 # APTT current-state audit
 
-**Audit date:** 2026-12-18  
+**Audit date:** 2026-12-19  
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
-**Audited HEAD:** `3954be13061888a3f4bc1043dc65d25c5a3ef12b`  
-**Latest CI:** [run 50155647447](https://github.com/pohib/us3fult00l/actions/runs/50155647447) — completed successfully.
+**Source audit base:** `f6b6a5c2987e08f041a4c4fe32621127d89ff256`  
+**Latest CI at audit time:** run [50475735078](https://github.com/pohib/us3fult00l/actions/runs/50475735078) — in progress; the full test step had not yet completed.
 
-This is the current concise source-level snapshot. The detailed product requirements and Milestone acceptance criteria remain in [roadmap.md](roadmap.md); this audit does not create, rename, reorder, or replace Milestones.
+This audit supersedes the stale 2026-12-18 snapshot. The product roadmap remains authoritative for milestone scope and acceptance criteria. The CLI/TUI interaction inventory is maintained in [cli-ux-coverage.md](cli-ux-coverage.md).
 
 ## Repository and CI
 
-- 694 tracked files in the recursive Git tree; 277 Python files, including 100 Python test files; 46 Alembic migrations; 29 Markdown files under `docs/`.
-- CI run 50155647447: Quality, PostgreSQL schema, fuzz smoke, Windows installer, and container build **passed**.
-- Fuzz campaign and GUI Windows/Kali packaging plus GUI preview publication were **skipped**. Skipped jobs are not passed.
-- GUI packaging is intentionally not a release gate yet.
+- Recursive Git tree: 700 tracked files, including 282 Python files and 102 Python test files.
+- Runtime persistence uses PostgreSQL; Alembic manages schema migrations.
+- The latest completed full CI run before the current changes passed its Quality, PostgreSQL schema, Windows installer, fuzz smoke and container-build jobs. GUI packaging remains intentionally skipped and is not part of this audit.
+- Current run 50475735078: Ruff and migration steps must be followed by the full pytest result before the new Shell/TUI manual-stderr regression work is considered CI-verified.
 
 ## Implemented architecture
 
-- PostgreSQL is the runtime persistence backend; Alembic manages schema migrations.
-- Shared Core/application services are used by CLI, Textual TUI, API and Worker paths.
-- Persistent Projects/Engagements, Scope policies/decisions, Tasks/events/artifacts, assets, findings, recommendations, Evidence records, reports and Attack Graph/path foundations exist.
-- All twelve lifecycle stages can be entered through the stage navigator; independent entry does not mean every stage has an executable workflow.
-- Core registry contains **23 operations**. Five Worker-backed tool integrations are implemented: Nmap, Subfinder, HTTPX, dnsx and Nuclei.
+- Shared Core/application services are consumed by CLI, Textual TUI, API and Worker paths.
+- Persistent Projects/Engagements, Scope decisions, Tasks/events/artifacts, assets, findings, recommendations, Evidence, reports and Attack Graph foundations exist.
+- All twelve lifecycle stages can be entered independently through CLI Shell and TUI Stage Hub. Independent entry does not mean every stage has a complete execution workflow.
+- Core registry contains **23 operations** across eleven lifecycle stages. Engagement Setup is a workspace/setup stage and has no Core operation entry.
+- Five Worker-backed integrations are implemented: Nmap, Subfinder, HTTPX, dnsx and Nuclei. Other catalog entries must not be described as executable adapters.
 
 ## Lifecycle stage maturity
 
-The operation counts below come from `src/vre/core/operations.py`; stage maturity follows the inspected source inventory and stage specifications. “Partial” means a useful subset exists, not that the stage is end-to-end complete.
-
 | Lifecycle stage | Registered operations | Current maturity |
 |---|---:|---|
-| Engagement Setup | 0 | Partial — workspace, Engagement, Scope and settings workflows; no Core operation registry entry |
-| External Reconnaissance | 5 | Partial — Nmap, Subfinder, HTTPX and dnsx execution plus import/analysis paths |
-| Vulnerability Research | 4 | Partial — substantial CVE/CPE/package intelligence, source enrichment and Nuclei; full CWE research/validation and complete vendor coverage remain open |
-| PoC Engineering | 1 | Partial — PoC identity, immutable revisions and non-executing static validation |
-| Initial Access | 1 | Target foundations only — no complete initial-access execution/session workflow |
-| Internal Reconnaissance | 6 | Partial — selected Docker/Kubernetes inventory and review; no complete session-driven internal recon |
-| Privilege Escalation Research | 1 | Partial — selected Kubernetes RBAC analysis and evidence foundations |
-| Persistence Research | 1 | Target foundations only — no complete persistence workflow |
-| Post-Exploitation Research | 1 | Target foundations only — no complete post-access workflow |
-| Lateral Movement & Pivot Research | 1 | Target foundations only — graph/path claims are not actual pivot execution |
-| Cleanup & Recovery | 1 | Target foundations only — checklist/review is not cleanup execution and verification |
-| Reporting | 1 | Partial — report persistence, history and comparison; lifecycle-wide evidence coverage remains incomplete |
+| Engagement Setup | 0 | Partial — Project/Engagement workspace, Scope and settings flows exist. |
+| External Reconnaissance | 5 | Partial — Nmap, Subfinder, HTTPX and dnsx execution plus import/analysis paths. |
+| Vulnerability Research | 4 | Partial — CVE/CPE/package intelligence, source enrichment and Nuclei exist; full CWE intelligence and validation remain open. |
+| PoC Engineering | 1 | Partial — PoC identity, immutable revisions and non-executing static validation exist; generation, repair and runtime validation remain open. |
+| Initial Access | 1 | Foundations only — readiness review exists; exploit execution and confirmed Access Context/session workflows remain open. |
+| Internal Reconnaissance | 6 | Partial — selected Docker/Kubernetes inventory and review exist; general session-bound discovery remains open. |
+| Privilege Escalation Research | 1 | Partial — selected Kubernetes RBAC analysis and evidence foundations exist; host-specific verification remains open. |
+| Persistence Research | 1 | Foundations only — evidence-based research exists; mechanism execution and restoration remain open. |
+| Post-Exploitation Research | 1 | Foundations only — evidence review exists; session-bound actions remain open. |
+| Lateral Movement & Pivot Research | 1 | Foundations only — candidate path research exists; validated pivot execution remains open. |
+| Cleanup & Recovery | 1 | Foundations only — recovery review exists; cleanup execution and restoration verification remain open. |
+| Reporting | 1 | Partial — report persistence, history and comparison exist; lifecycle-wide coverage reporting remains open. |
 
-The five Worker adapters are concentrated in External Reconnaissance (Nmap, Subfinder, HTTPX, dnsx) and Vulnerability Research (Nuclei). Other catalog entries may support import, analysis, planning or command guidance; they must not be described as executable adapters.
+## CLI Shell and Textual TUI — Stage 1 UX audit
 
-## CLI Shell and Textual TUI
+Implemented and source-verified:
 
-Implemented: parser-backed command shell, prompt_toolkit history/completion, stage context, guided `run`/planning and Task handoff, task list/show/events/artifacts/results, stage guides, settings, tool profile editor, TUI workspaces and shared Core services.
+1. **Operation details:** Shell and Stage Hub use the same adapter-generated preview. Worker-backed operations show tool, adapter, effective profile, exact argv, saved options and configuration route. Required inputs/evidence, assessment-profile compatibility, action category and expected Evidence are shown. Stealth Strategy remains separate from native tool flags.
+2. **Operation configuration:** Shell `use operation [selector]` opens the operation's mapped tool profile. TUI Stage Hub's Tools action selects the same mapped tool and opens the shared editor. The shared editor exposes validated schema options, named presets and target-specific Nmap argv preview.
+3. **Tool profiles:** schema v2 preserves schema-v1 active settings and adds named per-tool presets. CLI and TUI support preset list/save/activate/delete. Nmap exposes nine built-in scan profiles, TCP/UDP selection, ports, SYN, ARP discovery, OS/service/version detection, NSE, T0–T5, retries, host timeout, probe delay, packet-rate cap, source port and JSON-array additional argv tokens. Additional tokens are passed directly to subprocess argv, never through a shell; they cannot add positional targets or replace APTT-managed output arguments. Worker and preview use the same adapter command builder.
+4. **Task workflow:** `task open` provides an arrow-key Task selector and displays Task details, attempts, normalized results, events/history and artifact metadata. The handoff guide distinguishes a created Task from a queued Task and shows native/Compose Worker startup, monitoring, results, artifact inspection, cancellation and retry. Explicit `run` queues the Task without a second confirmation.
+5. **Dynamic Shell context:** the parser-backed Shell retains ordinary commands, subcommands, flags, help, completion, history and non-interactive dispatch. `use` opens stage/operation pickers, supports direct stage entry, tool configuration and `use back`. All twelve stage IDs remain reachable. TUI Stage Hub provides equivalent stage and operation navigation.
+6. **Worker diagnostics:** timeout/cancel paths retain bounded partial stdout/stderr artifacts. Shell and TUI Task detail views inspect retained stderr and use a shared tool-aware diagnostic helper. The regression case for `192.168.1.103` verifies that a timed-out Nmap Task keeps both partial artifacts. Additional Shell/TUI tests check that Nmap's `Host seems down` stderr produces reachability/discovery guidance. No global timeout increase is used as a workaround.
+7. **Read-only manual assessment:** `aptt manual [stage_id]` / `manual` uses the Core Planner and exact adapter preview, displays target, Scope mode, assessment profile and Stealth Strategy, and never starts a process. `manual submit` imports operator-supplied stdout and optional stderr through the shared assessment importer. Stdout-only, stdout+stderr and stderr-only diagnostic reports are persisted; recognized assets/findings receive Evidence records. TUI uses the same importer and now accepts stderr-only manual diagnostics.
 
-Verified usability gaps requiring work:
+The source-level CLI inventory currently counts **25 top-level command families and 83 nested subcommands**. See [the detailed CLI/TUI coverage audit](cli-ux-coverage.md) for per-family workflows and qualification evidence.
 
-1. Stage `operations` output identifies the Worker tool and operation metadata, but does not show the exact effective tool profile/flags/argv and an operation-level way to edit them.
-2. Tool profiles are persisted per tool, with one saved option set per tool. There is no named preset library. Nmap has nine adapter profiles and schema options for `-sV`, `-sC`, `-O`, ports, retries, timing T0–T5 and NSE selectors; ARP discovery (`-PR`) is not exposed as a schema option. Arbitrary native flags are not safely supported.
-3. The Shell task selector prints numbered choices but asks for the selection on a separate prompt line. The explicit task command family exposes `tasks show`; there is no dedicated Sliver-style `task open` picker.
-4. Completion is based on argparse/NestedCompleter. A dynamic `use` command with an interactive popup of all available targets/operations/tools is not implemented.
-5. After `run`/handoff, the operator needs an immediate, stage-aware operational guide: whether the Task was only created or queued, how the configured Worker is started, how to watch progress, inspect output/artifacts, diagnose errors, cancel and retry. Existing `guide` is a static stage command guide, not a complete per-handoff guide.
-6. The current GUI is an early API-backed PySide6 shell. The documented Tauri 2 + React + TypeScript migration and full desktop workflow parity are not implemented. GUI CI jobs remain skipped.
+### Remaining Stage 1 exit gates before transitioning to M7
+
+Stage 1 implementation is close, but it is **not yet declared complete**. Three qualification gates remain:
+
+1. **Current CI:** complete run 50475735078 (or its newer replacement) on the final Stage 1 code, including Ruff, migrations and the full pytest suite. Fix any failures without weakening tests or disabling CI.
+2. **Physical-terminal qualification:** manually test CLI Shell and Textual TUI on supported Windows and Kali terminals, including keyboard-only navigation, narrow layouts, completion/history, color/NO_COLOR, Task selection and manual import. Hosted CI does not prove these device/terminal checks.
+3. **Clean-deployment workflow:** run at least one real Worker-backed scan and one read-only manual-import workflow in a clean local PostgreSQL deployment. Verify persisted Task attempts, partial artifacts, normalized observations, Evidence and Planner follow-ups. The 192.168.1.103 case is an automated deterministic regression, not a claim that the user's live host was scanned during this audit.
+
+The GUI is explicitly out of scope. Do not add GUI screens, controls, GUI-only business logic or a Tauri migration during Stage 1 or M7. GUI work resumes only after the standalone APTT product is complete.
 
 ## Worker execution and the reported timeout
 
-`ExecutionLimits` defaults to 60 seconds. Nmap Worker overrides this for UDP/combined profiles (300 seconds) and `full_tcp` (3600 seconds); ordinary quick/top/SYN/OS/NSE paths use the default unless configured elsewhere.
-
-In `SubprocessExecutor.execute()`, timeout handling terminates the process, cancels stdout/stderr reader tasks, and raises `ExecutionTimedOut`. It does not return a partial `ProcessResult`. The Worker therefore cannot persist the process output through its normal success path; the failure transition records the exception, explaining a failed Task with zero artifacts and no normalized result.
-
-This is a confirmed implementation gap, not evidence that the target is unreachable. The fix must retain bounded partial stdout/stderr and tool diagnostics on timeout, cancellation and output-limit failure, preserve raw artifacts before parsing, and expose actionable tool-specific error summaries. Do not “fix” it only by increasing every timeout. Reproduce the reported local-target case and add regression tests.
+- The reported `192.168.1.103` timeout has a deterministic regression: a simulated Nmap timeout retains partial XML stdout and stderr as Task artifacts, and the Task remains failed with its attempt/history available.
+- Task detail views read the retained stderr artifact and present tool-specific diagnosis. Nmap timeout advice points to the selected profile, port set, reachability and packet loss; it explicitly avoids globally increasing every timeout.
+- A live scan of the user's target was not performed as part of this source audit. The real local deployment still needs the clean-deployment qualification above.
 
 ## Tool configuration and Stealth Strategy
 
-`ToolOptionProfileStore` validates schema-backed values, persists one profile per tool, and merges saved settings with per-run overrides. Nmap command construction supports nine profiles: `quick_tcp`, `top_tcp`, `syn_tcp`, `full_tcp`, `os_detection`, `nse`, `top_udp`, `common_udp`, `tcp_udp`. The current schema exposes service/version detection, default/custom NSE, OS detection, ports, retry limit and timing.
+- `ToolOptionProfileStore` schema v2 stores a current profile plus named presets, validates schema-backed values, and migrates schema-v1 settings without losing active values.
+- Nmap adapter preview and Worker execution use the same command builder. The effective profile and exact argv are displayed in operation details; additional argv values remain argv tokens, not shell text.
+- Stealth Strategy remains engagement-level assessment context. It is not silently translated into Nmap flags; actual native parameters are shown separately in the effective argv.
 
-The Engagement Stealth Strategy is persisted and included in Core plans/Task snapshots. That does not mean every strategy field is translated into adapter-specific execution options. The operation workflow must show the effective values and clearly distinguish strategy context from actual Nmap flags. Add ARP discovery and other missing discovery controls through validated schemas and tests, not free-form shell strings.
+## Read-only manual mode
 
-## Read-only conversational mode
+The CLI Shell and TUI expose a manual workflow over the existing Core Planner and assessment importer. APTT proposes the command and expected context; the operator executes it independently and submits stdout/stderr or a file. APTT does not start a process in this mode. The shared importer stores report provenance, stderr hash/content in report diagnostics, normalized observations and Evidence records where the parser identifies assets/findings. Stderr-only output is represented as a persisted `manual_stderr` diagnostic report instead of being rejected as empty stdout.
 
-A complete APTT-native read-only assistant mode **does not exist**.
+## Milestone 7 boundary and transition estimate
 
-Existing building blocks:
-- scanner output ingestion through file, stdin and multiline paste (`aptt analyze`);
-- deterministic parsing/normalization and report persistence;
-- Core Planner and evidence-gap recommendations;
-- manual Evidence and artifact review;
-- optional Open WebUI integration through the API, where an external LLM explains supplied scan output and suggests a next check.
+The strategic roadmap order remains **Stage 1 CLI/TUI UX qualification → M7 → remaining required M0–M6 work in dependency-aware order → standalone platform completion → deferred GUI → optional M8**.
 
-Missing end-to-end loop:
-1. enter Campaign or standalone context and choose a stage;
-2. provide target, Scope/Unscoped mode, assessment profile, stealth and execution-impact settings;
-3. receive a suggested command with rationale and expected output;
-4. run it outside APTT and paste stdout/stderr or import the output file;
-5. parse both successful output and tool errors;
-6. persist observations/Evidence/Findings with provenance and confidence;
-7. propose the next command based on the updated evidence;
-8. continue without executing external tools from this mode.
+- Stage 1 has three remaining exit gates listed above. After they pass, the project can transition to M7 without waiting for GUI work or for all twelve lifecycle stages to become fully implemented.
+- M7 itself is a large engineering milestone, not a small follow-up. At this audit snapshot its roadmap section contains **29 checked and 80 unchecked acceptance items**. The first M7 implementation foundations exist, but broad CWE intelligence, evidence-driven multi-domain hypotheses, unified CVE/CWE PoC lifecycle, diagnostic/exploit PoC generation and validation, and complete guided follow-up/resume remain open.
+- Current M7 feedback foundations must not be described as full M7 completion: candidate refresh is not the same as complete, evidence-backed follow-up Task queueing, deterministic branching and resume.
+- Do not use the historical README readiness percentage as a fresh estimate. Recalculate it only from the weighted roadmap criteria after the Stage 1 exit gates and milestone reconciliation are updated.
 
-Treat this as a separate read-only workflow over existing Core services, not as an LLM-dependent replacement for the deterministic Planner. It must not execute commands or change the external target; saving supplied evidence remains allowed.
-
-## Milestones and readiness
-
-The canonical Milestones are M0–M8 and their acceptance criteria remain in [roadmap.md](roadmap.md). The documented strategic order is M7, then remaining required M0–M6 work in dependency order, then standalone platform completion and the deferred GUI migration, then optional M8. Current M7 feedback foundations exist, but candidate refresh is not the same as complete, policy-aware follow-up Task queueing/resume; do not mark M7 complete from the current refresh event alone.
-
-README's 38% figure is the last weighted estimate dated 2026-12-17. This audit has not recomputed the weighted roadmap, so 38% must be presented as a historical estimate, not as a fresh 2026-12-18 measurement.
+This audit does not create, rename, reorder or mark complete any Milestone. The roadmap remains authoritative.
