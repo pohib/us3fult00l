@@ -274,12 +274,6 @@ BUILTIN_TOOL_CAPABILITIES = (
         execution_adapter=True,
         options=(
             ToolOption(
-                key="status_code",
-                flag="-sc",
-                description="Collect HTTP status codes.",
-                default=True
-            ),
-            ToolOption(
                 key="title",
                 flag="-title",
                 description="Collect page titles.",
