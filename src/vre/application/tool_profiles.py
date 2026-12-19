@@ -8,7 +8,11 @@ import re
 from pathlib import Path
 from typing import Any
 
-from vre.tools.nmap_argv import validate_nmap_additional_args
+from vre.tools.nmap_argv import (
+    MAX_NMAP_DURATION_MS,
+    nmap_duration_milliseconds,
+    validate_nmap_additional_args,
+)
 from vre.tools.registry import ToolCapability
 
 _SCHEMA_VERSION = 2
@@ -95,26 +99,16 @@ class ToolOptionProfileStore:
                 valid = isinstance(value, str)
                 if valid and option.pattern is not None:
                     valid = re.fullmatch(option.pattern, value) is not None
-                if valid and capability.tool_id == "nmap" and key == "host_timeout":
-                    duration = re.fullmatch(r"([1-9][0-9]*)(ms|s|m|h)", value)
-                    if duration is None:
-                        valid = False
-                    else:
-                        amount, unit = int(duration.group(1)), duration.group(2)
-                        seconds = amount / 1000 if unit == "ms" else amount * {
-                            "s": 1, "m": 60, "h": 3600,
-                        }[unit]
-                        valid = seconds <= 365 * 24 * 60 * 60
-                if valid and capability.tool_id == "nmap" and key == "scan_delay":
-                    duration = re.fullmatch(r"([1-9][0-9]*)(ms|s|m|h)", value)
-                    if duration is None:
-                        valid = False
-                    else:
-                        amount, unit = int(duration.group(1)), duration.group(2)
-                        seconds = amount / 1000 if unit == "ms" else amount * {
-                            "s": 1, "m": 60, "h": 3600,
-                        }[unit]
-                        valid = seconds <= 365 * 24 * 60 * 60
+                if (
+                    valid
+                    and capability.tool_id == "nmap"
+                    and key in {"host_timeout", "scan_delay"}
+                ):
+                    milliseconds = nmap_duration_milliseconds(value)
+                    valid = (
+                        milliseconds is not None
+                        and milliseconds <= MAX_NMAP_DURATION_MS
+                    )
                 if valid and capability.tool_id == "nmap" and key == "additional_args":
                     try:
                         validate_nmap_additional_args(value)
