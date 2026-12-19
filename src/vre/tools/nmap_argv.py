@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 _VALUE_FLAGS = {
     "-D", "-e", "-g", "-p", "-S",
@@ -24,7 +25,7 @@ MAX_NMAP_DURATION_MS = 2**53 - 1
 def nmap_duration_milliseconds(value: object) -> int | None:
     if not isinstance(value, str):
         return None
-    match = __import__("re").fullmatch(r"([1-9][0-9]*)(ms|s|m|h)", value)
+    match = re.fullmatch(r"([1-9][0-9]*)(ms|s|m|h)", value)
     if match is None:
         return None
     amount, unit = int(match.group(1)), match.group(2)
