@@ -4,7 +4,7 @@
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
 **Source audit base:** `bd1e4f1bd640f9dff587769937730188f0553ad7`  
-**Latest CI:** run [50477399432](https://github.com/pohib/us3fult00l/actions/runs/50477399432) on HEAD `bd1e4f1bd640f9dff587769937730188f0553ad7` — completed successfully.
+**Latest CI:** run [50496625406](https://github.com/pohib/us3fult00l/actions/runs/50496625406) on HEAD `a202d4a6c84b7670cb9474629a2500198512c142` — completed successfully.
 
 This audit supersedes the stale 2026-12-18 snapshot. The product roadmap remains authoritative for milestone scope and acceptance criteria. The CLI/TUI interaction inventory is maintained in [cli-ux-coverage.md](cli-ux-coverage.md).
 
@@ -12,7 +12,7 @@ This audit supersedes the stale 2026-12-18 snapshot. The product roadmap remains
 
 - Recursive Git tree: 700 tracked files, including 282 Python files and 102 Python test files.
 - Runtime persistence uses PostgreSQL; Alembic manages schema migrations.
-- CI run 50477399432 passed Quality, PostgreSQL schema, Windows installer, fuzz smoke and container-build jobs on the current HEAD. GUI packaging jobs remain intentionally skipped and are not part of this audit.
+- CI run 50496625406 passed Quality (full test suite and Ruff), PostgreSQL schema, Windows installer, fuzz smoke and container-build jobs on HEAD `a202d4a6c84b7670cb9474629a2500198512c142`. GUI packaging and preview jobs were skipped as intended. GUI packaging jobs remain intentionally skipped and are not part of this audit.
 - The current HEAD is CI-verified; this does not replace physical-terminal qualification or clean-deployment workflow validation.
 
 ## Implemented architecture
@@ -52,7 +52,7 @@ Implemented and source-verified:
 6. **Worker diagnostics:** timeout/cancel paths retain bounded partial stdout/stderr artifacts. Shell and TUI Task detail views inspect retained stderr and use a shared tool-aware diagnostic helper. The regression case for `192.168.1.103` verifies that a timed-out Nmap Task keeps both partial artifacts. Additional Shell/TUI tests check that Nmap's `Host seems down` stderr produces reachability/discovery guidance. No global timeout increase is used as a workaround.
 7. **Read-only manual assessment:** `aptt manual [stage_id]` / `manual` uses the Core Planner and exact adapter preview, displays target, Scope mode, assessment profile and Stealth Strategy, and never starts a process. `manual submit` imports operator-supplied stdout and optional stderr through the shared assessment importer. Stdout-only, stdout+stderr and stderr-only diagnostic reports are persisted; recognized assets/findings receive Evidence records. TUI uses the same importer and now accepts stderr-only manual diagnostics.
 
-The source-level CLI inventory currently counts **25 top-level command families and 83 nested subcommands**. See [the detailed CLI/TUI coverage audit](cli-ux-coverage.md) for per-family workflows and qualification evidence.
+The source-level CLI inventory currently counts **25 top-level command families and 90 nested subcommands**. See [the detailed CLI/TUI coverage audit](cli-ux-coverage.md) for per-family workflows and qualification evidence.
 
 ### Remaining Stage 1 exit gates before transitioning to M7
 
@@ -75,6 +75,16 @@ The GUI is explicitly out of scope. Do not add GUI screens, controls, GUI-only b
 - Nmap adapter preview and Worker execution use the same command builder. The effective profile and exact argv are displayed in operation details; additional argv values remain argv tokens, not shell text.
 - Stealth Strategy remains engagement-level assessment context. It is not silently translated into Nmap flags; actual native parameters are shown separately in the effective argv.
 
+### Tool-profile parity gap
+
+The profile store/editor infrastructure is shared, but full native option
+coverage and runtime propagation are not yet uniform across the five Worker
+adapters. Nmap has schema-backed options and a matching argv preview/Worker
+builder. Subfinder, HTTPX, dnsx, and Nuclei currently use adapter defaults;
+their saved-profile schemas, preview support, Worker option handoff, and
+adapter/service regression tests remain required Stage 1 work. The previous
+summary must not be read as proof of full five-tool configuration parity.
+
 ## Read-only manual mode
 
 The CLI Shell and TUI expose a manual workflow over the existing Core Planner and assessment importer. APTT proposes the command and expected context; the operator executes it independently and submits stdout/stderr or a file. APTT does not start a process in this mode. The shared importer stores report provenance, stderr hash/content in report diagnostics, normalized observations and Evidence records where the parser identifies assets/findings. Stderr-only output is represented as a persisted `manual_stderr` diagnostic report instead of being rejected as empty stdout.
@@ -83,7 +93,7 @@ The CLI Shell and TUI expose a manual workflow over the existing Core Planner an
 
 The strategic roadmap order remains **Stage 1 CLI/TUI UX qualification → M7 → remaining required M0–M6 work in dependency-aware order → standalone platform completion → deferred GUI → optional M8**.
 
-- Stage 1 has two remaining external qualification gates listed above. CI must also pass on the current HEAD after every subsequent change; the last confirmed successful full run is `50477399432` on its then-current commit. The current HEAD run `50489311865` is still in progress at this audit snapshot. After CI and the two external gates pass, the project can transition to M7 without waiting for GUI work or for all twelve lifecycle stages to become fully implemented.
+- Stage 1 has two remaining external qualification gates listed above. CI must also pass on the current HEAD after every subsequent change; the last confirmed successful full run is `50496625406` on HEAD `a202d4a6c84b7670cb9474629a2500198512c142`. After CI and the two external gates pass, the project can transition to M7 without waiting for GUI work or for all twelve lifecycle stages to become fully implemented.
 - M7 itself is a large engineering milestone, not a small follow-up. At this audit snapshot its roadmap section contains **29 checked and 80 unchecked acceptance items**. The first M7 implementation foundations exist, but broad CWE intelligence, evidence-driven multi-domain hypotheses, unified CVE/CWE PoC lifecycle, diagnostic/exploit PoC generation and validation, and complete guided follow-up/resume remain open.
 - Current M7 feedback foundations must not be described as full M7 completion: candidate refresh is not the same as complete, evidence-backed follow-up Task queueing, deterministic branching and resume.
 - Do not use the historical README readiness percentage as a fresh estimate. Recalculate it only from the weighted roadmap criteria after the Stage 1 exit gates and milestone reconciliation are updated.
