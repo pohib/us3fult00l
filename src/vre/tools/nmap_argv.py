@@ -48,8 +48,7 @@ def validate_nmap_additional_args(value: object) -> tuple[str, ...]:
         raise ValueError("Nmap additional_args must be a JSON string array.") from exc
     if (
         not isinstance(args, list)
-        or len(args) > 4096
-        or sum(len(item) for item in args if isinstance(item, str)) > 32767
+        or sum(len(item) + 3 for item in args if isinstance(item, str)) > 32767
         or any(
             not isinstance(item, str)
             or not item
