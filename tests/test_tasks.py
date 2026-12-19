@@ -26,6 +26,19 @@ def test_manual_start_keeps_separate_approval_gate() -> None:
     assert result.current is TaskStatus.AWAITING_APPROVAL
 
 
+def test_operator_can_resume_previously_blocked_task() -> None:
+    started = transition_task(
+        TaskStatus.BLOCKED, TaskAction.OPERATOR_START
+    )
+    retried = transition_task(
+        TaskStatus.BLOCKED, TaskAction.RETRY, attempt=7
+    )
+
+    assert started.current is TaskStatus.QUEUED
+    assert retried.current is TaskStatus.QUEUED
+    assert retried.attempt == 7
+
+
 def test_approval_and_worker_dispatch_are_separate_transitions() -> None:
     approved = transition_task(
         TaskStatus.AWAITING_APPROVAL,
