@@ -165,3 +165,48 @@ def test_manual_import_requires_saved_engagement_for_evidence(monkeypatch):
         assessment.import_scan_report(
             "<nmaprun />", record_evidence=True, engagement_id=None
         )
+
+
+
+def test_manual_import_accepts_stderr_only_and_persists_diagnostic_report(monkeypatch):
+    import vre.storage
+
+    engagement_id = str(uuid4())
+    saved = []
+    monkeypatch.setattr(
+        assessment, "get_engagement", lambda _id: SimpleNamespace(status="active")
+    )
+    monkeypatch.setattr(
+        assessment, "parse_scan",
+        lambda _request: pytest.fail("stderr-only diagnostics do not enter a scanner parser"),
+    )
+    monkeypatch.setattr(assessment, "generate_follow_up_recommendations", lambda *args: [])
+    monkeypatch.setattr(assessment, "get_recommendation_statuses", lambda *_args: {})
+    monkeypatch.setattr(assessment, "save_report", lambda report: saved.append(report) or 31)
+    monkeypatch.setattr(vre.storage, "get_engagement_findings", lambda _id: [])
+    monkeypatch.setattr(vre.storage, "list_assets", lambda _id: [])
+
+    report_id, report = assessment.import_scan_report(
+        "",
+        source_name="manual operator stderr",
+        engagement_id=engagement_id,
+        stderr_text="WARNING: Host seems down; verify reachability.",
+        record_evidence=True,
+    )
+
+    assert report_id == 31
+    assert report.parser == "manual_stderr"
+    assert report.engagement_id == engagement_id
+    assert report.source_name == "manual operator stderr"
+    assert "stderr-only diagnostics" in report.warnings[0]
+    assert "Host seems down" in report.warnings[-1]
+    assert saved == [report]
+
+
+def test_manual_import_rejects_empty_stdout_and_stderr(monkeypatch):
+    monkeypatch.setattr(
+        assessment, "parse_scan",
+        lambda _request: pytest.fail("empty input must be rejected before parsing"),
+    )
+    with pytest.raises(ValueError, match="stdout or stderr"):
+        assessment.import_scan_report("")
