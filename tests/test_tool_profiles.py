@@ -207,14 +207,18 @@ def test_named_tool_presets_round_trip_activate_and_delete(tmp_path):
         capability, "internal-audit", {"profile": "syn_tcp", "timing": "T4"}
     )
     assert saved == {"profile": "syn_tcp", "timing": "T4"}
-    assert store.list_named_presets("nmap") == {"internal-audit": saved}
+    listed = store.list_named_presets("nmap")
+    assert listed["internal-audit"] == saved
+    assert listed["quick_tcp"] == {"profile": "quick_tcp"}
+    assert listed["syn_tcp"] == {"profile": "syn_tcp"}
 
     activated = store.activate_named_preset(capability, "internal-audit")
     assert activated == saved
     assert store.get_profile("nmap") == saved
 
     assert store.delete_named_preset("nmap", "internal-audit") is True
-    assert store.list_named_presets("nmap") == {}
+    assert "internal-audit" not in store.list_named_presets("nmap")
+    assert "quick_tcp" in store.list_named_presets("nmap")
     assert store.delete_named_preset("nmap", "internal-audit") is False
 
 
@@ -322,3 +326,31 @@ def test_non_nmap_additional_args_cannot_replace_target_or_add_positionals(
     store = ToolOptionProfileStore(tmp_path / f"{tool_id}.json")
     with pytest.raises(ValueError, match="additional_args"):
         store.save_profile(capability, {"additional_args": tokens})
+
+
+
+@pytest.mark.parametrize(
+    ("tool_id", "preset", "expected"),
+    [
+        ("subfinder", "wide-passive", {"all_sources": True, "recursive": True,
+                                       "max_time": 30, "threads": 25}),
+        ("dnsx", "address-only", {"a_records": True, "aaaa_records": True,
+                                  "cname_records": False, "mx_records": False,
+                                  "ns_records": False, "txt_records": False,
+                                  "srv_records": False, "soa_records": False,
+                                  "caa_records": False}),
+        ("httpx", "head-metadata", {"method": "HEAD", "title": False,
+                                    "content_type": False}),
+        ("nuclei", "high-confidence", {"severity": "high,critical"}),
+    ],
+)
+def test_builtin_presets_activate_for_every_worker_tool(
+    tmp_path, tool_id, preset, expected
+):
+    registry = create_default_tool_registry()
+    capability = registry.get(tool_id)
+    assert capability is not None
+    store = ToolOptionProfileStore(tmp_path / f"{tool_id}.json")
+    assert store.list_named_presets(tool_id)[preset] == expected
+    assert store.activate_named_preset(capability, preset) == expected
+    assert store.get_profile(tool_id) == expected
