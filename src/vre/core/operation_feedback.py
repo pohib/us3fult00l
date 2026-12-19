@@ -140,7 +140,7 @@ def refresh_core_operation_candidates_after_task(
         if engagement is None or engagement.status != "active":
             raise ValueError("Planner refresh requires the active Task Engagement.")
 
-        inputs_by_operation: dict[str, dict[str, object]] = {}
+        inputs_by_operation: dict[str, list[dict[str, object]]] = {}
         evidence_sources: list[dict[str, object]] = []
         seen_reports: set[tuple[str, str]] = set()
         for candidate_task, candidate_plan, candidate_result in successful_core_tasks:
@@ -152,16 +152,20 @@ def refresh_core_operation_candidates_after_task(
                 if isinstance(candidate_request, dict) else {}
             )
             if (
-                candidate_operation_id not in inputs_by_operation
-                and isinstance(candidate_request, dict)
+                isinstance(candidate_request, dict)
                 and isinstance(candidate_inputs, dict)
                 and candidate_request.get("operation_id") == candidate_operation_id
                 and candidate_request.get("entry_point") == candidate_entry_point
             ):
-                inputs_by_operation[candidate_operation_id] = {
+                operation_context = {
                     **candidate_inputs,
                     "entry_point": candidate_entry_point,
                 }
+                contexts = inputs_by_operation.setdefault(
+                    candidate_operation_id, []
+                )
+                if operation_context not in contexts:
+                    contexts.append(operation_context)
             candidate_payload = candidate_result.get("result")
             if not isinstance(candidate_payload, dict):
                 continue
@@ -306,7 +310,7 @@ def refresh_core_operation_candidates_after_task(
         candidates: list[dict[str, object]] = []
         seen: set[str] = set()
         public_fields = (
-            "operation_id", "title", "domain", "phase", "entry_point", "status",
+            "operation_id", "title", "domain", "phase", "entry_point", "context_key", "status",
             "missing_prerequisites", "operator_input_requests", "suggested_branches",
             "forward_candidates", "expected_evidence",
         )
@@ -315,7 +319,8 @@ def refresh_core_operation_candidates_after_task(
                 continue
             operation_key = (
                 f"{candidate.get('operation_id', '')}:"
-                f"{candidate.get('entry_point', '')}"
+                f"{candidate.get('entry_point', '')}:"
+                f"{candidate.get('context_key', '')}"
             )
             if operation_key in seen:
                 continue

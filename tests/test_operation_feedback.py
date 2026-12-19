@@ -54,10 +54,52 @@ def test_worker_feedback_resolves_target_bound_report_and_deduplicates_candidate
     monkeypatch.setattr(
         operation_feedback, "get_core_operation_plan", lambda _engagement, _plan: plan
     )
-    monkeypatch.setattr(operation_feedback, "list_tasks", lambda _engagement, limit: [task])
+    second_plan = {
+        **plan,
+        "plan_id": "plan-00000000-0000-0000-0000-000000000002",
+        "plan_sha256": "b" * 64,
+        "request": {
+            **plan["request"],
+            "inputs": {"target": "192.0.2.11"},
+        },
+    }
+    second_task_id = "task-00000000-0000-0000-0000-000000000002"
+    second_task = SimpleNamespace(
+        task_id=second_task_id,
+        engagement_id=task.engagement_id,
+        status=TaskStatus.SUCCEEDED,
+        attempt=1,
+        tool_id="subfinder",
+        target="192.0.2.11",
+        input={"aptt_core_operation": {
+            "plan_id": second_plan["plan_id"],
+            "plan_sha256": second_plan["plan_sha256"],
+            "operation_id": second_plan["operation_id"],
+            "entry_point": second_plan["entry_point"],
+        }},
+        result={},
+    )
+    second_task_result = {
+        "task_id": second_task_id,
+        "status": "succeeded",
+        "attempt": 1,
+        "result": {},
+    }
+    monkeypatch.setattr(
+        operation_feedback, "list_tasks",
+        lambda _engagement, limit: [task, second_task],
+    )
     monkeypatch.setattr(
         operation_feedback, "list_core_operation_task_results",
-        lambda _engagement, _plan: [task_result],
+        lambda _engagement, plan_id: (
+            [task_result] if plan_id == plan["plan_id"] else [second_task_result]
+        ),
+    )
+    monkeypatch.setattr(
+        operation_feedback, "get_core_operation_plan",
+        lambda _engagement, plan_id: (
+            plan if plan_id == plan["plan_id"] else second_plan
+        ),
     )
     monkeypatch.setattr(
         operation_feedback, "get_engagement", lambda _engagement: engagement
@@ -125,10 +167,10 @@ def test_worker_feedback_resolves_target_bound_report_and_deduplicates_candidate
         "source_id": "41",
         "target": "192.0.2.10",
     }]
-    assert captured["inputs"]["network.service_inventory"] == {
-        "entry_point": "ip",
-        "target": "192.0.2.10",
-    }
+    assert captured["inputs"]["network.service_inventory"] == [
+        {"entry_point": "ip", "target": "192.0.2.10"},
+        {"entry_point": "ip", "target": "192.0.2.11"},
+    ]
     assert captured["verified"]["network.hosts"]["sources"][0]["integrity_verified"]
     assert captured["event_type"] == "core_operation_candidates_refreshed"
     assert len(captured["payload"]["candidates"]) == 1

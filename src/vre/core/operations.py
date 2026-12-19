@@ -6,6 +6,8 @@ never executes tools, assumes authorization, or marks evidence as confirmed.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any
@@ -937,7 +939,9 @@ def build_cwe_follow_up_operation_candidates(
 def build_campaign_operation_candidates(
     *,
     engagement: Mapping[str, Any],
-    inputs_by_operation: Mapping[str, Mapping[str, Any]] | None = None,
+    inputs_by_operation: Mapping[
+        str, Mapping[str, Any] | Sequence[Mapping[str, Any]]
+    ] | None = None,
     evidence: Sequence[str] = (),
     verified_evidence: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, object]:
@@ -950,40 +954,61 @@ def build_campaign_operation_candidates(
     operation_inputs = inputs_by_operation or {}
     candidates: list[dict[str, object]] = []
     for operation in _OPERATIONS:
-        supplied = operation_inputs.get(operation.operation_id, {})
-        if not isinstance(supplied, Mapping):
-            supplied = {}
-        entry_point = str(
-            supplied.get("entry_point")
-            or (
-                "campaign_context"
-                if "*" in operation.entry_points
-                else operation.entry_points[0]
+        raw_contexts = operation_inputs.get(operation.operation_id, {})
+        if isinstance(raw_contexts, Mapping):
+            contexts: tuple[Mapping[str, Any], ...] = (raw_contexts,)
+        elif isinstance(raw_contexts, Sequence) and not isinstance(
+            raw_contexts, (str, bytes, bytearray)
+        ):
+            contexts = tuple(
+                item for item in raw_contexts if isinstance(item, Mapping)
+            ) or ({},)
+        else:
+            contexts = ({},)
+
+        for supplied in contexts:
+            entry_point = str(
+                supplied.get("entry_point")
+                or (
+                    "campaign_context"
+                    if "*" in operation.entry_points
+                    else operation.entry_points[0]
+                )
             )
-        )
-        plan = build_operation_plan(
-            engagement=engagement,
-            operation_id=operation.operation_id,
-            entry_point=entry_point,
-            inputs=supplied,
-            evidence=evidence,
-            verified_evidence=verified_evidence,
-        )
-        candidates.append({
-            "operation_id": operation.operation_id,
-            "title": operation.title,
-            "domain": operation.domain,
-            "phase": operation.phase,
-            "entry_point": entry_point,
-            "status": plan["status"],
-            "missing_prerequisites": plan["missing_prerequisites"],
-            "operator_input_requests": plan["operator_input_requests"],
-            "suggested_branches": plan["suggested_branches"],
-            "forward_candidates": plan["forward_candidates"],
-            "expected_evidence": plan["expected_evidence"],
-            "automatic_execution": False,
-            "plan": plan,
-        })
+            plan = build_operation_plan(
+                engagement=engagement,
+                operation_id=operation.operation_id,
+                entry_point=entry_point,
+                inputs=supplied,
+                evidence=evidence,
+                verified_evidence=verified_evidence,
+            )
+            serialized_context = json.dumps(
+                dict(supplied),
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=True,
+                default=str,
+            )
+            context_key = hashlib.sha256(
+                serialized_context.encode("utf-8")
+            ).hexdigest()
+            candidates.append({
+                "operation_id": operation.operation_id,
+                "title": operation.title,
+                "domain": operation.domain,
+                "phase": operation.phase,
+                "entry_point": entry_point,
+                "context_key": context_key,
+                "status": plan["status"],
+                "missing_prerequisites": plan["missing_prerequisites"],
+                "operator_input_requests": plan["operator_input_requests"],
+                "suggested_branches": plan["suggested_branches"],
+                "forward_candidates": plan["forward_candidates"],
+                "expected_evidence": plan["expected_evidence"],
+                "automatic_execution": False,
+                "plan": plan,
+            })
 
     status_order = {
         "ready_for_analysis": 0,
