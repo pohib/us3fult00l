@@ -651,6 +651,37 @@ _RU = {
     "Operation": "Операция", "Phase": "Этап", "Entry point": "Начальная точка",
     "Required operator inputs": "Обязательные входные данные",
     "Preview plan": "Предпросмотр плана", "Save plan": "Сохранить план",
+    "Preview manual command": "Предпросмотр команды для ручного запуска",
+    "Import operator output": "Импортировать результат оператора",
+    "READ-ONLY MANUAL COMMAND": "РУЧНОЙ РЕЖИМ — ТОЛЬКО ЧТЕНИЕ",
+    "Scope mode": "Режим области тестирования",
+    "Assessment profile": "Профиль тестирования",
+    "Exact argv": "Точные аргументы",
+    "APTT will not launch this process. Run the command independently, then import its stdout and optional stderr.": (
+        "APTT не запускает этот процесс. Выполните команду самостоятельно, затем импортируйте stdout и stderr."
+    ),
+    "Manual command preview is ready; no process was started.": (
+        "Команда подготовлена; процесс не запускался."
+    ),
+    "Manual operator import": "Импорт результата ручного запуска",
+    "Paste stdout or select its file; stderr is optional.": (
+        "Вставьте stdout или выберите файл; stderr необязателен."
+    ),
+    "Ready to import operator-supplied output; no tool will be launched.": (
+        "Готов к импорту результата оператора; инструменты запускаться не будут."
+    ),
+    "Operator stderr (optional)": "stderr оператора (необязательно)",
+    "Preview an operation plan before preparing a manual command.": (
+        "Сначала сформируйте план операции, затем подготовьте команду."
+    ),
+    "This Core-only operation has no external command to execute.": (
+        "Эта операция выполняется средствами Core и не требует внешней команды."
+    ),
+    "Manual command preview failed": "Не удалось подготовить ручную команду",
+    "Enter the operation target before preparing a manual command.": (
+        "Укажите цель операции перед подготовкой команды."
+    ),
+    "Preview a manual command first.": "Сначала подготовьте команду для ручного запуска.",
     "Saved plan history": "История сохранённых планов",
     "Refresh history": "Обновить историю", "Task handoff": "Передача в менеджер задач",
     "Create Task from ready plan": "Создать задачу из готового плана",
