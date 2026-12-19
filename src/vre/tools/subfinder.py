@@ -6,7 +6,7 @@ import json
 import re
 from dataclasses import dataclass
 
-from vre.application.tool_profiles import ToolOptionProfileStore
+from vre.application.tool_profiles import ToolOptionProfileStore, validate_tool_additional_args
 from vre.core.assets import normalize_asset_value
 from vre.tools.adapter import (
     ProcessResult,
@@ -79,6 +79,11 @@ class SubfinderAdapter:
             value = resolved.get(key)
             if value is not None:
                 args.extend((flag, str(value)))
+        additional = validate_tool_additional_args(
+            "subfinder",
+            str(resolved.get("additional_args", "[]")),
+        )
+        args.extend(additional)
         return ToolCommand(
             executable=executable_path or self.binary_name,
             args=tuple(args),
