@@ -5617,3 +5617,64 @@ def test_tui_help_documents_all_global_shortcuts_and_sidebar_workspaces(tmp_path
             assert "боковую панель" in content
 
     asyncio.run(scenario())
+
+
+def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> None:
+    project = SimpleNamespace(
+        project_id="discovery-project",
+        name="Discovery project",
+        status="active",
+        description="",
+    )
+    engagement = SimpleNamespace(
+        engagement_id="00000000-0000-0000-0000-000000000001",
+        project_id=project.project_id,
+        name="Discovery campaign",
+        status="active",
+        objective="",
+        assessment_profile="black_box",
+        operating_mode="manual",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+        model_dump=lambda mode="python": {
+            "engagement_id": "00000000-0000-0000-0000-000000000001",
+            "assessment_profile": "black_box",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+            "stealth_strategy": {},
+            "stealth_strategy_version": 1,
+        },
+    )
+    context = _ContextService({"discovery-project": project})
+    context.project = project
+    context.engagement = engagement
+    app = OperatorWorkspaceApp(
+        context_service=context,
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        asset_loader=lambda _engagement_id: [
+            {
+                "asset": {
+                    "asset_id": "00000000-0000-0000-0000-000000000002",
+                    "asset_type": "ip_address",
+                    "canonical_value": "192.0.2.10",
+                    "created_at": "2026-12-19T10:00:00+00:00",
+                },
+                "observation_count": 0,
+            }
+        ],
+        engagement_observation_loader=lambda _engagement_id: [],
+        relationship_loader=lambda _engagement_id: [],
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)):
+            app._refresh_campaign_discovery()
+            actions = app.query_one("#campaign-discovery-actions-table", DataTable)
+            assert actions.row_count > 0
+            action_id = next(iter(app._campaign_discovery_actions_by_id))
+            app._select_campaign_discovery_action(action_id)
+            assert app.query_one("#campaign-discovery-open", Button).disabled is False
+            assert app.selected_campaign_discovery_action_id == action_id
+
+    asyncio.run(scenario())

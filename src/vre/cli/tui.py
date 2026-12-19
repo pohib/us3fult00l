@@ -121,6 +121,32 @@ _RU = {
     "Evidence context JSON": "Контекст доказательства JSON",
     "Attack Paths": "Пути атаки",
     "Attack Graph": "Граф атак",
+    "Campaign discovery": "Разведка кампании",
+    "Assets": "Активы",
+    "Classified": "Классифицировано",
+    "Coverage gaps": "Пробелы покрытия",
+    "Next actions": "Следующие действия",
+    "Campaign operations": "Операции кампании",
+    "Asset": "Актив",
+    "Stage": "Этап",
+    "Reason": "Причина",
+    "Entry points": "Точки входа",
+    "Evidence references": "Ссылки на доказательства",
+    "Planner review required": "Требуется проверка Planner",
+    "Select a candidate first.": "Сначала выберите кандидата.",
+    "Refresh campaign discovery": "Обновить разведку кампании",
+    "Open selected operation": "Открыть выбранную операцию",
+    "Select a candidate to inspect evidence and open it in Core Planner.": (
+        "Выберите операцию, чтобы проверить доказательства и открыть её в Core Planner."
+    ),
+    "Campaign discovery could not be refreshed": "Не удалось обновить разведку кампании",
+    "Campaign discovery refreshed.": "Разведка кампании обновлена.",
+    "The selected operation has no mapped lifecycle stage.": (
+        "Для выбранной операции не найден соответствующий этап жизненного цикла."
+    ),
+    "The selected operation is no longer registered for this stage.": (
+        "Выбранная операция больше не зарегистрирована для этого этапа."
+    ),
     "Build engagement report": "Собрать отчёт кампании",
     "Export engagement report": "Экспортировать отчёт кампании",
     "Engagement report": "Отчёт кампании",
@@ -1936,6 +1962,7 @@ class OperatorWorkspaceApp(App[None]):
         asset_adder: Callable[..., Any] | None = None,
         asset_loader: Callable[[str], Sequence[Any]] | None = None,
         observation_loader: Callable[[str, str], Sequence[Any]] | None = None,
+        engagement_observation_loader: Callable[[str], Sequence[Any]] | None = None,
         asset_relationship_adder: Callable[..., Any] | None = None,
         relationship_loader: Callable[..., Sequence[Any]] | None = None,
         attack_path_claim_creator: Callable[..., Any] | None = None,
@@ -2067,6 +2094,7 @@ class OperatorWorkspaceApp(App[None]):
             list_core_operation_plans,
             list_core_operation_task_results,
             list_core_task_artifact_reviews,
+            list_engagement_asset_observations,
             list_engagement_attack_path_claims,
             list_engagement_evidence_records,
             list_engagement_stealth_strategy_events,
@@ -2111,6 +2139,9 @@ class OperatorWorkspaceApp(App[None]):
         self.asset_adder = asset_adder or add_asset_observation
         self.asset_loader = asset_loader or list_assets
         self.observation_loader = observation_loader or list_asset_observations
+        self.engagement_observation_loader = (
+            engagement_observation_loader or list_engagement_asset_observations
+        )
         self.asset_relationship_adder = asset_relationship_adder or add_asset_relationship
         self.relationship_loader = relationship_loader or list_asset_relationships
         self.attack_path_claim_creator = attack_path_claim_creator or create_attack_path_claim
@@ -2135,6 +2166,9 @@ class OperatorWorkspaceApp(App[None]):
         self._attack_graph_edges_by_id: dict[str, Any] = {}
         self._attack_graph_paths_by_id: dict[str, Any] = {}
         self._attack_graph_evidence_by_id: dict[str, Any] = {}
+        self._campaign_discovery_snapshot: dict[str, Any] | None = None
+        self._campaign_discovery_actions_by_id: dict[str, dict[str, Any]] = {}
+        self.selected_campaign_discovery_action_id: str | None = None
         self._attack_path_relationships_by_id: dict[str, Any] = {}
         self._attack_path_assets_by_id: dict[str, Any] = {}
         self._attack_path_draft_relationships: list[Any] = []
@@ -3604,6 +3638,35 @@ class OperatorWorkspaceApp(App[None]):
                             variant="primary",
                         )
                     yield Static("", id="attack-graph-summary", classes="view-panel")
+                    yield Label(
+                        self._tr("Campaign discovery"),
+                        id="campaign-discovery-title",
+                        classes="section-title",
+                    )
+                    yield Static("", id="campaign-discovery-summary", classes="view-panel")
+                    with Horizontal(classes="workflow-actions"):
+                        yield Button(
+                            self._tr("Refresh campaign discovery"),
+                            id="campaign-discovery-refresh",
+                        )
+                        yield Button(
+                            self._tr("Open selected operation"),
+                            id="campaign-discovery-open",
+                            variant="primary",
+                            disabled=True,
+                        )
+                    yield DataTable(id="campaign-discovery-coverage-table")
+                    yield DataTable(
+                        id="campaign-discovery-actions-table",
+                        cursor_type="row",
+                    )
+                    yield Static(
+                        self._tr(
+                            "Select a candidate to inspect evidence and open it in Core Planner."
+                        ),
+                        id="campaign-discovery-details",
+                        classes="view-panel",
+                    )
                     yield Label(self._tr("Nodes"), id="attack-graph-nodes-title",
                         classes="section-title")
                     yield DataTable(id="attack-graph-nodes-table", cursor_type="row")
@@ -4501,6 +4564,12 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#attack-path-draft-table", DataTable).add_columns(
             "#", "From", "Relationship", "To"
         )
+        self.query_one("#campaign-discovery-coverage-table", DataTable).add_columns(
+            "Asset type", "Asset", "Domain", "Coverage", "Gap"
+        )
+        self.query_one("#campaign-discovery-actions-table", DataTable).add_columns(
+            "Stage", "Operation", "Asset", "Operation ID"
+        )
         self.query_one("#attack-graph-nodes-table", DataTable).add_columns(
             "Asset type", "Asset", "Observations"
         )
@@ -4747,6 +4816,8 @@ class OperatorWorkspaceApp(App[None]):
             self._show_access_context_history(self.selected_access_context_id)
         elif event.data_table.id == "attack-path-table":
             self._select_attack_path(str(event.row_key.value))
+        elif event.data_table.id == "campaign-discovery-actions-table":
+            self._select_campaign_discovery_action(str(event.row_key.value))
         elif event.data_table.id == "attack-graph-nodes-table":
             self._select_attack_graph_node(str(event.row_key.value))
         elif event.data_table.id == "attack-graph-edges-table":
@@ -9031,6 +9102,10 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_attack_graph()
         elif button_id == "attack-graph-refresh":
             self._refresh_attack_graph()
+        elif button_id == "campaign-discovery-refresh":
+            self._refresh_campaign_discovery()
+        elif button_id == "campaign-discovery-open":
+            self._open_selected_campaign_discovery_action()
         elif button_id == "attack-graph-apply-filters":
             self._apply_attack_graph_filters()
         elif button_id == "nav-findings":
@@ -10202,7 +10277,139 @@ class OperatorWorkspaceApp(App[None]):
             + json.dumps(record, ensure_ascii=False, indent=2, default=str)
         )
 
+    def _refresh_campaign_discovery(self) -> None:
+        coverage_table = self.query_one("#campaign-discovery-coverage-table", DataTable)
+        actions_table = self.query_one("#campaign-discovery-actions-table", DataTable)
+        details = self.query_one("#campaign-discovery-details", Static)
+        coverage_table.clear()
+        actions_table.clear()
+        self._campaign_discovery_actions_by_id = {}
+        self.selected_campaign_discovery_action_id = None
+        self.query_one("#campaign-discovery-open", Button).disabled = True
+        engagement_id = self._require_active_engagement()
+        if engagement_id is None or self.active_engagement is None:
+            self._campaign_discovery_snapshot = None
+            self.query_one("#campaign-discovery-summary", Static).update(
+                self._tr("No active Engagement is selected.")
+            )
+            details.update("")
+            return
+        try:
+            from vre.core.campaign_discovery import build_campaign_discovery_snapshot
+
+            snapshot = build_campaign_discovery_snapshot(
+                engagement=self.active_engagement.model_dump(mode="python"),
+                assets=list(self.asset_loader(engagement_id)),
+                observations=list(self.engagement_observation_loader(engagement_id)),
+                relationships=list(self.relationship_loader(engagement_id)),
+            )
+        except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
+            self._campaign_discovery_snapshot = None
+            self.query_one("#campaign-discovery-summary", Static).update(
+                f"{self._tr('Campaign discovery could not be refreshed')}: {exc}"
+            )
+            details.update("")
+            return
+
+        self._campaign_discovery_snapshot = snapshot
+        summary = snapshot["summary"]
+        self.query_one("#campaign-discovery-summary", Static).update(
+            f"{self._tr('Assets')}: {summary['asset_count']} · "
+            f"{self._tr('Classified')}: {summary['classified_asset_count']} · "
+            f"{self._tr('Coverage gaps')}: {summary['coverage_gap_count']} · "
+            f"{self._tr('Next actions')}: {summary['asset_operation_candidate_count']} · "
+            f"{self._tr('Campaign operations')}: "
+            f"{summary['campaign_operation_count']} "
+            f"({summary['campaign_ready_operation_count']} ready)"
+        )
+        for item in snapshot["coverage"]:
+            coverage_table.add_row(
+                str(item["asset_type"]),
+                str(item["asset_id"])[:8],
+                str(item["domain"] or "unknown"),
+                str(item["status"]),
+                str(item["gap_type"] or "—"),
+                key=str(item["asset_id"]),
+            )
+        for item in snapshot["next_actions"]:
+            action_id = str(item["action_id"])
+            self._campaign_discovery_actions_by_id[action_id] = item
+            actions_table.add_row(
+                str(item["phase"]),
+                str(item["title"]),
+                str(item["asset_id"])[:8],
+                str(item["operation_id"]),
+                key=action_id,
+            )
+        details.update(
+            self._tr(
+                "Select a candidate to inspect evidence and open it in Core Planner."
+            )
+        )
+        self._set_notice(self._tr("Campaign discovery refreshed."))
+
+    def _select_campaign_discovery_action(self, action_id: str) -> None:
+        action = self._campaign_discovery_actions_by_id.get(action_id)
+        if action is None:
+            return
+        self.selected_campaign_discovery_action_id = action_id
+        evidence_refs = action.get("evidence_refs", [])
+        matched = action.get("matched_entry_points", [])
+        details = (
+            f"{action.get('title')} · {action.get('operation_id')}\n"
+            f"{self._tr('Asset')}: {action.get('asset_id')} "
+            f"({action.get('asset_type')})\n"
+            f"{self._tr('Stage')}: {action.get('phase')}\n"
+            f"{self._tr('Reason')}: {action.get('reason')}\n"
+            f"{self._tr('Entry points')}: {', '.join(map(str, matched)) or '—'}\n"
+            f"{self._tr('Evidence references')}: "
+            f"{', '.join(map(str, evidence_refs)) or '—'}\n"
+            f"{self._tr('Planner review required')}: yes"
+        )
+        self.query_one("#campaign-discovery-details", Static).update(details)
+        self.query_one("#campaign-discovery-open", Button).disabled = False
+
+    def _open_selected_campaign_discovery_action(self) -> None:
+        action = self._campaign_discovery_actions_by_id.get(
+            self.selected_campaign_discovery_action_id or ""
+        )
+        if action is None:
+            self._set_notice(self._tr("Select a candidate first."))
+            return
+        phase_to_stage = {
+            "lateral_movement_research": "lateral_movement_pivot_research",
+        }
+        stage_id = phase_to_stage.get(str(action.get("phase")), str(action.get("phase")))
+        stage = next(
+            (item for item in _ASSESSMENT_STAGES if item["stage_id"] == stage_id),
+            None,
+        )
+        if stage is None:
+            self._set_notice("The selected operation has no mapped lifecycle stage.")
+            return
+        self._select_assessment_stage(stage_id)
+        operation_id = str(action.get("operation_id") or "")
+        stage_operation = self.query_one("#stage-operation", Select)
+        available = _stage_operation_records(stage, self.operation_loader())
+        if operation_id not in {
+            str(item["operation_id"]) for item in available
+        }:
+            self._set_notice("The selected operation is no longer registered for this stage.")
+            return
+        stage_operation.value = operation_id
+        self._open_selected_stage_operation()
+        matched = action.get("matched_entry_points", [])
+        if matched:
+            entry_point = str(matched[0])
+            self.query_one("#planner-entry-point", Select).value = entry_point
+            self._configure_planner_operation()
+        self._set_notice(
+            "Core Planner opened with the selected asset entry point. "
+            "Review inputs and verified Evidence before saving a plan."
+        )
+
     def _refresh_attack_graph(self) -> None:
+        self._refresh_campaign_discovery()
         nodes_table = self.query_one("#attack-graph-nodes-table", DataTable)
         edges_table = self.query_one("#attack-graph-edges-table", DataTable)
         paths_table = self.query_one("#attack-graph-paths-table", DataTable)
