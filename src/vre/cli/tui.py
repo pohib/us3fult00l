@@ -7833,6 +7833,7 @@ class OperatorWorkspaceApp(App[None]):
             TaskStatus.QUEUED: [TaskAction.CANCEL],
             TaskStatus.RUNNING: [TaskAction.CANCEL],
             TaskStatus.FAILED: [TaskAction.RETRY, TaskAction.CANCEL],
+            TaskStatus.BLOCKED: [TaskAction.RETRY, TaskAction.CANCEL],
         }.get(task.status, [])
         action_select = self.query_one("#tasks-action", Select)
         self._set_select_options_preserving_value(
