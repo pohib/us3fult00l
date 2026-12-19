@@ -302,7 +302,7 @@ class TaskWorker:
                     actor=self.config.worker_id,
                     worker_id=self.config.worker_id,
                     expected_attempt=task.attempt,
-                    error=f"Execution-time policy denied launch: {exc}"[:4000],
+                    error=f"Execution preflight failed: {exc}"[:4000],
                 )
             except ValueError:
                 return
