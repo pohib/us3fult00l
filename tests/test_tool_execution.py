@@ -364,7 +364,7 @@ def test_service_detection_preflights_each_port_and_scans_all_discovered_ports(
     assert result.scanned_ports == (22, 443)
     assert result.denied_ports[0][0] == 22
     assert result.process is not None and result.process.exit_code == 0
-    assert gate.calls == 1
+    assert gate.calls == 2
     assert {context.port for context in gate.contexts} == {22, 443}
     assert result.parsed is not None
     assert result.parsed.source_name.startswith("nmap-service-detection-")
@@ -396,7 +396,7 @@ def test_service_detection_scans_all_ports_when_scope_decisions_are_denied(monke
     assert result.parsed is not None
     assert result.scanned_ports == (22, 443)
     assert {port for port, _ in result.denied_ports} == {22, 443}
-    assert gate.calls == 1
+    assert gate.calls == 2
     assert {context.port for context in gate.contexts} == {22, 443}
 
 
