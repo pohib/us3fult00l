@@ -3682,7 +3682,7 @@ def run_shell(
 
     dispatch = shell_dispatch
     tree = _command_tree(parser)
-    tree.setdefault("manual", None)
+    tree.setdefault("manual", {}).setdefault("submit", None)
     tree.setdefault("use", {}).update({
         "stage": None, "operation": None, "tool": None, "back": None,
     })
@@ -3722,7 +3722,11 @@ def run_shell(
             if context_label:
                 prompt_parts.append(("class:context", f"[{context_label}]"))
             prompt_parts.append(("class:prompt.separator", " > "))
-            raw = session.prompt(prompt_parts)
+            if initial_command is not None:
+                raw = initial_command
+                initial_command = None
+            else:
+                raw = session.prompt(prompt_parts)
         except KeyboardInterrupt:
             # Ctrl+C clears the current input line; only Ctrl+D exits the shell.
             print()
