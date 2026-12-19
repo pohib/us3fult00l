@@ -5488,3 +5488,64 @@ def test_textual_manual_import_accepts_stderr_without_stdout() -> None:
             assert app._manual_import_context is None
 
     asyncio.run(scenario())
+
+
+
+def test_textual_task_manager_diagnoses_retained_stderr_artifact() -> None:
+    async def scenario() -> None:
+        from vre.core.tasks import TaskStatus
+
+        engagement = SimpleNamespace(
+            engagement_id="task-stderr-engagement",
+            name="Nmap timeout reproduction",
+            status="active",
+        )
+        context = _ContextService()
+        context.engagement = engagement
+        task = SimpleNamespace(
+            task_id="task-stderr-1",
+            engagement_id=engagement.engagement_id,
+            task_type="network_discovery",
+            target="192.168.1.103",
+            status=TaskStatus.FAILED,
+            tool_id="nmap",
+            action="active_scanning",
+            attempt=1,
+            created_by="operator",
+            input={"profile": "quick_tcp"},
+            worker_id=None,
+            lease_expires_at=None,
+            heartbeat_at=None,
+            error="Process exited with status 1.",
+            started_at=None,
+            finished_at=None,
+            updated_at="2026-12-19T00:00:00Z",
+            result=None,
+        )
+        app = OperatorWorkspaceApp(context_service=context)
+        app.task_loader = lambda _engagement_id, *, limit: [task]
+        app.task_getter = lambda task_id: task if task_id == task.task_id else None
+        app.task_events_loader = lambda _task_id, *, limit: []
+        app.task_artifacts_loader = lambda _task_id: [
+            {
+                "artifact_id": "stderr-artifact",
+                "name": "nmap-attempt-1.partial.stderr.txt",
+                "media_type": "text/plain",
+                "size_bytes": 48,
+                "attempt": 1,
+                "sha256": "c" * 64,
+            }
+        ]
+        app.task_artifact_getter = lambda _task_id, artifact_id: (
+            {"content": b"WARNING: Host seems down; verify reachability."}
+            if artifact_id == "stderr-artifact" else None
+        )
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.click("#nav-tasks")
+            await pilot.pause()
+            detail = str(app.query_one("#tasks-detail", Static).render())
+            assert "192.168.1.103" in detail
+            assert "discovery response filtering" in detail
+            assert "verify routing" in detail
+
+    asyncio.run(scenario())
