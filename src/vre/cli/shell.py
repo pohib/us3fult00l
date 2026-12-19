@@ -177,42 +177,253 @@ def _command_tree(
             help_tree.update({"update": None, "self-update": None, "back": None})
         operations_tree = result.get("operations")
         if isinstance(operations_tree, dict):
-            operations_tree.update({"status": None, "watch": None})
+            operations_tree.update({
+                "configure": None,
+                "status": None,
+                "watch": None,
+            })
     return result
 
 
 
 class _TaskAwareCompleter(Completer):
-    """Combine the regular command grammar with live, workspace-aware Task IDs."""
+    """Combine CLI grammar with live, context-aware workspace ID suggestions."""
 
     _TASK_ACTIONS = {
         "show", "open", "results", "events", "artifacts", "export",
         "start", "approve", "cancel", "retry", "review", "refresh",
     }
+    _FLAG_ENTITIES = {
+        "--project-id": "project",
+        "--engagement-id": "engagement",
+        "--task-id": "task",
+        "--operation-id": "operation",
+        "--plan-id": "plan",
+        "--finding-id": "finding",
+        "--asset-id": "asset",
+        "--source-asset-id": "asset",
+        "--target-asset-id": "asset",
+        "--terminal-asset-id": "asset",
+        "--relationship-id": "relationship",
+        "--artifact-id": "artifact",
+        "--subject-id": "subject",
+        "--supersedes-id": "evidence",
+    }
+    _POSITIONAL_ENTITIES = {
+        ("projects", "show"): "project",
+        ("projects", "set-status"): "project",
+        ("engagements", "show"): "engagement",
+        ("engagements", "set-status"): "engagement",
+        ("engagements", "set-stealth-strategy"): "engagement",
+        ("engagements", "stealth-history"): "engagement",
+        ("findings", "set-status"): "finding",
+        ("findings", "events"): "finding",
+        ("recommendations", "set-status"): "recommendation",
+        ("assets", "show"): "asset",
+        ("assets", "observations"): "asset",
+        ("assets", "show-kubernetes-analysis"): "analysis",
+        ("history", "show"): "report",
+        ("history", "compare"): "report",
+        ("paths", "show"): "claim",
+        ("paths", "evaluate"): "claim",
+        ("poc", "show"): "poc",
+        ("poc", "revise"): "poc",
+        ("poc", "validate"): "poc",
+        ("operations", "configure"): "operation",
+    }
 
     def __init__(self, command_tree: dict[str, object], stage_id_provider) -> None:
         self._static = NestedCompleter.from_nested_dict(command_tree)
         self._stage_id_provider = stage_id_provider
+        self._values_cache: dict[
+            tuple[str, str | None, str | None],
+            tuple[float, list[tuple[str, str]]],
+        ] = {}
 
-    def get_completions(self, document, complete_event):
-        yield from self._static.get_completions(document, complete_event)
-        match = re.search(
-            r"(?:^|\s)(?:task|tasks)\s+([a-z_-]+)\s+([^\s]*)$",
-            document.text_before_cursor,
-            re.IGNORECASE,
+    @staticmethod
+    def _record_value(record: object, key: str, default: Any = None) -> Any:
+        if isinstance(record, dict):
+            return record.get(key, default)
+        return getattr(record, key, default)
+
+    @staticmethod
+    def _nested_value(
+        record: object, outer: str, inner: str, default: Any = None
+    ) -> Any:
+        return _TaskAwareCompleter._record_value(
+            _TaskAwareCompleter._record_value(record, outer), inner, default
         )
-        if match is None or match.group(1).casefold() not in self._TASK_ACTIONS:
-            return
-        prefix = match.group(2).casefold()
-        try:
-            from vre.application.context import WorkspaceContextService
-            from vre.storage import list_tasks
 
-            engagement = WorkspaceContextService().restore().engagement
-            if engagement is None:
-                return
-            tasks = list_tasks(str(engagement.engagement_id), limit=500)
-            stage_id = self._stage_id_provider()
+    @staticmethod
+    def _status_label(status: object) -> str:
+        return str(getattr(status, "value", status or "unknown"))
+
+    @staticmethod
+    def _option_value(tokens: list[str], option: str) -> str | None:
+        for index, token in enumerate(tokens):
+            if token == option and index + 1 < len(tokens):
+                return tokens[index + 1]
+            if token.startswith(option + "="):
+                return token.split("=", 1)[1]
+        return None
+
+    def _completion_request(
+        self, before_cursor: str
+    ) -> tuple[str, str, int, str | None] | None:
+        if before_cursor and before_cursor[-1].isspace():
+            context_text = before_cursor
+            current_token = ""
+        else:
+            match = re.search(r"([^\s]*)$", before_cursor)
+            current_token = match.group(1) if match else ""
+            context_text = before_cursor[:match.start(1)] if match else before_cursor
+        try:
+            tokens = shlex.split(context_text)
+        except ValueError:
+            tokens = context_text.split()
+
+        flag = None
+        prefix = current_token
+        if current_token.startswith("--") and "=" in current_token:
+            flag, prefix = current_token.split("=", 1)
+        elif current_token.startswith("--"):
+            return None
+        elif tokens and tokens[-1] in self._FLAG_ENTITIES:
+            flag = tokens[-1]
+
+        if flag in self._FLAG_ENTITIES:
+            entity = self._FLAG_ENTITIES[flag]
+            if entity == "subject":
+                subject_kind = self._option_value(tokens, "--subject-kind")
+                entity = {
+                    "asset": "asset",
+                    "finding": "finding",
+                    "relationship": "relationship",
+                    "path_claim": "claim",
+                }.get(subject_kind or "", "")
+            if entity:
+                return entity, prefix, -len(prefix), None
+            return None
+
+        if len(tokens) >= 4 and (
+            tokens[0].casefold() == "stage"
+            and tokens[2].casefold() == "task"
+            and tokens[3].casefold() in self._TASK_ACTIONS
+        ):
+            return "task", prefix, -len(prefix), tokens[1]
+        if (
+            len(tokens) >= 2
+            and tokens[0].casefold() in {"task", "tasks"}
+            and tokens[1].casefold() in self._TASK_ACTIONS
+        ):
+            return "task", prefix, -len(prefix), None
+
+        if len(tokens) >= 2:
+            command = tokens[0].casefold()
+            action = tokens[1].casefold()
+            entity = self._POSITIONAL_ENTITIES.get((command, action))
+            if entity:
+                return entity, prefix, -len(prefix), None
+        if (
+            len(tokens) == 3
+            and tokens[0].casefold() == "tools"
+            and tokens[1].casefold() == "presets"
+            and tokens[2].casefold() in {"list", "save", "use", "delete"}
+        ):
+            return "tool", prefix, -len(prefix), None
+        return None
+
+    def _workspace_values(
+        self,
+        entity: str,
+        *,
+        stage_id: str | None,
+        engagement_id: str | None,
+    ) -> list[tuple[str, str]]:
+        from vre.storage import (
+            get_engagement_findings,
+            get_engagement_recommendations,
+            list_asset_relationships,
+            list_assets,
+            list_core_operation_plans,
+            list_engagement_attack_path_claims,
+            list_engagement_evidence_records,
+            list_engagements,
+            list_kubernetes_assessment_analyses,
+            list_reports,
+            list_projects,
+            list_task_artifacts,
+            list_tasks,
+        )
+
+        def values(records, id_getter, label_getter):
+            result = []
+            for record in records:
+                identifier = id_getter(record)
+                if identifier:
+                    result.append((str(identifier), str(label_getter(record) or "")))
+            return result
+
+        if entity == "project":
+            return values(
+                list_projects(),
+                lambda item: self._record_value(item, "project_id"),
+                lambda item: self._record_value(item, "name", "Project"),
+            )
+        if entity == "engagement":
+            return values(
+                list_engagements(),
+                lambda item: self._record_value(item, "engagement_id"),
+                lambda item: (
+                    f"{self._record_value(item, 'name', 'Engagement')} · "
+                    f"{self._record_value(item, 'status', 'unknown')}"
+                ),
+            )
+
+        if entity == "report":
+            return values(
+                list_reports(limit=200, engagement_id=engagement_id),
+                lambda item: self._record_value(item, "id"),
+                lambda item: (
+                    f"{self._record_value(item, 'parser', 'report')} · "
+                    f"{self._record_value(item, 'finding_count', 0)} findings"
+                ),
+            )
+        if entity == "analysis":
+            return values(
+                list_kubernetes_assessment_analyses(engagement_id, limit=500),
+                lambda item: self._record_value(item, "analysis_id"),
+                lambda item: (
+                    f"cluster {self._record_value(item, 'cluster_id', 'unknown')} · "
+                    f"{self._record_value(item, 'created_at', '')}"
+                ),
+            )
+        if entity == "tool":
+            from vre.tools.registry import create_default_tool_registry
+
+            return values(
+                create_default_tool_registry().list(),
+                lambda item: self._record_value(item, "tool_id"),
+                lambda item: self._record_value(item, "name", "Tool"),
+            )
+        if entity == "operation":
+            from vre.core.operations import list_core_operations, list_stage_operations
+
+            operations = (
+                list_stage_operations(stage_id)
+                if stage_id else list_core_operations()
+            )
+            return values(
+                operations,
+                lambda item: self._record_value(item, "operation_id"),
+                lambda item: self._record_value(item, "title", "Core operation"),
+            )
+
+        if engagement_id is None:
+            return []
+
+        if entity == "task":
+            tasks = list_tasks(engagement_id, limit=500)
             if stage_id:
                 from vre.core.operations import list_stage_operations
 
@@ -229,17 +440,163 @@ class _TaskAwareCompleter(Completer):
                             item.input["aptt_core_operation"].get("operation_id", "")
                         ) in operation_ids
                     ]
+            return values(
+                tasks,
+                lambda item: self._record_value(item, "task_id"),
+                lambda item: (
+                    f"{self._record_value(item, 'target', 'target unknown')} · "
+                    f"{self._record_value(item, 'tool_id', 'tool unknown')} · "
+                    f"{self._status_label(self._record_value(item, 'status'))}"
+                ),
+            )
+        if entity == "plan":
+            return values(
+                list_core_operation_plans(engagement_id, limit=500),
+                lambda item: self._record_value(item, "plan_id"),
+                lambda item: (
+                    f"{self._record_value(item, 'operation_id', 'operation unknown')} · "
+                    f"{self._record_value(item, 'status', 'unknown')}"
+                ),
+            )
+        if entity == "finding":
+            return values(
+                get_engagement_findings(engagement_id),
+                lambda item: self._record_value(item, "finding_id"),
+                lambda item: (
+                    f"{self._nested_value(item, 'finding', 'title', 'Finding')} · "
+                    f"{self._nested_value(item, 'finding', 'target', '')}"
+                ),
+            )
+        if entity == "recommendation":
+            return values(
+                get_engagement_recommendations(engagement_id),
+                lambda item: self._record_value(item, "recommendation_id"),
+                lambda item: (
+                    f"{self._nested_value(item, 'recommendation', 'title', 'Recommendation')} · "
+                    f"{self._status_label(self._record_value(item, 'status'))}"
+                ),
+            )
+        if entity == "asset":
+            assets = list_assets(engagement_id)
+            return values(
+                assets,
+                lambda item: self._record_value(
+                    self._record_value(item, "asset"), "asset_id"
+                ),
+                lambda item: (
+                    f"{self._nested_value(item, 'asset', 'asset_type', 'asset')} · "
+                    f"{self._nested_value(item, 'asset', 'canonical_value', 'unknown')}"
+                ),
+            )
+        if entity == "relationship":
+            return values(
+                list_asset_relationships(engagement_id),
+                lambda item: self._record_value(item, "relationship_id"),
+                lambda item: (
+                    f"{self._record_value(item, 'relationship_type', 'relationship')} · "
+                    f"{str(self._record_value(item, 'source_asset_id', ''))[:8]} → "
+                    f"{str(self._record_value(item, 'target_asset_id', ''))[:8]}"
+                ),
+            )
+        if entity == "claim":
+            return values(
+                list_engagement_attack_path_claims(engagement_id),
+                lambda item: self._record_value(item, "claim_id"),
+                lambda item: (
+                    f"{self._record_value(item, 'impact_objective', 'path claim')} · "
+                    f"{str(self._record_value(item, 'source_asset_id', ''))[:8]} → "
+                    f"{str(self._record_value(item, 'terminal_asset_id', ''))[:8]}"
+                ),
+            )
+        if entity == "evidence":
+            return values(
+                list_engagement_evidence_records(engagement_id, limit=500),
+                lambda item: self._record_value(item, "record_id"),
+                lambda item: (
+                    f"{self._record_value(item, 'subject_kind', 'subject')} · "
+                    f"{self._record_value(item, 'evidence_kind', 'evidence')} · "
+                    f"{self._record_value(item, 'outcome', 'unknown')}"
+                ),
+            )
+        if entity == "artifact":
+            artifacts = []
+            for task in list_tasks(engagement_id, limit=50):
+                artifacts.extend(list_task_artifacts(str(task.task_id)))
+                if len(artifacts) >= 500:
+                    break
+            return values(
+                artifacts[:500],
+                lambda item: self._record_value(item, "artifact_id"),
+                lambda item: (
+                    f"{self._record_value(item, 'name', 'artifact')} · "
+                    f"task {str(self._record_value(item, 'task_id', ''))[:8]}"
+                ),
+            )
+        if entity == "poc":
+            from vre.poc_engine import list_pocs
+
+            return values(
+                list_pocs(engagement_id=engagement_id, limit=500),
+                lambda item: self._record_value(item, "poc_id"),
+                lambda item: (
+                    f"{self._record_value(item, 'title', 'PoC')} · "
+                    f"{self._record_value(item, 'status', 'draft')}"
+                ),
+            )
+        return []
+
+    def get_completions(self, document, complete_event):
+        yield from self._static.get_completions(document, complete_event)
+        request = self._completion_request(document.text_before_cursor)
+        if request is None:
+            return
+        entity, prefix, start_position, stage_override = request
+        try:
+            from vre.application.context import WorkspaceContextService
+
+            workspace = WorkspaceContextService().restore()
+            engagement = self._record_value(workspace, "engagement")
+            engagement_id = self._record_value(
+                engagement, "engagement_id"
+            )
+            try:
+                command_tokens = shlex.split(document.text_before_cursor)
+            except ValueError:
+                command_tokens = document.text_before_cursor.split()
+            explicit_engagement_id = self._option_value(
+                command_tokens, "--engagement-id"
+            )
+            if explicit_engagement_id:
+                engagement_id = explicit_engagement_id
+            stage_id = stage_override or self._stage_id_provider()
+            active_engagement_id = (
+                str(engagement_id) if engagement_id is not None else None
+            )
+            cache_key = (entity, stage_id, active_engagement_id)
+            cached = self._values_cache.get(cache_key)
+            if cached and time.monotonic() - cached[0] < 2.0:
+                candidates = cached[1]
+            else:
+                candidates = self._workspace_values(
+                    entity,
+                    stage_id=stage_id,
+                    engagement_id=active_engagement_id,
+                )
+                self._values_cache[cache_key] = (time.monotonic(), candidates)
         except Exception:
             return
-        for task in tasks:
-            task_id = str(task.task_id)
-            if prefix and not task_id.casefold().startswith(prefix):
-                continue
-            status = str(getattr(task.status, "value", task.status))
-            display = f"{task_id[:8]} · {task.target} · {task.tool_id} · {status}"
+
+        matches = [
+            (identifier, label)
+            for identifier, label in candidates
+            if identifier.casefold().startswith(prefix.casefold())
+        ]
+        for identifier, label in matches[:100]:
+            short_id = identifier if len(identifier) <= 16 else identifier[:8]
+            display = f"{short_id} · {label}" if label else short_id
             yield Completion(
-                task_id,
-                start_position=-len(match.group(2)),
+                identifier,
+                start_position=start_position,
                 display=display,
             )
 

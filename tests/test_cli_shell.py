@@ -2871,3 +2871,439 @@ def test_shell_root_help_uses_stage_open_instead_of_removed_use_command(
     assert "stage open <stage_id>" in plain_output
     assert "use [stage_id" not in plain_output
     assert "config          Configure local language" in plain_output
+
+
+
+def test_shell_completion_exposes_live_plan_ids_for_flag_values(monkeypatch):
+    from types import SimpleNamespace
+
+    from prompt_toolkit.completion import CompleteEvent
+    from prompt_toolkit.document import Document
+
+    from vre.cli.shell import _TaskAwareCompleter
+
+    plan = {
+        "plan_id": "plan-12345678-1234-1234-1234-123456789012",
+        "operation_id": "network.service_inventory",
+        "status": "ready_for_analysis",
+    }
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(
+            engagement=SimpleNamespace(engagement_id="engagement-1")
+        ),
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_core_operation_plans",
+        lambda _engagement_id, **_kwargs: [plan],
+    )
+    completer = _TaskAwareCompleter({}, lambda: None)
+
+    completions = list(
+        completer.get_completions(
+            Document("operations handoff --plan-id plan-123"), CompleteEvent()
+        )
+    )
+
+    assert any(item.text == plan["plan_id"] for item in completions)
+    assert any("network.service_inventory" in str(item.display) for item in completions)
+
+
+def test_shell_completion_exposes_live_asset_ids_and_subject_kind_values(monkeypatch):
+    from types import SimpleNamespace
+
+    from prompt_toolkit.completion import CompleteEvent
+    from prompt_toolkit.document import Document
+
+    from vre.cli.shell import _TaskAwareCompleter
+
+    asset = SimpleNamespace(
+        asset_id="asset-12345678-1234-1234-1234-123456789012",
+        asset_type="host",
+        canonical_value="192.0.2.10",
+    )
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(
+            engagement=SimpleNamespace(engagement_id="engagement-1")
+        ),
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_assets",
+        lambda _engagement_id: [{"asset": asset}],
+    )
+    completer = _TaskAwareCompleter({}, lambda: None)
+
+    direct = list(
+        completer.get_completions(
+            Document("assets show asset-123"), CompleteEvent()
+        )
+    )
+    subject = list(
+        completer.get_completions(
+            Document(
+                "evidence add --engagement-id engagement-1 --subject-kind asset "
+                "--subject-id asset-123"
+            ),
+            CompleteEvent(),
+        )
+    )
+
+    assert any(item.text == asset.asset_id for item in direct)
+    assert any(item.text == asset.asset_id for item in subject)
+    assert any("192.0.2.10" in str(item.display) for item in direct)
+
+
+def test_shell_completion_exposes_stage_scoped_operation_ids(monkeypatch):
+    from types import SimpleNamespace
+
+    from prompt_toolkit.completion import CompleteEvent
+    from prompt_toolkit.document import Document
+
+    from vre.cli.shell import _TaskAwareCompleter
+
+    operation = {
+        "operation_id": "network.service_inventory",
+        "title": "Service and version inventory",
+    }
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(engagement=None),
+    )
+    monkeypatch.setattr(
+        "vre.core.operations.list_stage_operations",
+        lambda _stage: [operation],
+    )
+    completer = _TaskAwareCompleter({}, lambda: "external_reconnaissance")
+
+    completions = list(
+        completer.get_completions(
+            Document("operations configure network.service"), CompleteEvent()
+        )
+    )
+
+    assert any(item.text == operation["operation_id"] for item in completions)
+    assert any("Service and version inventory" in str(item.display) for item in completions)
+
+
+def test_shell_completion_supports_stage_qualified_task_actions(monkeypatch):
+    from types import SimpleNamespace
+
+    from prompt_toolkit.completion import CompleteEvent
+    from prompt_toolkit.document import Document
+
+    from vre.cli.shell import _TaskAwareCompleter
+
+    task = SimpleNamespace(
+        task_id="2b044ce0-0738-44eb-8469-13c39a1ebdc2",
+        target="192.0.2.10",
+        tool_id="nmap",
+        status=SimpleNamespace(value="completed"),
+        input={"aptt_core_operation": {"operation_id": "network.service_inventory"}},
+    )
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(
+            engagement=SimpleNamespace(engagement_id="engagement-1")
+        ),
+    )
+    monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [task])
+    monkeypatch.setattr(
+        "vre.core.operations.list_stage_operations",
+        lambda _stage: [{"operation_id": "network.service_inventory"}],
+    )
+    completer = _TaskAwareCompleter({}, lambda: None)
+
+    completions = list(
+        completer.get_completions(
+            Document("stage external_reconnaissance task show 2b044"), CompleteEvent()
+        )
+    )
+
+    assert any(item.text == task.task_id for item in completions)
+
+
+def test_shell_completion_exposes_live_finding_recommendation_evidence_and_poc_ids(
+    monkeypatch,
+):
+    from types import SimpleNamespace
+
+    from prompt_toolkit.completion import CompleteEvent
+    from prompt_toolkit.document import Document
+
+    from vre.cli.shell import _TaskAwareCompleter
+
+    finding_id = "finding-12345678-1234-1234-1234-123456789012"
+    recommendation_id = "recommendation-12345678-1234-1234-1234-123456789012"
+    relationship_id = "relationship-12345678-1234-1234-1234-123456789012"
+    claim_id = "claim-12345678-1234-1234-1234-123456789012"
+    evidence_id = "evidence-12345678-1234-1234-1234-123456789012"
+    artifact_id = "artifact-12345678-1234-1234-1234-123456789012"
+    poc_id = "poc-12345678-1234-1234-1234-123456789012"
+    asset = SimpleNamespace(
+        asset_id="asset-12345678-1234-1234-1234-123456789012",
+        asset_type="host",
+        canonical_value="192.0.2.10",
+    )
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(
+            engagement=SimpleNamespace(engagement_id="engagement-1")
+        ),
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_engagement_findings",
+        lambda *_args, **_kwargs: [
+            SimpleNamespace(
+                finding_id=finding_id,
+                finding=SimpleNamespace(title="Open port", target="192.0.2.10"),
+            )
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_engagement_recommendations",
+        lambda *_args, **_kwargs: [
+            SimpleNamespace(
+                recommendation_id=recommendation_id,
+                recommendation={"title": "Verify service version"},
+                status="pending",
+            )
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_asset_relationships",
+        lambda *_args, **_kwargs: [
+            SimpleNamespace(
+                relationship_id=relationship_id,
+                relationship_type="hosts",
+                source_asset_id=asset.asset_id,
+                target_asset_id=asset.asset_id,
+            )
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_engagement_attack_path_claims",
+        lambda *_args, **_kwargs: [
+            SimpleNamespace(
+                claim_id=claim_id,
+                impact_objective="Reach sensitive data",
+                source_asset_id=asset.asset_id,
+                terminal_asset_id=asset.asset_id,
+            )
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_engagement_evidence_records",
+        lambda *_args, **_kwargs: [
+            SimpleNamespace(
+                record_id=evidence_id,
+                subject_kind="asset",
+                evidence_kind="observation",
+                outcome="observed",
+            )
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_assets",
+        lambda *_args, **_kwargs: [{"asset": asset}],
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_tasks",
+        lambda *_args, **_kwargs: [
+            SimpleNamespace(task_id="task-12345678-1234-1234-1234-123456789012")
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_task_artifacts",
+        lambda *_args, **_kwargs: [
+            {"artifact_id": artifact_id, "name": "nmap.xml", "task_id": "task-123"}
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.list_pocs",
+        lambda *_args, **_kwargs: [
+            SimpleNamespace(poc_id=poc_id, title="Diagnostic PoC", status="draft")
+        ],
+    )
+    completer = _TaskAwareCompleter({}, lambda: None)
+    cases = (
+        ("findings events finding-", finding_id),
+        ("recommendations set-status recommendation-", recommendation_id),
+        ("paths show claim-", claim_id),
+        ("paths evaluate claim-", claim_id),
+        (
+            "evidence add --engagement-id engagement-1 --subject-kind relationship "
+            "--subject-id relationship-",
+            relationship_id,
+        ),
+        (
+            "evidence add --engagement-id engagement-1 --supersedes-id evidence-",
+            evidence_id,
+        ),
+        (
+            "operations review-artifact --plan-id plan-1 --artifact-id artifact-",
+            artifact_id,
+        ),
+        ("poc show poc-", poc_id),
+        (
+            "paths create --engagement-id engagement-1 --source-asset-id asset-1 "
+            "--terminal-asset-id asset-2 --relationship-id relationship-",
+            relationship_id,
+        ),
+        (
+            "poc create --engagement-id engagement-1 --finding-id finding-",
+            finding_id,
+        ),
+    )
+
+    for command, expected_id in cases:
+        completions = list(
+            completer.get_completions(Document(command), CompleteEvent())
+        )
+        assert any(item.text == expected_id for item in completions), command
+
+
+def test_shell_completion_exposes_project_and_engagement_ids(monkeypatch):
+    from types import SimpleNamespace
+
+    from prompt_toolkit.completion import CompleteEvent
+    from prompt_toolkit.document import Document
+
+    from vre.cli.shell import _TaskAwareCompleter
+
+    project_id = "12345678-1234-1234-1234-123456789012"
+    engagement_id = "87654321-4321-4321-4321-210987654321"
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(engagement=None, project=None),
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_projects",
+        lambda: [SimpleNamespace(project_id=project_id, name="APTT Lab")],
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_engagements",
+        lambda: [
+            SimpleNamespace(
+                engagement_id=engagement_id,
+                name="External assessment",
+                status="active",
+            )
+        ],
+    )
+    completer = _TaskAwareCompleter({}, lambda: None)
+
+    project_completions = list(
+        completer.get_completions(
+            Document("context use --project-id 1234"), CompleteEvent()
+        )
+    )
+    engagement_completions = list(
+        completer.get_completions(
+            Document("engagements report --engagement-id 8765"), CompleteEvent()
+        )
+    )
+
+    assert any(item.text == project_id for item in project_completions)
+    assert any(item.text == engagement_id for item in engagement_completions)
+
+
+def test_shell_completion_exposes_report_and_kubernetes_analysis_ids(monkeypatch):
+    from types import SimpleNamespace
+
+    from prompt_toolkit.completion import CompleteEvent
+    from prompt_toolkit.document import Document
+
+    from vre.cli.shell import _TaskAwareCompleter
+
+    report_id = 12345
+    analysis_id = "analysis-12345678-1234-1234-1234-123456789012"
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(
+            engagement=SimpleNamespace(engagement_id="engagement-1")
+        ),
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_reports",
+        lambda **_kwargs: [
+            {"id": report_id, "parser": "nmap_xml", "finding_count": 2}
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.storage.list_kubernetes_assessment_analyses",
+        lambda *_args, **_kwargs: [
+            {
+                "analysis_id": analysis_id,
+                "cluster_id": "cluster-1",
+                "created_at": "2026-12-19T00:00:00Z",
+            }
+        ],
+    )
+    completer = _TaskAwareCompleter({}, lambda: None)
+
+    reports = list(
+        completer.get_completions(
+            Document("history show 123"), CompleteEvent()
+        )
+    )
+    analyses = list(
+        completer.get_completions(
+            Document(
+                "assets show-kubernetes-analysis --engagement-id engagement-1 analysis-"
+            ),
+            CompleteEvent(),
+        )
+    )
+
+    assert any(item.text == str(report_id) for item in reports)
+    assert any(item.text == analysis_id for item in analyses)
+
+
+
+def test_shell_completion_prefers_explicit_engagement_id_over_workspace_context(
+    monkeypatch,
+):
+    from types import SimpleNamespace
+
+    from prompt_toolkit.completion import CompleteEvent
+    from prompt_toolkit.document import Document
+
+    from vre.cli.shell import _TaskAwareCompleter
+
+    analysis_id = "analysis-12345678-1234-1234-1234-123456789012"
+    calls = []
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(
+            engagement=SimpleNamespace(engagement_id="active-engagement")
+        ),
+    )
+
+    def list_analyses(engagement_id, **_kwargs):
+        calls.append(engagement_id)
+        return [
+            {
+                "analysis_id": analysis_id,
+                "cluster_id": "cluster-1",
+                "created_at": "2026-12-19T00:00:00Z",
+            }
+        ]
+
+    monkeypatch.setattr(
+        "vre.storage.list_kubernetes_assessment_analyses", list_analyses
+    )
+    completer = _TaskAwareCompleter({}, lambda: None)
+
+    completions = list(
+        completer.get_completions(
+            Document(
+                "assets show-kubernetes-analysis --engagement-id "
+                "explicit-engagement analysis-"
+            ),
+            CompleteEvent(),
+        )
+    )
+
+    assert calls == ["explicit-engagement"]
+    assert any(item.text == analysis_id for item in completions)
