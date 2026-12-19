@@ -469,6 +469,8 @@ def test_nmap_adapter_builds_advanced_rate_delay_and_additional_argv():
         '["192.0.2.99"]',
         '["-oX","other.xml"]',
         '["-iL","targets.txt"]',
+        '["-iL=targets.txt"]',
+        '["--append-output=output.txt"]',
         '["--output-to","other.xml"]',
         '["-sV","192.0.2.99"]',
         '["--data-length"]',
@@ -491,7 +493,7 @@ def test_nmap_adapter_rejects_invalid_advanced_tuning_values():
         {"scan_delay": "0s"},
         {"scan_delay": "999999999999999s"},
         {"max_rate": 0},
-        {"max_rate": 1_000_001},
+        {"max_rate": 2_147_483_648},
         {"source_port": 0},
         {"source_port": 65536},
     ):
