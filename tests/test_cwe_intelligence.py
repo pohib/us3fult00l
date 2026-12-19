@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from vre.core.models import Finding
 from vre.cwe_intelligence import infer_cwe_hypotheses
+from vre.input.source_analysis import analyze_python_source
 
 
 def _infer(title: str, description: str = "", source: str = "scanner_json"):
@@ -497,3 +498,29 @@ def test_generic_inventory_does_not_create_domain_cwe_hypotheses() -> None:
         source="inventory",
     ) == []
 
+
+
+
+def test_drf_source_review_finding_flows_into_low_confidence_cwe_639() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\n"
+        "from rest_framework.viewsets import GenericViewSet\n"
+        "class InvoiceViewSet(GenericViewSet):\n"
+        "    def retrieve(self, request, pk=None):\n"
+        "        return self.get_object()\n"
+        "urlpatterns = [path('invoices/<int:pk>/', InvoiceViewSet.as_view())]\n",
+        "views.py",
+    )
+    review = next(
+        item for item in findings
+        if item.title == "DRF object-access ownership review required"
+    )
+
+    hypotheses = infer_cwe_hypotheses([review])
+
+    assert [item.cwe_id for item in hypotheses] == ["CWE-639"]
+    assert hypotheses[0].confidence == "low"
+    assert "two principals with distinct object ownership" in (
+        hypotheses[0].missing_evidence
+    )
+    assert any("drf_method=retrieve" in item for item in hypotheses[0].evidence_provenance)

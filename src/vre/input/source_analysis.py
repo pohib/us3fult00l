@@ -661,6 +661,7 @@ def _attach_django_route_context(
                     finding.raw["drf_serializer_context"] = serializer_context
 
                 permission_context: list[dict[str, object]] = []
+                principal_owner_comparisons: dict[str, list[dict[str, str]]] = {}
                 declared_permissions = sorted(set(
                     permission
                     for permission in (
@@ -695,24 +696,28 @@ def _attach_django_route_context(
                         })
                         continue
                     comparisons: list[str] = []
+                    owner_comparisons: list[dict[str, str]] = []
+                    parameters = [item.arg for item in object_method.args.args]
+                    request_parameter = parameters[1] if len(parameters) >= 2 else "request"
+                    object_parameter = parameters[-1] if len(parameters) >= 4 else "obj"
+                    operator_names = {
+                        ast.Eq: "==",
+                        ast.NotEq: "!=",
+                        ast.Lt: "<",
+                        ast.LtE: "<=",
+                        ast.Gt: ">",
+                        ast.GtE: ">=",
+                        ast.Is: "is",
+                        ast.IsNot: "is not",
+                        ast.In: "in",
+                        ast.NotIn: "not in",
+                    }
                     for expression in ast.walk(object_method):
                         if not isinstance(expression, ast.Compare):
                             continue
                         operands = [expression.left, *expression.comparators]
                         paths = [safe_drf_path(item) for item in operands]
                         if any(paths) and all(paths):
-                            operator_names = {
-                                ast.Eq: "==",
-                                ast.NotEq: "!=",
-                                ast.Lt: "<",
-                                ast.LtE: "<=",
-                                ast.Gt: ">",
-                                ast.GtE: ">=",
-                                ast.Is: "is",
-                                ast.IsNot: "is not",
-                                ast.In: "in",
-                                ast.NotIn: "not in",
-                            }
                             operators = [
                                 operator_names.get(type(operator), type(operator).__name__)
                                 for operator in expression.ops
@@ -731,6 +736,65 @@ def _attach_django_route_context(
                                     )
                                 )
                             )
+                            for pair_index, operator in enumerate(expression.ops):
+                                if type(operator) not in {ast.Eq, ast.Is}:
+                                    continue
+                                left_path = paths[pair_index]
+                                right_path = paths[pair_index + 1]
+                                if not left_path or not right_path:
+                                    continue
+                                object_prefix = f"{object_parameter}."
+                                principal_prefix = f"{request_parameter}.user"
+                                if (
+                                    left_path.startswith(object_prefix)
+                                    and (
+                                        right_path == principal_prefix
+                                        or right_path.startswith(principal_prefix + ".")
+                                    )
+                                ):
+                                    object_path, principal_path = left_path, right_path
+                                elif (
+                                    right_path.startswith(object_prefix)
+                                    and (
+                                        left_path == principal_prefix
+                                        or left_path.startswith(principal_prefix + ".")
+                                    )
+                                ):
+                                    object_path, principal_path = right_path, left_path
+                                else:
+                                    continue
+                                object_field_path = object_path[len(object_prefix):]
+                                field_segments = object_field_path.split(".")
+                                normalized_segments = [
+                                    item[:-3] if item.endswith("_id") else item
+                                    for item in field_segments
+                                ]
+                                ownership_fields = {
+                                    "user", "owner", "created_by", "account",
+                                    "tenant", "organization",
+                                }
+                                matched_owner_fields = [
+                                    item for item in normalized_segments
+                                    if item in ownership_fields
+                                ]
+                                if not matched_owner_fields:
+                                    continue
+                                owner_field = matched_owner_fields[-1]
+                                owner_comparisons.append({
+                                    "object_path": object_path,
+                                    "object_field_path": object_field_path,
+                                    "object_field": owner_field,
+                                    "principal_path": principal_path,
+                                    "operator": operator_names[type(operator)],
+                                })
+                    if owner_comparisons:
+                        unique_comparisons = {
+                            tuple(sorted(item.items())): item
+                            for item in owner_comparisons
+                        }
+                        principal_owner_comparisons[short_permission] = [
+                            unique_comparisons[key] for key in sorted(unique_comparisons)
+                        ]
                     permission_context.append({
                         "permission_class": short_permission,
                         "resolution": "static_same_module",
@@ -878,6 +942,8 @@ def _attach_django_route_context(
 
                 method_context: dict[str, object] = {
                     "method": function_scope.name,
+                    "line": function_scope.lineno,
+                    "column": function_scope.col_offset,
                     "route_parameters": route_parameters,
                     "queryset_methods": [],
                     "queryset_filter_fields": [],
@@ -889,6 +955,7 @@ def _attach_django_route_context(
                     "matched_route_parameters": [],
                     "queryset_sources": [],
                     "permission_checks": [],
+                    "principal_owner_filter_relations": [],
                     "returns_queryset": False,
                 }
                 for statement in ast.walk(function_scope):
@@ -957,25 +1024,62 @@ def _attach_django_route_context(
                                 method_context["ownership_filter_fields"].append(field)
                                 expression_path = safe_expression_path(keyword.value)
                                 if expression_path:
+                                    expression = f"{field}={expression_path}"
                                     method_context["ownership_filter_expressions"].append(
-                                        f"{field}={expression_path}"
+                                        expression
                                     )
+                                    principal_roots = (
+                                        "request.user",
+                                        "self.request.user",
+                                    )
+                                    if any(
+                                        expression_path == root
+                                        or expression_path.startswith(root + ".")
+                                        for root in principal_roots
+                                    ):
+                                        object_field = (
+                                            normalized_field[:-3]
+                                            if normalized_field.endswith("_id")
+                                            else normalized_field
+                                        )
+                                        method_context[
+                                            "principal_owner_filter_relations"
+                                        ].append({
+                                            "object_field": object_field,
+                                            "principal_path": expression_path,
+                                            "filter_expression": expression,
+                                        })
                 if (
                     function_scope.name in {"get_object", "get_queryset"}
                     or method_context["queryset_methods"]
                     or method_context["object_lookup_methods"]
                     or method_context["queryset_sources"]
                     or method_context["permission_checks"]
+                    or method_context["principal_owner_filter_relations"]
                     or method_context["returns_queryset"]
                 ):
                     method_contexts.append({
                         key: (
-                            sorted(set(value))
+                            [
+                                dict(item)
+                                for item in sorted(
+                                    {
+                                        tuple(sorted(item.items())): item
+                                        for item in value
+                                    }.values(),
+                                    key=lambda item: (
+                                        str(item.get("object_field", "")),
+                                        str(item.get("principal_path", "")),
+                                    ),
+                                )
+                            ]
+                            if key == "principal_owner_filter_relations"
+                            else sorted(set(value))
                             if isinstance(value, list)
                             else value
                         )
                         for key, value in method_context.items()
-                        if value not in ([], False)
+                        if value != [] and value is not False and value is not None
                     })
 
                 # Preserve the legacy aggregate for existing consumers while the
@@ -1055,6 +1159,154 @@ def _attach_django_route_context(
                         })
                         for reference in permission_references
                     ]
+                    principal_owner_relations: list[dict[str, object]] = []
+                    for permission_record in permission_records:
+                        permission_name = str(
+                            permission_record.get("permission_class") or ""
+                        ).rsplit(".", 1)[-1]
+                        for relation in principal_owner_comparisons.get(
+                            permission_name, []
+                        ):
+                            matching_serializer_field = next(
+                                (
+                                    field for field in relation_fields
+                                    if (
+                                        str(field.get("field") or "")
+                                        in {
+                                            relation["object_field"],
+                                            relation["object_field_path"].split(".", 1)[0],
+                                        }
+                                        or str(field.get("source") or "")
+                                        in {
+                                            relation["object_field"],
+                                            relation["object_field_path"],
+                                        }
+                                    )
+                                ),
+                                None,
+                            )
+                            principal_owner_relations.append({
+                                "permission_class": permission_name,
+                                "object_path": relation["object_path"],
+                                "object_field_path": relation["object_field_path"],
+                                "object_field": relation["object_field"],
+                                "principal_path": relation["principal_path"],
+                                "operator": relation["operator"],
+                                "serializer_field": (
+                                    matching_serializer_field.get("field")
+                                    if matching_serializer_field else None
+                                ),
+                                "serializer_source": (
+                                    matching_serializer_field.get("source")
+                                    if matching_serializer_field else None
+                                ),
+                                "serializer_resolution": (
+                                    "static_same_module"
+                                    if matching_serializer_field else (
+                                        "serializer_unresolved"
+                                        if serializer_reference and serializer_record is None
+                                        else "no_matching_relation_field"
+                                    )
+                                ),
+                            })
+                    principal_owner_relations.sort(
+                        key=lambda item: (
+                            str(item["permission_class"]),
+                            str(item["object_path"]),
+                            str(item["principal_path"]),
+                        )
+                    )
+                    custom_get_object = next(
+                        (
+                            item for item in method_contexts
+                            if item.get("method") == "get_object"
+                        ),
+                        None,
+                    )
+                    lookup_methods = method_record.get("object_lookup_methods", [])
+                    uses_get_object = any(
+                        str(item).rsplit(".", 1)[-1] == "get_object"
+                        for item in lookup_methods
+                    )
+                    drf_generic_bases = {
+                        "GenericAPIView",
+                        "GenericViewSet",
+                        "ModelViewSet",
+                        "ReadOnlyModelViewSet",
+                    }
+                    inherits_drf_generic_lookup = any(
+                        (
+                            base_reference := _name(base, aliases)
+                        ).startswith("rest_framework.")
+                        and base_reference.rsplit(".", 1)[-1] in drf_generic_bases
+                        for base in view_definition.bases
+                    )
+                    uses_queryset = (
+                        "self.get_queryset" in method_record.get("queryset_sources", [])
+                        or (
+                            uses_get_object
+                            and (
+                                (
+                                    custom_get_object is None
+                                    and inherits_drf_generic_lookup
+                                )
+                                or (
+                                    custom_get_object is not None
+                                    and "self.get_queryset" in custom_get_object.get(
+                                        "queryset_sources", []
+                                    )
+                                )
+                            )
+                        )
+                    )
+                    queryset_owner_relations: list[dict[str, object]] = []
+                    if uses_queryset:
+                        queryset_context = next(
+                            (
+                                item for item in method_contexts
+                                if item.get("method") == "get_queryset"
+                                and item.get("returns_queryset") is True
+                            ),
+                            None,
+                        )
+                        if queryset_context is not None:
+                            for relation in queryset_context.get(
+                                "principal_owner_filter_relations", []
+                            ):
+                                matching_field = next(
+                                    (
+                                        field for field in relation_fields
+                                        if (
+                                            str(field.get("field") or "")
+                                            == str(relation.get("object_field") or "")
+                                            or str(field.get("source") or "")
+                                            == str(relation.get("object_field") or "")
+                                        )
+                                    ),
+                                    None,
+                                )
+                                queryset_owner_relations.append({
+                                    "method": "get_queryset",
+                                    "object_field": relation["object_field"],
+                                    "principal_path": relation["principal_path"],
+                                    "filter_expression": relation["filter_expression"],
+                                    "serializer_field": (
+                                        matching_field.get("field")
+                                        if matching_field else None
+                                    ),
+                                    "serializer_source": (
+                                        matching_field.get("source")
+                                        if matching_field else None
+                                    ),
+                                    "serializer_resolution": (
+                                        "static_same_module"
+                                        if matching_field else (
+                                            "serializer_unresolved"
+                                            if serializer_reference and serializer_record is None
+                                            else "no_matching_relation_field"
+                                        )
+                                    ),
+                                })
                     unresolved = (
                         serializer_reference is not None and serializer_record is None
                     ) or any(
@@ -1062,11 +1314,40 @@ def _attach_django_route_context(
                         for record in permission_records
                     )
                     has_lookup = bool(method_record.get("object_lookup_methods"))
-                    matched_parameters = method_record.get(
+                    matched_parameters = list(method_record.get(
                         "matched_route_parameters", []
-                    )
+                    ))
+                    lookup_binding: dict[str, str] | None = None
+                    if (
+                        uses_get_object
+                        and custom_get_object is None
+                        and inherits_drf_generic_lookup
+                    ):
+                        lookup_field = (
+                            drf_object_access["lookup_field"][0]
+                            if drf_object_access["lookup_field"] else "pk"
+                        )
+                        lookup_url_kwarg = (
+                            drf_object_access["lookup_url_kwarg"][0]
+                            if drf_object_access["lookup_url_kwarg"] else None
+                        )
+                        lookup_parameter = lookup_url_kwarg or lookup_field
+                        if lookup_parameter in method_record.get("route_parameters", []):
+                            matched_parameters = sorted({
+                                *matched_parameters,
+                                lookup_parameter,
+                            })
+                            lookup_binding = {
+                                "source": "drf_generic_get_object_default",
+                                "lookup_field": lookup_field,
+                                "lookup_url_kwarg": lookup_url_kwarg or "",
+                                "route_parameter": lookup_parameter,
+                                "resolution": "static_framework_default",
+                            }
                     chain: dict[str, object] = {
                         "method": method_name,
+                        "method_line": method_record.get("line"),
+                        "method_column": method_record.get("column"),
                         "action": action_record,
                         "route_patterns": sorted(set(matched_routes)),
                         "route_parameters": method_record.get("route_parameters", []),
@@ -1077,6 +1358,7 @@ def _attach_django_route_context(
                             "object_lookup_expressions", []
                         ),
                         "matched_route_parameters": matched_parameters,
+                        "lookup_binding": lookup_binding,
                         "serializer": {
                             "reference": serializer_reference,
                             "resolution": (
@@ -1090,6 +1372,8 @@ def _attach_django_route_context(
                             "writable_relation_fields": writable_relation_fields,
                         },
                         "permissions": permission_records,
+                        "principal_owner_relations": principal_owner_relations,
+                        "queryset_owner_relations": queryset_owner_relations,
                         "resolution": (
                             "static_context_linked"
                             if has_lookup and matched_parameters
@@ -1099,6 +1383,14 @@ def _attach_django_route_context(
                     }
                     if not has_lookup:
                         chain["coverage_gaps"].append("no_object_lookup_detected")
+                    if (
+                        has_lookup
+                        and not principal_owner_relations
+                        and not queryset_owner_relations
+                    ):
+                        chain["coverage_gaps"].append(
+                            "no_local_principal_to_owner_relation_detected"
+                        )
                     if not matched_parameters:
                         chain["coverage_gaps"].append(
                             "lookup_not_statically_linked_to_route_parameter"
@@ -1151,6 +1443,180 @@ def _attach_django_route_context(
             finding.raw.setdefault(
                 "django_unresolved_include_prefixes", sorted(set(unresolved_includes))
             )
+
+
+
+def _drf_object_access_review_findings(
+    tree: ast.Module,
+    aliases: dict[str, str],
+    filename: str,
+    findings: list[Finding],
+) -> list[Finding]:
+    """Emit low-confidence review observations for route-bound DRF object lookups."""
+    routes, _ = _django_route_map(tree, aliases)
+    if not routes:
+        return []
+
+    drf_base_names = {
+        "APIView",
+        "GenericAPIView",
+        "ViewSet",
+        "GenericViewSet",
+        "ModelViewSet",
+        "ReadOnlyModelViewSet",
+    }
+    existing_by_view: dict[str, tuple[list[dict[str, object]], dict[str, object]]] = {}
+    for finding in findings:
+        route_context = finding.raw.get("django_route_context")
+        if not isinstance(route_context, dict):
+            continue
+        view_name = route_context.get("view")
+        chains = finding.raw.get("drf_object_access_chain")
+        if (
+            isinstance(view_name, str)
+            and isinstance(chains, list)
+            and chains
+        ):
+            existing_by_view.setdefault(
+                view_name,
+                (
+                    [item for item in chains if isinstance(item, dict)],
+                    {
+                        "django_route_context": route_context,
+                        "drf_object_access_context": finding.raw.get(
+                            "drf_object_access_context", {}
+                        ),
+                    },
+                ),
+            )
+
+    observations: list[Finding] = []
+    for view_definition in ast.walk(tree):
+        if (
+            not isinstance(view_definition, ast.ClassDef)
+            or view_definition.name not in routes
+        ):
+            continue
+        base_references = [_name(base, aliases) for base in view_definition.bases]
+        if not any(
+            reference.startswith("rest_framework.")
+            and (
+                reference.rsplit(".", 1)[-1] in drf_base_names
+                or reference.rsplit(".", 1)[-1].endswith("ViewSet")
+            )
+            for reference in base_references
+        ):
+            continue
+
+        existing = existing_by_view.get(view_definition.name)
+        if existing is None:
+            probe = Finding(
+                source="aptt_source_analysis",
+                finding_id=(
+                    f"{filename}:{view_definition.lineno}:"
+                    f"{view_definition.col_offset}:drf-context-probe"
+                ),
+                title="DRF route analysis context",
+                description="Internal non-finding context used for source analysis.",
+                severity="info",
+                matched_at=filename,
+                cwe_ids=[],
+                raw={
+                    "location": {
+                        "file": filename,
+                        "line": view_definition.lineno,
+                        "column": view_definition.col_offset,
+                    }
+                },
+            )
+            _attach_django_route_context([probe], tree, aliases)
+            chains = probe.raw.get("drf_object_access_chain", [])
+            contexts = {
+                "django_route_context": probe.raw.get("django_route_context", {}),
+                "drf_object_access_context": probe.raw.get(
+                    "drf_object_access_context", {}
+                ),
+            }
+        else:
+            chains, contexts = existing
+
+        for chain in chains:
+            coverage_gaps = chain.get("coverage_gaps", [])
+            if (
+                chain.get("resolution") != "static_context_linked"
+                or not chain.get("object_lookup_methods")
+                or not chain.get("matched_route_parameters")
+                or "no_local_principal_to_owner_relation_detected"
+                not in coverage_gaps
+            ):
+                continue
+            method_name = str(chain.get("method") or "unknown")
+            line = chain.get("method_line")
+            column = chain.get("method_column")
+            line = line if isinstance(line, int) else view_definition.lineno
+            column = column if isinstance(column, int) else view_definition.col_offset
+            observations.append(
+                Finding(
+                    source="aptt_source_analysis",
+                    finding_id=(
+                        f"{filename}:{line}:{column}:"
+                        f"{method_name}:drf-object-access-review"
+                    ),
+                    title="DRF object-access ownership review required",
+                    description=(
+                        "A route-bound DRF object "
+                        "lookup has no locally traceable principal-to-owner relation. "
+                        "This is a low-confidence review candidate, not a vulnerability "
+                        "verdict."
+                    ),
+                    severity="info",
+                    matched_at=filename,
+                    cwe_ids=[],
+                    tags=[
+                        "source-analysis",
+                        "static-analysis",
+                        "candidate",
+                        "django",
+                        "drf",
+                        "object-access",
+                    ],
+                    raw={
+                        "analysis_kind": "python_ast",
+                        "location": {
+                            "file": filename,
+                            "line": line,
+                            "column": column,
+                        },
+                        "confidence": "low",
+                        "status": "proposed",
+                        "framework_hints": ["django", "drf"],
+                        "validation_guidance": (
+                            "Compare access to a synthetic object under two distinct "
+                            "test principals; changing an identifier alone is not "
+                            "confirmation."
+                        ),
+                        "missing_evidence": [
+                            "Confirm whether inherited or cross-module object permissions "
+                            "enforce ownership.",
+                            "Trace queryset scoping, tenant boundaries and service-layer "
+                            "authorization.",
+                            "Compare the same synthetic object under two distinct test "
+                            "principals and record response/state differences.",
+                        ],
+                        "alternative_explanations": [
+                            "A global permission class, middleware or service layer may "
+                            "enforce object ownership outside this module.",
+                            "An inherited mixin or base ViewSet may provide the missing "
+                            "control.",
+                            "The resource may intentionally be shared across principals "
+                            "or tenants.",
+                        ],
+                        **contexts,
+                        "drf_object_access_chain": [chain],
+                    },
+                )
+            )
+    return observations
 
 
 def _dedupe(items: list[Finding]) -> list[Finding]:
@@ -1284,6 +1750,9 @@ def analyze_python_source(text: str, filename: str = "source.py") -> list[Findin
                                              "ALLOWED_HOSTS contains a wildcard."))
 
     _attach_django_route_context(findings, tree, aliases)
+    findings.extend(
+        _drf_object_access_review_findings(tree, aliases, filename, findings)
+    )
     return _dedupe(findings)
 
 

@@ -997,6 +997,19 @@ def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
                 name for name, value in fields.items()
                 if value and any(pattern.search(value) for pattern in rule.patterns)
             )
+            if not matched_fields and rule.cwe_id == "CWE-639":
+                access_chains = finding.raw.get("drf_object_access_chain", [])
+                if isinstance(access_chains, list) and any(
+                    isinstance(chain, dict)
+                    and chain.get("resolution") == "static_context_linked"
+                    and bool(chain.get("object_lookup_methods"))
+                    and bool(chain.get("matched_route_parameters"))
+                    and isinstance(chain.get("coverage_gaps"), list)
+                    and "no_local_principal_to_owner_relation_detected"
+                    in chain["coverage_gaps"]
+                    for chain in access_chains
+                ):
+                    matched_fields = ("drf_object_access_chain",)
             if not matched_fields:
                 continue
             entry = candidates.setdefault(
@@ -1025,6 +1038,29 @@ def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
                 details.append(f"port={finding.port}")
             if finding.matched_at:
                 details.append(f"location={finding.matched_at}")
+            if "drf_object_access_chain" in matched_fields:
+                for chain in finding.raw.get("drf_object_access_chain", []):
+                    if not isinstance(chain, dict):
+                        continue
+                    coverage_gaps = chain.get("coverage_gaps")
+                    if (
+                        chain.get("resolution") != "static_context_linked"
+                        or not isinstance(coverage_gaps, list)
+                        or "no_local_principal_to_owner_relation_detected"
+                        not in coverage_gaps
+                    ):
+                        continue
+                    details.append(f"drf_method={chain.get('method', 'unknown')}")
+                    route_parameters = chain.get("matched_route_parameters", [])
+                    if not isinstance(route_parameters, list):
+                        route_parameters = []
+                    details.append(
+                        "drf_route_parameters="
+                        + ",".join(
+                            str(item) for item in route_parameters
+                            if isinstance(item, str)
+                        )
+                    )
             details.append(f"matched_field={','.join(matched_fields)}")
             reference = "; ".join(details)
             if reference not in provenance:
