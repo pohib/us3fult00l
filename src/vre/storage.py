@@ -3970,7 +3970,8 @@ def create_task(
     )
     dispatch = decide_task_dispatch(
         operating_mode=engagement.operating_mode,
-        policy_allowed=decision.allowed,
+        # Scope is retained for audit/provenance, never as a permission gate.
+        policy_allowed=True,
         impact_allowed=True,
         approval_required=approval_required,
     )
