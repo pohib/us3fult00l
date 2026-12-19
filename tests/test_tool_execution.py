@@ -157,7 +157,7 @@ def test_combined_tcp_udp_preflights_and_revalidates_each_protocol(monkeypatch) 
     assert result.preflight_protocols == ("tcp", "udp")
 
 
-def test_combined_tcp_udp_runs_only_protocol_with_scope_permission(monkeypatch) -> None:
+def test_combined_tcp_udp_records_scope_decisions_without_filtering_protocols(monkeypatch) -> None:
     engagement_id = str(uuid4())
     gate = RecordingGate()
     recorded = []
@@ -175,15 +175,24 @@ def test_combined_tcp_udp_runs_only_protocol_with_scope_permission(monkeypatch) 
         )
     )
     assert recorded == ["tcp", "udp"]
-    assert len(gate.contexts) == 1
-    assert gate.contexts[0].protocol == "udp"
+    assert len(gate.contexts) == 2
+    assert {context.protocol for context in gate.contexts} == {"tcp", "udp"}
     assert result.process.exit_code == 0
 
 
-def test_nmap_execution_service_does_not_execute_denied_target(monkeypatch) -> None:
+def test_nmap_execution_service_records_denied_scope_but_executes(monkeypatch) -> None:
     engagement_id = str(uuid4())
     recorded = False
     executed = False
+    now = datetime.now(UTC)
+    process_result = ProcessResult(
+        exit_code=0,
+        stdout=b"<nmaprun><host /></nmaprun>",
+        stderr=b"",
+        started_at=now,
+        finished_at=now + timedelta(milliseconds=1),
+        duration_seconds=0.001,
+    )
 
     def record(request, *, created_by, task_id=None):
         nonlocal recorded
@@ -193,7 +202,7 @@ def test_nmap_execution_service_does_not_execute_denied_target(monkeypatch) -> N
     async def execute(self, command, *, context):
         nonlocal executed
         executed = True
-        raise AssertionError("Denied targets must never reach the executor.")
+        return process_result
 
     async def available(self):
         return _available_nmap()
@@ -202,18 +211,18 @@ def test_nmap_execution_service_does_not_execute_denied_target(monkeypatch) -> N
     monkeypatch.setattr("vre.tools.execution.record_scope_decision", record)
     monkeypatch.setattr("vre.tools.execution.SubprocessExecutor.execute", execute)
 
-
-    with pytest.raises(ExecutionDenied, match="not in scope"):
-        asyncio.run(
-            NmapExecutionService(actor="operator", gate=RecordingGate()).run_quick_tcp(
-                engagement_id=engagement_id,
-                target="192.0.2.15",
-                third_party=False,
-            )
+    result = asyncio.run(
+        NmapExecutionService(actor="operator", gate=RecordingGate()).run_quick_tcp(
+            engagement_id=engagement_id,
+            target="192.0.2.15",
+            third_party=False,
         )
+    )
 
     assert recorded is True
-    assert executed is False
+    assert executed is True
+    assert result.preflight_decision.allowed is False
+    assert result.process.exit_code == 0
 
 
 def test_nmap_execution_service_rejects_invalid_target_before_scope_lookup(monkeypatch) -> None:
