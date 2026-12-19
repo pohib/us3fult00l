@@ -279,3 +279,46 @@ def test_cli_named_tool_presets_are_available_from_shell_commands(
     run(["tools", "presets", "delete", "nmap", "internal-audit", "--json"])
     deleted = json.loads(capsys.readouterr().out)
     assert deleted["deleted"] is True
+
+
+
+@pytest.mark.parametrize(
+    ("tool_id", "tokens", "expected"),
+    [
+        ("subfinder", '["-exclude-ip"]', ("-exclude-ip",)),
+        ("httpx", '["-match-code","200"]', ("-match-code", "200")),
+        ("dnsx", '["-resp-only"]', ("-resp-only",)),
+        ("nuclei", '["-omit-raw"]', ("-omit-raw",)),
+    ],
+)
+def test_non_nmap_additional_args_are_validated_and_persisted(
+    tmp_path, tool_id, tokens, expected
+):
+    registry = create_default_tool_registry()
+    capability = registry.get(tool_id)
+    assert capability is not None
+    store = ToolOptionProfileStore(tmp_path / f"{tool_id}.json")
+    saved = store.save_profile(capability, {"additional_args": tokens})
+    assert saved["additional_args"] == tokens
+    from vre.application.tool_profiles import validate_tool_additional_args
+    assert validate_tool_additional_args(tool_id, tokens) == expected
+
+
+@pytest.mark.parametrize(
+    ("tool_id", "tokens"),
+    [
+        ("subfinder", '["example.com"]'),
+        ("httpx", '["--url","https://other.example"]'),
+        ("dnsx", '["--list","targets.txt"]'),
+        ("nuclei", '["--target","https://other.example"]'),
+        ("httpx", '["-match-code","200","extra-positional"]'),
+    ],
+)
+def test_non_nmap_additional_args_cannot_replace_target_or_add_positionals(
+    tmp_path, tool_id, tokens
+):
+    capability = create_default_tool_registry().get(tool_id)
+    assert capability is not None
+    store = ToolOptionProfileStore(tmp_path / f"{tool_id}.json")
+    with pytest.raises(ValueError, match="additional_args"):
+        store.save_profile(capability, {"additional_args": tokens})
