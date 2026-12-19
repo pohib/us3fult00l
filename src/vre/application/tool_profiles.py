@@ -18,15 +18,22 @@ from vre.tools.registry import ToolCapability
 _SCHEMA_VERSION = 2
 
 _ADDITIONAL_ARG_BLOCKLIST = {
-    "subfinder": {"-d", "-dL", "-o", "-oJ", "-oI", "-json", "-silent"},
-    "httpx": {
-        "-u", "-l", "-list", "-json", "-jsonl", "-o", "-output",
-        "-no-stdin", "-fr", "-follow-redirects", "-r",
+    "subfinder": {
+        "-d", "--domain", "-dL", "--list", "-o", "--output",
+        "-oJ", "-oI", "-json", "-silent",
     },
-    "dnsx": {"-l", "-d", "-w", "-o", "-json", "-silent", "-axfr"},
+    "httpx": {
+        "-u", "--url", "-l", "-list", "--list", "-json", "-jsonl",
+        "-o", "-output", "--output", "-no-stdin", "-fr",
+        "-follow-redirects", "--follow-redirects", "-r", "--request",
+    },
+    "dnsx": {
+        "-l", "--list", "-d", "--domain", "-w", "--wordlist",
+        "-o", "--output", "-json", "-silent", "-axfr",
+    },
     "nuclei": {
-        "-u", "-target", "-l", "-list", "-json", "-jsonl", "-o", "-output",
-        "-disable-redirects", "-dr",
+        "-u", "--target", "-target", "-l", "--list", "-json", "-jsonl",
+        "-o", "--output", "-disable-redirects", "-dr",
     },
 }
 
