@@ -9453,6 +9453,23 @@ class OperatorWorkspaceApp(App[None]):
         self._set_notice(f"{self._tr('Closed engagement')}: {engagement_name}")
 
     def _active_engagement_id(self) -> str | None:
+        # Textual navigation can rebuild views before the in-memory workspace
+        # snapshot is populated (for example after a language/view refresh).
+        # Rehydrate from the authoritative context service rather than making
+        # campaign workflows appear unavailable until the operator reselects it.
+        if self.active_engagement is None:
+            try:
+                restored = self.context_service.restore()
+            except (OSError, ValueError):
+                restored = None
+            if restored is not None:
+                self.active_project = restored.project
+                self.active_engagement = restored.engagement
+                self.selected_engagement_id = (
+                    str(restored.engagement.engagement_id)
+                    if restored.engagement is not None
+                    else None
+                )
         if self.active_engagement is None or self.active_engagement.status != "active":
             return None
         return str(self.active_engagement.engagement_id)
