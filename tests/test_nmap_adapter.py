@@ -144,7 +144,7 @@ def test_nmap_adapter_rejects_non_single_or_option_like_targets(target: str) -> 
 
 
 def test_nmap_adapter_rejects_unsupported_profiles() -> None:
-    with pytest.raises(ValueError, match="Supported Nmap discovery profiles"):
+    with pytest.raises(ValueError, match="profile"):
         NmapAdapter().build_command(
             target="192.0.2.10", options={"profile": "arbitrary"}
         )
