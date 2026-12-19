@@ -17,6 +17,48 @@ from vre.tools.registry import ToolCapability
 
 _SCHEMA_VERSION = 2
 
+BUILTIN_TOOL_PRESETS: dict[str, dict[str, dict[str, Any]]] = {
+    "nmap": {
+        name: {"profile": name}
+        for name in (
+            "quick_tcp", "top_tcp", "syn_tcp", "full_tcp", "os_detection",
+            "nse", "top_udp", "common_udp", "tcp_udp",
+        )
+    },
+    "subfinder": {
+        "passive-default": {},
+        "all-sources": {"all_sources": True},
+        "recursive-passive": {"recursive": True},
+        "wide-passive": {
+            "all_sources": True, "recursive": True, "max_time": 30, "threads": 25,
+        },
+    },
+    "dnsx": {
+        "all-records": {},
+        "address-only": {
+            "a_records": True, "aaaa_records": True, "cname_records": False,
+            "mx_records": False, "ns_records": False, "txt_records": False,
+            "srv_records": False, "soa_records": False, "caa_records": False,
+        },
+        "mail-dns": {
+            "a_records": False, "aaaa_records": False, "cname_records": False,
+            "mx_records": True, "ns_records": True, "txt_records": True,
+            "srv_records": True, "soa_records": True, "caa_records": True,
+        },
+    },
+    "httpx": {
+        "origin-fingerprint": {},
+        "head-metadata": {
+            "method": "HEAD", "title": False, "content_type": False,
+        },
+    },
+    "nuclei": {
+        "all-severity": {"severity": "info,low,medium,high,critical"},
+        "medium-plus": {"severity": "medium,high,critical"},
+        "high-confidence": {"severity": "high,critical"},
+    },
+}
+
 _ADDITIONAL_ARG_BLOCKLIST = {
     "subfinder": {
         "-d", "--domain", "-dL", "--list", "-o", "--output",
@@ -260,14 +302,25 @@ class ToolOptionProfileStore:
     ) -> dict[str, dict[str, Any]] | dict[str, dict[str, dict[str, Any]]]:
         presets = self._load_named_presets()
         if tool_id is not None:
-            return {
+            normalized = tool_id.casefold()
+            combined = {
                 name: dict(values)
-                for name, values in presets.get(tool_id.casefold(), {}).items()
+                for name, values in BUILTIN_TOOL_PRESETS.get(normalized, {}).items()
             }
-        return {
+            combined.update({
+                name: dict(values)
+                for name, values in presets.get(normalized, {}).items()
+            })
+            return combined
+        combined = {
             key: {name: dict(values) for name, values in entries.items()}
-            for key, entries in presets.items()
+            for key, entries in BUILTIN_TOOL_PRESETS.items()
         }
+        for key, entries in presets.items():
+            combined.setdefault(key, {}).update({
+                name: dict(values) for name, values in entries.items()
+            })
+        return combined
 
     def save_named_preset(
         self, capability: ToolCapability, name: str, values: dict[str, Any]
@@ -278,6 +331,8 @@ class ToolOptionProfileStore:
             raise ValueError(
                 "Preset name must be 1-48 characters: letters, digits, dot, underscore, or hyphen."
             )
+        if name in BUILTIN_TOOL_PRESETS.get(capability.tool_id.casefold(), {}):
+            raise ValueError(f"Preset name is reserved by a built-in {capability.tool_id} preset.")
         validated = self.validate(capability, values)
         presets = self._load_named_presets()
         presets.setdefault(capability.tool_id.casefold(), {})[name] = validated
@@ -285,7 +340,11 @@ class ToolOptionProfileStore:
         return dict(validated)
 
     def activate_named_preset(self, capability: ToolCapability, name: str) -> dict[str, Any]:
-        presets = self._load_named_presets().get(capability.tool_id.casefold(), {})
+        tool_id = capability.tool_id.casefold()
+        builtins = BUILTIN_TOOL_PRESETS.get(tool_id, {})
+        if name in builtins:
+            return self.save_profile(capability, builtins[name])
+        presets = self._load_named_presets().get(tool_id, {})
         if name not in presets:
             raise ValueError(f"Unknown {capability.tool_id} preset: {name}.")
         return self.save_profile(capability, presets[name])
