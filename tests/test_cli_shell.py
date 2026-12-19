@@ -2560,3 +2560,72 @@ def test_operation_configuration_routes_to_the_selected_tool(monkeypatch):
     assert calls == [["tools", "configure", "nmap"]]
 
 
+
+
+
+def test_shell_use_selects_stage_then_operation_with_arrow_key_menus(
+    monkeypatch, tmp_path
+):
+    from prompt_toolkit import shortcuts
+    from vre.cli import shell as shell_module
+    from vre.core import operations
+
+    commands = iter(["use", "back", "exit"])
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    operation = {
+        "operation_id": "network.service_inventory",
+        "title": "Network service inventory",
+    }
+    monkeypatch.setattr(
+        operations, "list_stage_operations", lambda _stage_id: [operation]
+    )
+    selected = iter(["external_reconnaissance", "network.service_inventory"])
+
+    def fake_radiolist_dialog(**kwargs):
+        values = kwargs["values"]
+        assert values
+        return type("Dialog", (), {"run": lambda self: next(selected)})()
+
+    monkeypatch.setattr(shortcuts, "radiolist_dialog", fake_radiolist_dialog)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+    dispatched = []
+
+    shell_module.run_shell(
+        _build_parser(),
+        lambda arguments: dispatched.append(list(arguments or [])),
+    )
+
+    assert dispatched == [
+        ["stages", "open", "external_reconnaissance"],
+        ["tools", "configure", "nmap"],
+    ]
+
+
+def test_use_command_exposes_every_stage_and_direct_cli_entry() -> None:
+    from vre.main import run
+
+    tree = _command_tree(_build_parser())
+    assert set(_ASSESSMENT_STAGE_IDS := (
+        "engagement_setup", "external_reconnaissance", "vulnerability_research",
+        "poc_engineering", "initial_access", "internal_reconnaissance",
+        "privilege_escalation_research", "persistence_research",
+        "post_exploitation_research", "lateral_movement_pivot_research",
+        "cleanup_recovery", "reporting",
+    )) <= set(tree["use"])
+
+    # One-shot use shares the exact stage-opening path and accepts no UUID flags.
+    import pytest
+
+    with pytest.raises(SystemExit) as exc:
+        run(["use", "not-a-stage"])
+    assert exc.value.code == 2
