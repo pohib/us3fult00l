@@ -808,25 +808,21 @@ _RU = {
     "Select the Nmap capability first.": "Сначала выберите возможность Nmap.",
     "Target IP and operator are required.": "Укажите IP-адрес, CIDR или DNS-имя цели и оператора.",
     "Nmap Task created": "Задача Nmap создана",
-    "Nmap Task blocked by Scope policy": "Задача Nmap заблокирована политикой Scope",
     "Nmap Task could not be created": "Не удалось создать задачу Nmap",
     "Select the Subfinder capability first.": "Сначала выберите возможность Subfinder.",
     "Domain and operator are required.": "Укажите домен и оператора.",
     "Subfinder Task created": "Задача Subfinder создана",
-    "Subfinder Task blocked by Scope policy": "Задача Subfinder заблокирована политикой Scope",
     "Subfinder Task could not be created": "Не удалось создать задачу Subfinder",
     "Prepare HTTPX task": "Подготовка задачи HTTPX",
     "HTTPX origin URL": "URL-адрес HTTPX",
     "Create HTTPX Task": "Создать задачу HTTPX",
     "HTTPX Task created": "Задача HTTPX создана",
-    "HTTPX Task blocked by Scope policy": "Задача HTTPX заблокирована политикой Scope",
     "HTTPX Task could not be created": "Не удалось создать задачу HTTPX",
     "Select the HTTPX capability first.": "Сначала выберите возможность HTTPX.",
     "Prepare dnsx task": "Подготовка задачи dnsx",
     "dnsx domain": "Домен для dnsx",
     "Create dnsx Task": "Создать задачу dnsx",
     "dnsx Task created": "Задача dnsx создана",
-    "dnsx Task blocked by Scope policy": "Задача dnsx заблокирована политикой Scope",
     "dnsx Task could not be created": "Не удалось создать задачу dnsx",
     "Prepare external reconnaissance workflow": "Подготовка внешней разведки",
     "Root domain for reconnaissance": "Корневой домен для разведки",
@@ -9463,7 +9459,7 @@ class OperatorWorkspaceApp(App[None]):
         policy = self.scope_policy_loader(engagement_id)
         if policy is None:
             summary = (
-                "No Scope policy saved. Scoped decisions fail closed "
+                "No Scope policy saved. Scope decisions remain advisory; execution is not blocked. "
                 "until a policy is configured."
             )
         else:
