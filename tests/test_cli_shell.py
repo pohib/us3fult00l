@@ -409,7 +409,7 @@ def test_cli_tool_configure_interactively_prompts_and_saves_profile(
     monkeypatch.setenv("APTT_TOOL_PROFILES_FILE", str(tmp_path / "profiles.json"))
     monkeypatch.setattr(
         "sys.stdin",
-        TTYInput("true\n\n\n22,80\n3\nT4\n\n\n\n"),
+        TTYInput("true\n\n\n22,80\n3\nT4\n\n\n\n\n\n\n\n\n"),
     )
 
     run(["tools", "configure", "nmap", "--json"])
