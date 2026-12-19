@@ -3011,13 +3011,25 @@ def _guided_task_action(
                 print(f"  Worker: {task.worker_id}")
             if task.heartbeat_at:
                 print(f"  Last heartbeat: {task.heartbeat_at}")
+            artifacts = list_task_artifacts(task_id)
+            stderr_parts = []
+            for artifact in artifacts:
+                if not str(artifact.get("name", "")).endswith(".stderr.txt"):
+                    continue
+                stored = get_task_artifact(task_id, str(artifact.get("artifact_id", "")))
+                content = stored.get("content") if stored else None
+                if isinstance(content, bytes):
+                    stderr_parts.append(content.decode("utf-8", errors="replace"))
+            stderr_text = "\\n".join(stderr_parts)
             if task.error:
                 print(f"  Error: {task.error}")
+            if task.error or stderr_text:
                 from vre.application.worker_handoff import diagnose_task_error
 
-                for recommendation in diagnose_task_error(task.tool_id, task.error):
+                for recommendation in diagnose_task_error(
+                    task.tool_id, task.error, stderr=stderr_text
+                ):
                     print(f"  {recommendation}")
-            artifacts = list_task_artifacts(task_id)
             print(f"  Artifacts: {len(artifacts)}")
             if task.result or status_of(task) != "failed":
                 _print_task_results(task, engagement_id)
