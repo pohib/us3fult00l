@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 from urllib.parse import urlsplit
 
+from vre.application.tool_profiles import ToolOptionProfileStore
 from vre.tools.adapter import ToolAvailability, ToolCommand, probe_tool_version
 from vre.tools.registry import ToolCapability, create_default_tool_registry
 
@@ -12,12 +13,13 @@ from vre.tools.registry import ToolCapability, create_default_tool_registry
 class NucleiAdapter:
     """Build conservative JSONL Nuclei invocations for one scoped target."""
 
-    def __init__(self, binary_name: str = "nuclei") -> None:
+    def __init__(self, binary_name: str = "nuclei", *, profile_store: ToolOptionProfileStore | None = None) -> None:
         self.binary_name = binary_name
         capability = create_default_tool_registry().get("nuclei")
         if capability is None:
             raise RuntimeError("Nuclei capability is missing from the built-in registry.")
         self._capability = capability
+        self._profile_store = profile_store or ToolOptionProfileStore()
 
     @property
     def capability(self) -> ToolCapability:
@@ -83,15 +85,29 @@ class NucleiAdapter:
         path = parsed.path or "/"
         return f"{parsed.scheme.lower()}://{netloc}{path}"
 
-    def build_command(self, *, target: str, executable_path: str | None = None) -> ToolCommand:
+    def build_command(
+        self, *, target: str, options: dict[str, object] | None = None,
+        executable_path: str | None = None
+    ) -> ToolCommand:
         normalized = self.normalize_target(target)
+        resolved = self._profile_store.resolve_options(self._capability, options or {})
+        args = [
+            "-u", normalized, "-jsonl", "-silent", "-no-color",
+            "-disable-redirects",
+            "-rate-limit", str(resolved.get("rate_limit", 10)),
+            "-bulk-size", str(resolved.get("bulk_size", 1)),
+            "-concurrency", str(resolved.get("concurrency", 1)),
+            "-retries", str(resolved.get("retries", 0)),
+            "-timeout", str(resolved.get("timeout", 5)),
+            "-severity", str(resolved.get("severity", "info,low,medium,high,critical")),
+        ]
+        for key, flag in (("tags", "-tags"), ("exclude_tags", "-etags"),
+                          ("templates", "-t")):
+            value = resolved.get(key)
+            if value:
+                args.extend((flag, str(value)))
         return ToolCommand(
             executable=executable_path or self.binary_name,
-            args=(
-                "-u", normalized, "-jsonl", "-silent", "-no-color",
-                "-disable-redirects", "-rate-limit", "10", "-bulk-size", "1",
-                "-concurrency", "1", "-retries", "0", "-timeout", "5",
-                "-severity", "info,low,medium,high,critical",
-            ),
+            args=tuple(args),
             target=normalized,
         )
