@@ -86,7 +86,7 @@ The Worker claims only the five explicitly supported tool IDs: `nmap`, `subfinde
 - For hostname targets, APTT resolves DNS once, records a Scope decision for the hostname and every returned IP using the same protocol/port, and refuses execution if any address is outside Scope. ProjectDiscovery HTTPX receives its documented JSONL `target` + `ip` input over a bounded private stdin pipe, preserving the hostname for Host and TLS SNI while pinning each connection to the authorized IP. The Worker revalidates the hostname and every pinned IP immediately before process creation; HTTPX does not resolve the hostname again.
 - The adapter performs one GET probe, disables scheme fallback, redirects, retries, and inherited proxy settings; it uses one worker thread, caps response reads/saves at 1 MiB, and uses a 10-second per-request timeout. Literal-IP targets do not use stdin; hostname mode sends only APTT-generated pinned JSONL records.
 - Raw JSONL, stderr, and normalized JSON are retained as immutable Task artifacts. Each distinct responding IP produces its own unverified URL asset observation, preserving per-address HTTP status, title, server, content type, technology labels, Task ID, and tool version. Multiple addresses share the normalized URL asset identity but remain separate append-only observations; repeated records for the same URL/IP pair are collapsed. A valid pinned endpoint IP is also recorded as an unverified IP asset and linked to the URL with a provenance-bound `serves_application` relationship. The Core Planner can expose these related endpoint/application assets during exact CWE asset resolution, but never converts the relationship into an automatic target binding or a confirmed Attack Graph edge. These are inventory observations, not vulnerability findings.
-- Hostname targets are resolved once and pinned through HTTPX's JSONL IP-input feature. Every DNS answer must independently pass the same protocol/port Scope policy, and all hostname/IP decisions are revalidated immediately before launch to prevent DNS rebinding and out-of-scope address selection.
+- Hostname targets are resolved once and pinned through HTTPX's JSONL IP-input feature. Every DNS answer is evaluated against the same protocol/port Scope policy and the decision is retained as advisory metadata. Hostname/IP resolution is pinned and revalidated for target-integrity and DNS-rebinding visibility; an out-of-scope result alone does not block the operator-selected action.
 
 **Nuclei**
 
@@ -135,7 +135,7 @@ With the Compose CLI launcher, `/app/data` is mounted to the host app data direc
 ## Failure and recovery semantics
 
 - A missing required tool binary (Nmap, Subfinder, HTTPX, dnsx, or Nuclei), unsupported profile, nonzero exit, timeout, output-limit violation, or parse failure marks the task failed. When process output exists, raw bytes are retained before a parse failure is reported.
-- A Scope denial immediately before launch marks the task blocked; no process is created.
+- A Scope denial immediately before launch is retained as an advisory decision; it does not mark the Task blocked or prevent process creation.
 - Worker heartbeats renew leases only while the same Worker owns a non-expired lease.
 - Expired leases are marked failed with an uncertain-outcome message. APTT does not automatically replay work whose external side effects may have occurred.
 - A graceful shutdown stops new claims and drains active tasks. If a Worker is killed abruptly outside container supervision, an Nmap child process may outlive its parent; expired-lease recovery records uncertainty but does not yet provide cross-platform PID/process-group recovery. Review the target and host before manually retrying.
@@ -145,7 +145,7 @@ Worker actor IDs are currently caller-supplied audit labels, not authenticated u
 
 ## Task retries
 
-Failed tasks can be retried without a configured maximum. The attempt counter is retained as audit and artifact lineage metadata; it does not prevent another retry. Each retry still follows the normal task state machine, current Scope and execution-impact checks, worker lease handling, and cancellation rules. A retry does not bypass policy or turn a blocked/cancelled/succeeded task into an executable task.
+Failed tasks can be retried without a configured maximum. The attempt counter is retained as audit and artifact lineage metadata; it does not prevent another retry. Each retry still follows the normal task state machine, worker lease handling, and cancellation rules. Current Scope and execution-impact decisions are recorded as advisory metadata; retries do not bypass the task state machine or turn a cancelled/succeeded task into an executable task.
 
 
 ## DNSX inventory semantics
