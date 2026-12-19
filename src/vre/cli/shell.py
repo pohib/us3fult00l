@@ -1817,9 +1817,6 @@ def _guided_manual_submit(session, engagement_id: str) -> None:
             lines.append(line)
         raw_text = "\n".join(lines)
         source_name = "manual operator stdout"
-    if not raw_text.strip():
-        print("No stdout was supplied; nothing was imported.")
-        return
     if len(raw_text) > MAX_SCAN_INPUT_CHARS:
         print(f"stdout exceeds the {MAX_SCAN_INPUT_CHARS:,}-character input limit.")
         return
@@ -1847,6 +1844,11 @@ def _guided_manual_submit(session, engagement_id: str) -> None:
     if stderr_text is not None and len(stderr_text) > MAX_SCAN_INPUT_CHARS:
         print(f"stderr exceeds the {MAX_SCAN_INPUT_CHARS:,}-character input limit.")
         return
+    if not raw_text.strip() and not (stderr_text and stderr_text.strip()):
+        print("No stdout or stderr was supplied; nothing was imported.")
+        return
+    if not raw_text.strip():
+        source_name = stderr_path or "manual operator stderr"
 
     selected_format = session.prompt(
         [("class:prompt", "Output format [auto|nmap_xml|nmap|nuclei_jsonl|sarif] (auto) > ")]
