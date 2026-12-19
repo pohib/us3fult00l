@@ -5190,7 +5190,8 @@ def test_tool_profile_api_roundtrips_profiles_and_named_presets(
 
     deleted = client.delete("/v1/tools/nmap/presets/internal-audit")
     assert deleted.status_code == 200
-    assert deleted.json()["presets"] == {}
+    assert "internal-audit" not in deleted.json()["presets"]
+    assert "quick_tcp" in deleted.json()["presets"]
 
     invalid = client.put(
         "/v1/tools/nmap/profile",
