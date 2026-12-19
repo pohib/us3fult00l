@@ -131,7 +131,7 @@ class ToolOptionProfileStore:
                             isinstance(item, str)
                             and bool(item)
                             and len(item) <= 1024
-                            and not any(ord(char) < 32 or ord(char) == 127 for char in item)
+                            and not any(char.isspace() or ord(char) == 127 for char in item)
                             and item not in forbidden
                             and not item.startswith(("-o", "--output"))
                             for item in tokens
