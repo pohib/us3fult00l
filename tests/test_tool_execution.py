@@ -11,6 +11,7 @@ from vre.core.scope import ScopeAction, ScopeDecision
 from vre.tools.adapter import (
     ExecutionDenied,
     ExecutionPermit,
+    ProcessResult,
     ToolAvailability,
     ToolCommand,
     ToolUnavailable,
