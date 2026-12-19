@@ -1638,6 +1638,7 @@ def _guided_stage_plan(
     plan_result: list[str] | None = None,
     selected_operation_id: str | None = None,
     selected_entry_point: str | None = None,
+    plan_context: dict[str, Any] | None = None,
 ) -> None:
     """Collect Core operation inputs interactively without exposing UUIDs or JSON flags."""
     from vre.core.operations import list_stage_operations
@@ -1751,6 +1752,13 @@ def _guided_stage_plan(
             return
         inputs[key] = answer
 
+    if plan_context is not None:
+        plan_context.update(
+            stage_id=stage_id,
+            operation_id=str(operation["operation_id"]),
+            entry_point=entry_point,
+            inputs=inputs,
+        )
     print(f"PLAN PREPARATION // {operation['title']}")
     dispatch([
         "operations", "plan",
@@ -1777,9 +1785,168 @@ def _guided_stage_plan(
                         and request.get("inputs") == inputs
                     ):
                         plan_result.append(str(candidate["plan_id"]))
+                        if plan_context is not None:
+                            plan_context["plan_id"] = str(candidate["plan_id"])
                         break
         except (KeyError, OSError, RuntimeError, TypeError, ValueError):
             pass
+
+
+def _guided_manual_submit(session, engagement_id: str) -> None:
+    from pathlib import Path
+
+    from vre.application.assessment import import_scan_report
+    from vre.core.models import MAX_SCAN_INPUT_CHARS
+
+    source_path = session.prompt(
+        [("class:prompt", "stdout file path (blank to paste) > ")]
+    ).strip()
+    if source_path:
+        path = Path(source_path).expanduser()
+        raw_text = path.read_text(encoding="utf-8", errors="replace")
+        source_name = str(path)
+    else:
+        print("Paste stdout. Enter a line containing .end when finished.")
+        lines = []
+        while True:
+            line = session.prompt([("class:prompt", "stdout> ")])
+            if line.strip() == ".end":
+                break
+            lines.append(line)
+        raw_text = "\n".join(lines)
+        source_name = "manual operator stdout"
+    if not raw_text.strip():
+        print("No stdout was supplied; nothing was imported.")
+        return
+    if len(raw_text) > MAX_SCAN_INPUT_CHARS:
+        print(f"stdout exceeds the {MAX_SCAN_INPUT_CHARS:,}-character input limit.")
+        return
+
+    stderr_path = session.prompt(
+        [("class:prompt", "stderr file path (optional) > ")]
+    ).strip()
+    stderr_text = None
+    if stderr_path:
+        stderr_file = Path(stderr_path).expanduser()
+        stderr_text = stderr_file.read_text(encoding="utf-8", errors="replace")
+    else:
+        paste_stderr = session.prompt(
+            [("class:prompt", "Paste stderr too? [y/N] > ")]
+        ).strip().casefold()
+        if paste_stderr in {"y", "yes"}:
+            print("Paste stderr. Enter a line containing .end when finished.")
+            stderr_lines = []
+            while True:
+                line = session.prompt([("class:prompt", "stderr> ")])
+                if line.strip() == ".end":
+                    break
+                stderr_lines.append(line)
+            stderr_text = "\n".join(stderr_lines)
+    if stderr_text is not None and len(stderr_text) > MAX_SCAN_INPUT_CHARS:
+        print(f"stderr exceeds the {MAX_SCAN_INPUT_CHARS:,}-character input limit.")
+        return
+
+    selected_format = session.prompt(
+        [("class:prompt", "Output format [auto|nmap_xml|nmap|nuclei_jsonl|sarif] (auto) > ")]
+    ).strip() or "auto"
+    try:
+        report_id, report = import_scan_report(
+            raw_text,
+            input_format=selected_format,
+            source_name=source_name,
+            engagement_id=engagement_id,
+            enrich=False,
+            store=True,
+            stderr_text=stderr_text,
+            record_evidence=True,
+            actor="manual-operator",
+        )
+    except (OSError, RuntimeError, TypeError, ValueError) as exc:
+        print(f"Manual output import failed: {exc}")
+        return
+    print(
+        f"MANUAL IMPORT // report #{report_id} · {report.parser} · "
+        f"{len(report.hosts)} hosts · {len(report.services)} services · "
+        f"{len(report.findings)} findings"
+    )
+    for recommendation in report.recommendations[:8]:
+        print(f"  NEXT: {recommendation.title} — {recommendation.description}")
+    print(
+        "Operator stdout/stderr were retained with the report; Evidence records "
+        "were linked to imported assets and findings."
+    )
+
+
+def _guided_manual_operator_mode(stage_id: str, session, dispatch) -> None:
+    from vre.application.context import WorkspaceContextService
+    from vre.application.operation_execution import (
+        WORKER_TOOL_BY_OPERATION,
+        describe_stealth_strategy,
+        operation_execution_preview,
+    )
+
+    plan_context: dict[str, Any] = {}
+    plan_ids: list[str] = []
+    _guided_stage_plan(
+        stage_id,
+        session,
+        dispatch,
+        plan_result=plan_ids,
+        plan_context=plan_context,
+    )
+    operation_id = plan_context.get("operation_id")
+    if not operation_id:
+        return
+    active = WorkspaceContextService().restore().engagement
+    if active is None:
+        print("Manual mode requires an active Engagement. Open a stage first.")
+        return
+    tool_id = WORKER_TOOL_BY_OPERATION.get(str(operation_id))
+    if tool_id is None:
+        print(
+            "This is a Core-only operation; no external command is proposed. "
+            "Review the saved Core plan and its prerequisites."
+        )
+        return
+    inputs = plan_context.get("inputs", {})
+    target = next(
+        (
+            str(inputs[key])
+            for key in ("target", "domain", "root_domain", "base_url", "url")
+            if inputs.get(key)
+        ),
+        None,
+    )
+    if not target:
+        print("The selected operation has no target input; no command can be proposed.")
+        return
+    try:
+        preview = operation_execution_preview(tool_id, target=target)
+    except (OSError, RuntimeError, TypeError, ValueError) as exc:
+        print(f"Manual command preview failed: {exc}")
+        return
+    stealth = describe_stealth_strategy(active.stealth_strategy)
+    print("READ-ONLY MANUAL COMMAND // APTT WILL NOT START A PROCESS")
+    print(f"Stage: {stage_id}")
+    print(f"Operation: {operation_id}")
+    print(f"Tool / adapter: {preview['tool_id']} / {preview['adapter']}")
+    print(f"Profile: {preview['profile']}")
+    print(f"Target: {target}")
+    print(f"Scope mode: {active.scope_mode}")
+    print(f"Assessment profile: {active.assessment_profile}")
+    print(f"Stealth Strategy: {stealth or 'not configured'}")
+    print(f"Exact argv: {preview['command']}")
+    if plan_ids:
+        print(f"Core plan: {plan_ids[-1]}")
+    print(
+        "Run this command independently. Then use 'manual submit' to import "
+        "stdout and optional stderr into the active Engagement."
+    )
+    submit_now = session.prompt(
+        [("class:prompt", "Import operator output now? [y/N] > ")]
+    ).strip().casefold()
+    if submit_now in {"y", "yes"}:
+        _guided_manual_submit(session, str(active.engagement_id))
 
 
 def _guided_stage_followups(
@@ -3515,6 +3682,7 @@ def run_shell(
 
     dispatch = shell_dispatch
     tree = _command_tree(parser)
+    tree.setdefault("manual", None)
     tree.setdefault("use", {}).update({
         "stage": None, "operation": None, "tool": None, "back": None,
     })
@@ -3569,6 +3737,52 @@ def run_shell(
             return
         if command == "campaign":
             run_shell_action(dispatch, ["campaign", "start"])
+            continue
+        if command == "manual" or command.startswith("manual "):
+            manual_arguments = shlex.split(command)[1:]
+            if manual_arguments[:1] == ["submit"]:
+                try:
+                    from vre.application.context import WorkspaceContextService
+
+                    active = WorkspaceContextService().restore().engagement
+                except (OSError, RuntimeError, TypeError, ValueError):
+                    active = None
+                if active is None:
+                    print("Open or select an Engagement before importing manual output.")
+                else:
+                    run_shell_action(
+                        _guided_manual_submit, session, str(active.engagement_id)
+                    )
+                continue
+            if len(manual_arguments) > 1:
+                print("Usage: manual [stage_id] | manual submit")
+                continue
+            stage_id = manual_arguments[0] if manual_arguments else active_stage_id
+            if stage_id is None:
+                from prompt_toolkit.shortcuts import radiolist_dialog
+
+                values = [
+                    (value, value.replace("_", " ").title())
+                    for value in _ASSESSMENT_STAGE_IDS
+                ]
+                stage_id = radiolist_dialog(
+                    title="READ-ONLY MANUAL ASSESSMENT",
+                    text="Select a lifecycle stage. APTT will propose commands, never launch them.",
+                    values=values,
+                    default=values[0][0],
+                ).run()
+            if stage_id is None:
+                continue
+            if stage_id not in _ASSESSMENT_STAGE_IDS:
+                print(f"Unknown assessment stage: {stage_id}")
+                continue
+            if active_stage_id != stage_id:
+                if not run_shell_action(dispatch, ["stages", "open", stage_id]):
+                    continue
+                active_stage_id = stage_id
+            run_shell_action(
+                _guided_manual_operator_mode, stage_id, session, dispatch
+            )
             continue
         if command == "use" or command.startswith("use "):
             use_arguments = shlex.split(command)[1:]
