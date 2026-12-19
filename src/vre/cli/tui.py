@@ -5131,6 +5131,7 @@ class OperatorWorkspaceApp(App[None]):
         self._set_select_options_preserving_value(
             self.query_one("#planner-operation", Select),
             [(self._tr(str(item["title"])), str(item["operation_id"])) for item in operations],
+            select_first=True,
         )
         self._configure_planner_operation()
 
@@ -5307,7 +5308,11 @@ class OperatorWorkspaceApp(App[None]):
         self._set_select_options_preserving_value(operation_select, options)
         if not compatible:
             self.pending_operation_plan = None
+            self.pending_operation_request = {}
             self.query_one("#planner-save", Button).disabled = True
+            # Clear stale entry-point/input controls for the empty result, then
+            # render the discovery explanation after selector reconfiguration.
+            self._configure_planner_operation()
             status = str(discovery.get("status", "unsupported_entry_point"))
             domain = str(discovery.get("entry_point_domain") or "unknown")
             if domain == "manual":
@@ -7006,7 +7011,7 @@ class OperatorWorkspaceApp(App[None]):
             self._refresh_timeline()
         elif event.select.id == "evidence-record-subject-kind":
             self._refresh_evidence_record_subjects()
-        elif event.select.id == "planner-operation":
+        elif event.select.id == "planner-operation" and event.value is not Select.NULL:
             self._configure_planner_operation()
         elif event.select.id == "tools-option-select" and event.value is not Select.NULL:
             self._load_tool_profile_option(str(event.value))
@@ -8135,15 +8140,23 @@ class OperatorWorkspaceApp(App[None]):
 
     @staticmethod
     def _set_select_options_preserving_value(
-        select: Select, options: Sequence[tuple[str, str]]
+        select: Select,
+        options: Sequence[tuple[str, str]],
+        *,
+        select_first: bool = False,
     ) -> None:
-        """Relabel a selector without silently changing the operator's selection."""
+        """Relabel a selector while preserving selection and optional defaults."""
         selected = select.value
         normalized_options = list(options)
         values = {value for _, value in normalized_options}
         select.set_options(normalized_options)
         if selected in values:
             select.value = selected
+        elif select_first and normalized_options:
+            # Select(allow_blank=True) deliberately starts empty. Planner
+            # operation lists, however, need a usable default after mount or
+            # locale refresh; otherwise every Planner action sees Select.NULL.
+            select.value = normalized_options[0][1]
 
     def _refresh_engagement_select_options(self) -> None:
         """Localize engagement selectors without mutating hidden Select widgets."""
@@ -8656,6 +8669,7 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#planner-operation", Select),
             [(self._tr(str(item["title"])), str(item["operation_id"]))
              for item in self.operation_loader()],
+            select_first=True,
         )
         selected_operation_id = self.query_one("#planner-operation", Select).value
         selected_operation = next(
