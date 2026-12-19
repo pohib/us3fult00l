@@ -470,6 +470,8 @@ def test_nmap_adapter_builds_advanced_rate_delay_and_additional_argv():
         '["-oX","other.xml"]',
         '["-iL","targets.txt"]',
         '["--output-to","other.xml"]',
+        '["-sV","192.0.2.99"]',
+        '["--data-length"]',
         '["--data-length","24;touch /tmp/pwned"]',
     ],
 )
