@@ -18,6 +18,18 @@ _FORBIDDEN_FLAGS = {
     "--", "-iL", "-iR", "--exclude", "--excludefile",
     "--resume", "--datadir", "--append-output",
 }
+MAX_NMAP_DURATION_MS = 2**53 - 1
+
+
+def nmap_duration_milliseconds(value: object) -> int | None:
+    if not isinstance(value, str):
+        return None
+    match = __import__("re").fullmatch(r"([1-9][0-9]*)(ms|s|m|h)", value)
+    if match is None:
+        return None
+    amount, unit = int(match.group(1)), match.group(2)
+    multiplier = {"ms": 1, "s": 1000, "m": 60_000, "h": 3_600_000}[unit]
+    return amount * multiplier
 
 
 def validate_nmap_additional_args(value: object) -> tuple[str, ...]:
@@ -35,25 +47,26 @@ def validate_nmap_additional_args(value: object) -> tuple[str, ...]:
         raise ValueError("Nmap additional_args must be a JSON string array.") from exc
     if (
         not isinstance(args, list)
-        or len(args) > 64
-        or sum(len(item) for item in args if isinstance(item, str)) > 8192
+        or len(args) > 4096
+        or sum(len(item) for item in args if isinstance(item, str)) > 32767
         or any(
             not isinstance(item, str)
             or not item
-            or len(item) > 1024
+            or len(item) > 32767
             or any(char.isspace() or ord(char) == 127 for char in item)
             for item in args
         )
     ):
-        raise ValueError("Nmap additional_args must contain up to 64 valid argv tokens.")
+        raise ValueError("Nmap additional_args must contain valid argv tokens within the platform command-line size limit.")
 
     index = 0
     while index < len(args):
         token = args[index]
+        option = token.split("=", 1)[0]
         if (
             not token.startswith("-")
-            or token in _FORBIDDEN_FLAGS
-            or token.startswith(("-o", "--output"))
+            or option in _FORBIDDEN_FLAGS
+            or token.startswith(("-iL", "-iR", "-o", "--output"))
         ):
             raise ValueError(
                 "Nmap additional_args cannot add positional targets or override "
