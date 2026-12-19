@@ -827,25 +827,19 @@ def test_cli_manages_persisted_scope_policies_and_decisions(
     allowed = json.loads(capsys.readouterr().out)
     assert allowed["allowed"] is True
 
-    with pytest.raises(SystemExit) as exc_info:
-        run(
-            [
-                "scope",
-                "evaluate",
-                "--engagement-id",
-                engagement.engagement_id,
-                "--target",
-                "198.51.100.10",
-                "--action",
-                "active_scanning",
-                "--third-party",
-                "no",
-                "--created-by",
-                "cli-test-operator",
-            ]
-        )
-    assert exc_info.value.code == 3
-    assert json.loads(capsys.readouterr().out)["allowed"] is False
+    run(
+        [
+            "scope", "evaluate",
+            "--engagement-id", engagement.engagement_id,
+            "--target", "198.51.100.10",
+            "--action", "active_scanning",
+            "--third-party", "no",
+            "--created-by", "cli-test-operator",
+        ]
+    )
+    advisory = json.loads(capsys.readouterr().out)
+    assert advisory["allowed"] is False
+    # Advisory Scope decisions are visible but never become a product exit gate.
 
     run(["scope", "history", "--engagement-id", engagement.engagement_id])
     assert len(json.loads(capsys.readouterr().out)) == 1
