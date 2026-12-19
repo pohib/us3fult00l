@@ -198,6 +198,30 @@ def test_impact_profile_is_advisory_and_does_not_hide_followups() -> None:
     assert "network.service_inventory" in campaign["ready_operations"]
 
 
+def test_campaign_ready_operations_excludes_profile_incompatible_candidates() -> None:
+    campaign = build_campaign_operation_candidates(
+        engagement={
+            "engagement_id": "engagement-profile-eligibility",
+            "assessment_profile": "black_box",
+            "execution_impact_profile": "passive",
+        },
+        inputs_by_operation={
+            "kubernetes.rbac_path_review": {
+                "entry_point": "kubernetes_inventory",
+                "cluster_id": "cluster-1",
+            }
+        },
+    )
+
+    candidate = next(
+        item for item in campaign["candidates"]
+        if item["operation_id"] == "kubernetes.rbac_path_review"
+    )
+    assert candidate["status"] == "profile_incompatible"
+    assert "kubernetes.rbac_path_review" not in campaign["ready_operations"]
+    assert campaign["summary"]["ready_count"] == len(campaign["ready_operations"])
+
+
 def test_operation_plan_rejects_unknown_operation() -> None:
     with pytest.raises(ValueError, match="Unknown Core operation"):
         build_operation_plan(
