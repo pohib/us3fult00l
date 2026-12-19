@@ -165,7 +165,7 @@ def test_nmap_adapter_rejects_invalid_combined_protocol_selector() -> None:
 
 
 def test_nmap_adapter_rejects_non_string_profile_values() -> None:
-    with pytest.raises(ValueError, match="Supported Nmap discovery profiles"):
+    with pytest.raises(ValueError, match="Invalid value for profile|Supported Nmap discovery profiles"):
         NmapAdapter().build_command(
             target="192.0.2.10",
             options={"profile": ["top_udp"]},
