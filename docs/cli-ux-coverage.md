@@ -146,7 +146,7 @@ The TUI Dashboard's **Start new campaign** action begins a guided flow: it creat
 
 CLI Shell's bare `campaign` command starts the same guided flow. Explicit CLI commands provide `campaign start`, `campaign list`, and `campaign open [name]`. Start asks for a campaign name and objective, optionally reuses an active Project, and applies documented defaults unless the operator chooses advanced settings. Open resolves an exact human-readable name or offers an interactive numbered picker; ambiguous names are rejected instead of selecting the wrong campaign. Both creation and resume persist the active context. JSON mode keeps prompts and menus on stderr so stdout remains machine-readable.
 
-The Dashboard guards Planner and Task Manager navigation when no active Engagement exists and directs the operator to campaign selection instead of opening an empty workspace. Campaign setup does not execute tools, grant authorization, or bypass versioned Scope, impact, approval, or Worker gates. A scoped campaign without an Engagement-owned Scope Policy remains fail-closed.
+The Dashboard guards Planner and Task Manager navigation when no active Engagement exists and directs the operator to campaign selection instead of opening an empty workspace. Campaign setup does not execute tools. Scope, impact, assessment profile, operating mode and Stealth Strategy are persisted as operator-selected assessment context and audit metadata; they are not product permission gates. Worker dispatch still requires a valid active Task/Engagement context and reports actual adapter, environment, task-state and cancellation failures.
 
 
 ## Terminal visual regression hardening
@@ -225,7 +225,7 @@ Inside a stage:
 |---|---|
 | `operations` | Browse the operations registered for the current stage, including purpose, required inputs, action type, and expected Evidence. |
 | `plan` | Select an operation, collect its inputs, evaluate prerequisites and policy compatibility, then save an immutable plan. It does **not** create a Task or start a Worker. |
-| `run` | Perform the planning flow, then hand the exact newly saved plan to Task Manager. The operator is asked whether to queue the Task; approval and execution-time Scope checks remain authoritative. |
+| `run` | Perform the planning flow, then hand the exact newly saved plan to Task Manager. The explicit `run` command queues the Task without an additional confirmation; `task`/handoff can be used when the operator wants to inspect a created Task before starting it. |
 | `task` | Inspect and manage Tasks, including reviewing completed artifacts before accepting them as Evidence. |
 | `activity` | Show stage plans, Tasks, normalized latest Worker results, Findings, Evidence records, and the latest Worker-triggered Planner refresh. |
 | `guide` | Show the stage-specific existing command families and distinguish Worker execution from evidence-driven review/import workflows. |
@@ -285,7 +285,7 @@ The guided settings workflow persists the same Engagement and Scope/Stealth reco
 - Scope inclusions and exclusions, optional port/protocol restrictions, permitted action categories, and an explicit timezone-aware expiry.
 - Stealth profile, execution approach, request rate, concurrency, collection depth, retry budget, scheduling windows, defender-awareness state, expected telemetry, detection objectives, stop conditions, recovery plan and operator pause preference.
 
-The wizard is a configuration interface, not an authorization shortcut. Unscoped mode still has no target allowlist and is not authorization. Task dispatch and Worker execution continue to re-check Scope, impact, operating mode, approval and action policy.
+The wizard is a configuration interface, not an authorization shortcut. Unscoped mode still has no target allowlist and is not authorization. Task dispatch and Worker execution preserve the selected Scope, impact, operating mode and Stealth Strategy as provenance. The Worker records fresh advisory Scope decisions and does not block an operator-selected action merely because a target is marked out of scope; it still validates task/engagement lineage and reports genuine adapter or environment failures.
 
 ### Task results are the normal workflow; raw export is optional
 
