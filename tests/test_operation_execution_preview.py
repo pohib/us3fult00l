@@ -108,7 +108,7 @@ def test_all_worker_previews_use_the_injected_saved_profile_store(tmp_path):
         assert preview["saved_options"] == values
         assert preview["profile"] == "saved tool profile"
         assert all(str(value) in preview["argv"] for value in values.values()
-                   if isinstance(value, int))
+                   if isinstance(value, int) and not isinstance(value, bool))
     assert "-recursive" in operation_execution_preview(
         "subfinder", profile_store=store
     )["argv"]
