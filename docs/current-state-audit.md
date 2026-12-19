@@ -72,18 +72,19 @@ The GUI is explicitly out of scope. Do not add GUI screens, controls, GUI-only b
 ## Tool configuration and Stealth Strategy
 
 - `ToolOptionProfileStore` schema v2 stores a current profile plus named presets, validates schema-backed values, and migrates schema-v1 settings without losing active values.
-- Nmap adapter preview and Worker execution use the same command builder. The effective profile and exact argv are displayed in operation details; additional argv values remain argv tokens, not shell text.
+- All five Worker adapters now declare schema-backed native options and resolve the same per-user saved profile during command construction. Operation preview and Worker execution delegate to those adapter builders, so both render/use the same effective argv. Nmap retains the broadest scan profile controls; Subfinder, HTTPX, dnsx and Nuclei expose native source, request, record-type, template and throughput options. HTTPX redirect following remains disabled to preserve single-origin DNS-pinning semantics.
 - Stealth Strategy remains engagement-level assessment context. It is not silently translated into Nmap flags; actual native parameters are shown separately in the effective argv.
 
 ### Tool-profile parity gap
 
-The profile store/editor infrastructure is shared, but full native option
-coverage and runtime propagation are not yet uniform across the five Worker
-adapters. Nmap has schema-backed options and a matching argv preview/Worker
-builder. Subfinder, HTTPX, dnsx, and Nuclei currently use adapter defaults;
-their saved-profile schemas, preview support, Worker option handoff, and
-adapter/service regression tests remain required Stage 1 work. The previous
-summary must not be read as proof of full five-tool configuration parity.
+The profile store/editor infrastructure now has schema-backed native option
+coverage across all five Worker adapters. Each adapter resolves its saved
+profile inside the same command builder used by operation preview and Worker
+execution. Adapter regression tests cover option validation and effective argv
+for Subfinder, HTTPX, dnsx and Nuclei; Nmap's existing option and argv tests
+remain in place. The latest CI run must pass before this code-level parity is
+considered qualified. External clean-deployment and physical-terminal gates
+remain separate.
 
 ## Read-only manual mode
 
