@@ -230,8 +230,8 @@ BUILTIN_TOOL_CAPABILITIES = (
             ),
             ToolOption(
                 key="retries", flag="--max-retries",
-                description="Limit retransmissions per probe; accepts the Nmap integer range.",
-                value_type="integer", default=None, minimum=0, maximum=2147483647,
+                description="Limit retransmissions per probe (0–10).",
+                value_type="integer", default=None, minimum=0, maximum=10,
                 impact="active",
             ),
             ToolOption(
