@@ -3,8 +3,8 @@
 **Audit date:** 2026-12-19  
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
-**Source audit base:** `f6b6a5c2987e08f041a4c4fe32621127d89ff256`  
-**Latest CI at audit time:** run [50475735078](https://github.com/pohib/us3fult00l/actions/runs/50475735078) — in progress; the full test step had not yet completed.
+**Source audit base:** `bd1e4f1bd640f9dff587769937730188f0553ad7`  
+**Latest CI:** run [50477399432](https://github.com/pohib/us3fult00l/actions/runs/50477399432) on HEAD `bd1e4f1bd640f9dff587769937730188f0553ad7` — completed successfully.
 
 This audit supersedes the stale 2026-12-18 snapshot. The product roadmap remains authoritative for milestone scope and acceptance criteria. The CLI/TUI interaction inventory is maintained in [cli-ux-coverage.md](cli-ux-coverage.md).
 
@@ -12,8 +12,8 @@ This audit supersedes the stale 2026-12-18 snapshot. The product roadmap remains
 
 - Recursive Git tree: 700 tracked files, including 282 Python files and 102 Python test files.
 - Runtime persistence uses PostgreSQL; Alembic manages schema migrations.
-- The latest completed full CI run before the current changes passed its Quality, PostgreSQL schema, Windows installer, fuzz smoke and container-build jobs. GUI packaging remains intentionally skipped and is not part of this audit.
-- Current run 50475735078: Ruff and migration steps must be followed by the full pytest result before the new Shell/TUI manual-stderr regression work is considered CI-verified.
+- CI run 50477399432 passed Quality, PostgreSQL schema, Windows installer, fuzz smoke and container-build jobs on the current HEAD. GUI packaging jobs remain intentionally skipped and are not part of this audit.
+- The current HEAD is CI-verified; this does not replace physical-terminal qualification or clean-deployment workflow validation.
 
 ## Implemented architecture
 
@@ -58,9 +58,8 @@ The source-level CLI inventory currently counts **25 top-level command families 
 
 Stage 1 implementation is close, but it is **not yet declared complete**. Three qualification gates remain:
 
-1. **Current CI:** complete run 50475735078 (or its newer replacement) on the final Stage 1 code, including Ruff, migrations and the full pytest suite. Fix any failures without weakening tests or disabling CI.
-2. **Physical-terminal qualification:** manually test CLI Shell and Textual TUI on supported Windows and Kali terminals, including keyboard-only navigation, narrow layouts, completion/history, color/NO_COLOR, Task selection and manual import. Hosted CI does not prove these device/terminal checks.
-3. **Clean-deployment workflow:** run at least one real Worker-backed scan and one read-only manual-import workflow in a clean local PostgreSQL deployment. Verify persisted Task attempts, partial artifacts, normalized observations, Evidence and Planner follow-ups. The 192.168.1.103 case is an automated deterministic regression, not a claim that the user's live host was scanned during this audit.
+1. **Physical-terminal qualification:** manually test CLI Shell and Textual TUI on supported Windows and Kali terminals, including keyboard-only navigation, narrow layouts, completion/history, color/NO_COLOR, Task selection and manual import. Hosted CI does not prove these device/terminal checks.
+2. **Clean-deployment workflow:** run at least one real Worker-backed scan and one read-only manual-import workflow in a clean local PostgreSQL deployment. Verify persisted Task attempts, partial artifacts, normalized observations, Evidence and Planner follow-ups. The 192.168.1.103 case is an automated deterministic regression, not a claim that the user's live host was scanned during this audit.
 
 The GUI is explicitly out of scope. Do not add GUI screens, controls, GUI-only business logic or a Tauri migration during Stage 1 or M7. GUI work resumes only after the standalone APTT product is complete.
 
@@ -84,7 +83,7 @@ The CLI Shell and TUI expose a manual workflow over the existing Core Planner an
 
 The strategic roadmap order remains **Stage 1 CLI/TUI UX qualification → M7 → remaining required M0–M6 work in dependency-aware order → standalone platform completion → deferred GUI → optional M8**.
 
-- Stage 1 has three remaining exit gates listed above. After they pass, the project can transition to M7 without waiting for GUI work or for all twelve lifecycle stages to become fully implemented.
+- Stage 1 has two remaining external qualification gates listed above; current HEAD CI has passed. After they pass, the project can transition to M7 without waiting for GUI work or for all twelve lifecycle stages to become fully implemented.
 - M7 itself is a large engineering milestone, not a small follow-up. At this audit snapshot its roadmap section contains **29 checked and 80 unchecked acceptance items**. The first M7 implementation foundations exist, but broad CWE intelligence, evidence-driven multi-domain hypotheses, unified CVE/CWE PoC lifecycle, diagnostic/exploit PoC generation and validation, and complete guided follow-up/resume remain open.
 - Current M7 feedback foundations must not be described as full M7 completion: candidate refresh is not the same as complete, evidence-backed follow-up Task queueing, deterministic branching and resume.
 - Do not use the historical README readiness percentage as a fresh estimate. Recalculate it only from the weighted roadmap criteria after the Stage 1 exit gates and milestone reconciliation are updated.
