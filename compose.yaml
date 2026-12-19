@@ -82,6 +82,8 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+    volumes:
+      - aptt-cli-config:/home/aptt/.config
     stop_grace_period: 70s
     restart: unless-stopped
 

@@ -2019,6 +2019,7 @@ class MainWindow(QMainWindow):
                 "queued": {"cancel"},
                 "running": {"cancel"},
                 "failed": {"retry", "cancel"},
+                "blocked": {"retry", "cancel"},
             }.get(status, set())
             for action, button in action_buttons.items():
                 button.setVisible(action in allowed_actions)
@@ -2261,6 +2262,7 @@ class MainWindow(QMainWindow):
                 "queued": ["cancel"],
                 "running": ["cancel"],
                 "failed": ["retry", "cancel"],
+                "blocked": ["retry", "cancel"],
             }.get(status_item.text(), [])
             if not actions:
                 QMessageBox.information(

@@ -2930,8 +2930,10 @@ def _guided_task_action(
     eligible_statuses = {
         "start": {"awaiting_operator"},
         "approve": {"awaiting_approval"},
-        "cancel": {"awaiting_operator", "awaiting_approval", "queued", "running"},
-        "retry": {"failed"},
+        "cancel": {
+            "awaiting_operator", "awaiting_approval", "queued", "running", "blocked"
+        },
+        "retry": {"failed", "blocked"},
         "open": {str(getattr(task.status, "value", task.status)) for task in tasks},
         "show": {str(getattr(task.status, "value", task.status)) for task in tasks},
         "events": {str(getattr(task.status, "value", task.status)) for task in tasks},
