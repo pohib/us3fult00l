@@ -59,11 +59,17 @@ def transition_task(
     if attempt < 0:
         raise ValueError("Task attempt counter cannot be negative.")
 
-    if requested is TaskAction.OPERATOR_START and current is TaskStatus.AWAITING_OPERATOR:
+    if requested is TaskAction.OPERATOR_START and current in {
+        TaskStatus.AWAITING_OPERATOR, TaskStatus.BLOCKED
+    }:
         next_status = (
             TaskStatus.AWAITING_APPROVAL if approval_required else TaskStatus.QUEUED
         )
-        reason = "Operator explicitly started the task."
+        reason = (
+            "Operator explicitly resumed the task."
+            if current is TaskStatus.BLOCKED
+            else "Operator explicitly started the task."
+        )
     elif requested is TaskAction.APPROVE and current is TaskStatus.AWAITING_APPROVAL:
         next_status = TaskStatus.QUEUED
         reason = "Required operator approval was recorded."
@@ -74,16 +80,18 @@ def transition_task(
         TaskStatus.QUEUED, TaskStatus.RUNNING
     }:
         next_status = TaskStatus.BLOCKED
-        reason = "Task was blocked by current execution policy or engagement state."
+        reason = "Task was blocked by an execution or engagement-state failure."
     elif requested is TaskAction.COMPLETE and current is TaskStatus.RUNNING:
         next_status = TaskStatus.SUCCEEDED
         reason = "Worker reported successful completion."
     elif requested is TaskAction.FAIL and current is TaskStatus.RUNNING:
         next_status = TaskStatus.FAILED
         reason = "Worker reported task failure."
-    elif requested is TaskAction.RETRY and current is TaskStatus.FAILED:
+    elif requested is TaskAction.RETRY and current in {
+        TaskStatus.FAILED, TaskStatus.BLOCKED
+    }:
         next_status = TaskStatus.QUEUED
-        reason = "Task was requeued for an allowed retry."
+        reason = "Task was requeued for an operator-selected retry."
     elif requested is TaskAction.CANCEL and current in {
         TaskStatus.AWAITING_OPERATOR,
         TaskStatus.AWAITING_APPROVAL,
