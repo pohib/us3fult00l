@@ -26,14 +26,12 @@ def handoff_core_operation_plan(
     access_contexts: Sequence[Any] | None = None,
     evidence_records: Sequence[Any] | None = None,
 ) -> dict[str, object]:
-    """Create, but never dispatch, a Task from an integrity-verified ready plan."""
+    """Create, but never dispatch, a Task from an integrity-verified Core plan."""
     if getattr(engagement, "status", None) != "active":
         raise ValueError("Engagement is not active.")
     plan = stored_plan.get("plan")
-    if not isinstance(plan, dict) or plan.get("status") != "ready_for_analysis":
-        raise ValueError(
-            "Only a ready Core operation plan can be handed to Task Manager."
-        )
+    if not isinstance(plan, dict):
+        raise ValueError("Stored Core operation plan is missing its plan payload.")
     if str(stored_plan.get("engagement_id") or "") != engagement_id:
         raise ValueError("Core operation plan belongs to a different engagement.")
     active_engagement_id = getattr(engagement, "engagement_id", None)
@@ -158,8 +156,8 @@ def handoff_core_operation_plan(
             "entry_point": entry_point,
         },
         "handoff": {
-            "scope_rechecked": True,
-            "impact_profile_rechecked": True,
+            "scope_advisory_recorded": True,
+            "impact_profile_recorded": True,
             "operating_mode_applied": True,
             "automatic_execution": False,
         },
