@@ -255,7 +255,7 @@ BUILTIN_TOOL_CAPABILITIES = (
             ToolOption(
                 key="host_timeout", flag="--host-timeout",
                 description=(
-                    "Stop work on a host after a duration such as 30s, 2m, or 1h."
+                    "Stop work on a host after a duration up to 365 days, such as 30s, 2m, or 1h."
                 ),
                 value_type="string", default=None,
                 pattern=r"^[1-9][0-9]*(?:ms|s|m|h)$",
