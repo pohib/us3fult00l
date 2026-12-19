@@ -427,11 +427,18 @@ def _build_parser() -> argparse.ArgumentParser:
     preset_list = preset_sub.add_parser("list", help="List saved named presets.")
     preset_list.add_argument("tool_id", nargs="?")
     preset_list.add_argument("--json", action="store_true", help="Print JSON.")
-    preset_save = preset_sub.add_parser("save", help="Save current or supplied options as a named preset.")
+    preset_save = preset_sub.add_parser(
+        "save", help="Save current or supplied options as a named preset."
+    )
     preset_save.add_argument("tool_id")
     preset_save.add_argument("name")
-    preset_save.add_argument("--options-json", help="Preset options as a JSON object; defaults to current tool profile.")
-    preset_use = preset_sub.add_parser("use", help="Activate a named preset as the tool's current profile.")
+    preset_save.add_argument(
+        "--options-json",
+        help="Preset options as a JSON object; defaults to current tool profile.",
+    )
+    preset_use = preset_sub.add_parser(
+        "use", help="Activate a named preset as the tool's current profile."
+    )
     preset_use.add_argument("tool_id")
     preset_use.add_argument("name")
     preset_use.add_argument("--json", action="store_true", help="Print JSON.")
@@ -2023,7 +2030,11 @@ def run(argv: Sequence[str] | None = None) -> None:
                         result = {"tool_id": capability.tool_id, "name": args.name, "preset": saved}
                     elif action == "use":
                         active = store.activate_named_preset(capability, args.name)
-                        result = {"tool_id": capability.tool_id, "name": args.name, "profile": active}
+                        result = {
+                            "tool_id": capability.tool_id,
+                            "name": args.name,
+                            "profile": active,
+                        }
                     else:
                         deleted = store.delete_named_preset(capability.tool_id, args.name)
                         result = {"tool_id": capability.tool_id, "name": args.name, "deleted": deleted}
