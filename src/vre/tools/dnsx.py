@@ -53,12 +53,13 @@ class DnsxAdapter:
 
     RECORD_FIELDS = ("a", "aaaa", "cname", "mx", "ns", "txt", "srv", "soa", "caa")
 
-    def __init__(self, binary_name: str = "dnsx") -> None:
+    def __init__(self, binary_name: str = "dnsx", *, profile_store: ToolOptionProfileStore | None = None) -> None:
         self.binary_name = binary_name
         capability = create_default_tool_registry().get("dnsx")
         if capability is None:
             raise RuntimeError("dnsx capability is missing from the built-in registry.")
         self._capability = capability
+        self._profile_store = profile_store or ToolOptionProfileStore()
 
     @property
     def capability(self) -> ToolCapability:
@@ -94,17 +95,29 @@ class DnsxAdapter:
             raise ValueError("dnsx target must be one valid DNS domain.") from exc
 
     def build_command(
-        self, *, target: str, executable_path: str | None = None
+        self, *, target: str, options: dict[str, object] | None = None,
+        executable_path: str | None = None
     ) -> ToolCommand:
         domain = self.normalize_target(target)
+        resolved = self._profile_store.resolve_options(self._capability, options or {})
+        args = ["-l", "-", "-json", "-silent"]
+        for key, flag in (
+            ("a_records", "-a"), ("aaaa_records", "-aaaa"),
+            ("cname_records", "-cname"), ("mx_records", "-mx"),
+            ("ns_records", "-ns"), ("txt_records", "-txt"),
+            ("srv_records", "-srv"), ("soa_records", "-soa"),
+            ("caa_records", "-caa"),
+        ):
+            if resolved.get(key, True):
+                args.append(flag)
+        for key, flag in (("retries", "-retry"), ("timeout", "-timeout"),
+                          ("threads", "-t"), ("rate_limit", "-rl")):
+            value = resolved.get(key)
+            if value is not None:
+                args.extend((flag, str(value)))
         return ToolCommand(
             executable=executable_path or self.binary_name,
-            args=(
-                "-l", "-", "-a", "-aaaa", "-cname", "-mx", "-ns", "-txt",
-                "-srv", "-soa", "-caa",
-                "-json", "-silent", "-retry", "1", "-timeout", "2",
-                "-t", "1", "-rl", "5",
-            ),
+            args=tuple(args),
             target=domain,
             stdin_data=(domain + "\n").encode("ascii"),
         )
