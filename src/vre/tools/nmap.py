@@ -15,22 +15,16 @@ from vre.tools.adapter import (
     ToolCommand,
     probe_tool_version,
 )
-from vre.tools.nmap_argv import validate_nmap_additional_args
+from vre.tools.nmap_argv import (
+    MAX_NMAP_DURATION_MS,
+    nmap_duration_milliseconds,
+    validate_nmap_additional_args,
+)
 from vre.tools.registry import ToolCapability, create_default_tool_registry
 
 _HOST_LABEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 _NSE_SELECTOR = re.compile(r"^[a-z0-9][a-z0-9_.-]*(?:,[a-z0-9][a-z0-9_.-]*)*$")
 _PORT_SELECTOR = re.compile(r"^[0-9]+(?:-[0-9]+)?(?:,[0-9]+(?:-[0-9]+)?)*$")
-
-
-def _duration_seconds(value: str) -> float | None:
-    match = re.fullmatch(r"([1-9][0-9]*)(ms|s|m|h)", value)
-    if match is None:
-        return None
-    amount, unit = int(match.group(1)), match.group(2)
-    return amount / 1000 if unit == "ms" else amount * {
-        "s": 1, "m": 60, "h": 3600,
-    }[unit]
 
 
 class NmapAdapter:
@@ -205,28 +199,22 @@ class NmapAdapter:
             ) + ("--max-retries", retries)
         host_timeout = options.get("host_timeout")
         if host_timeout is not None:
-            seconds = (
-                _duration_seconds(host_timeout)
-                if isinstance(host_timeout, str) else None
-            )
-            if seconds is None or seconds > 365 * 24 * 60 * 60:
+            milliseconds = nmap_duration_milliseconds(host_timeout)
+            if milliseconds is None or milliseconds > MAX_NMAP_DURATION_MS:
                 raise ValueError(
-                    "Nmap host_timeout must be a positive duration no greater than 365 days."
+                    "Nmap host_timeout must be a positive duration within Nmap's numeric range."
                 )
             profile_options = (*profile_options, "--host-timeout", host_timeout)
         scan_delay = options.get("scan_delay")
         if scan_delay is not None:
-            seconds = (
-                _duration_seconds(scan_delay)
-                if isinstance(scan_delay, str) else None
-            )
-            if seconds is None or seconds > 365 * 24 * 60 * 60:
+            milliseconds = nmap_duration_milliseconds(scan_delay)
+            if milliseconds is None or milliseconds > MAX_NMAP_DURATION_MS:
                 raise ValueError(
-                    "Nmap scan_delay must be a positive duration no greater than 365 days."
+                    "Nmap scan_delay must be a positive duration within Nmap's numeric range."
                 )
             profile_options = (*profile_options, "--scan-delay", scan_delay)
         for key, flag, minimum, maximum in (
-            ("max_rate", "--max-rate", 1, 1_000_000),
+            ("max_rate", "--max-rate", 1, 2_147_483_647),
             ("source_port", "-g", 1, 65535),
         ):
             value = options.get(key)
