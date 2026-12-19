@@ -90,6 +90,16 @@ class ToolOptionProfileStore:
                 valid = isinstance(value, str)
                 if valid and option.pattern is not None:
                     valid = re.fullmatch(option.pattern, value) is not None
+                if valid and capability.tool_id == "nmap" and key == "host_timeout":
+                    duration = re.fullmatch(r"([1-9][0-9]*)(ms|s|m|h)", value)
+                    if duration is None:
+                        valid = False
+                    else:
+                        amount, unit = int(duration.group(1)), duration.group(2)
+                        seconds = amount / 1000 if unit == "ms" else amount * {
+                            "s": 1, "m": 60, "h": 3600,
+                        }[unit]
+                        valid = seconds <= 365 * 24 * 60 * 60
             if not valid and option.value_type == "integer" and isinstance(value, str):
                 # CLI input is textual; normalize bounded integer values before
                 # validating and persisting the schema-backed profile.
