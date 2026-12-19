@@ -10,7 +10,7 @@ from typing import Any
 
 from vre.tools.registry import ToolCapability
 
-_SCHEMA_VERSION = 1
+_SCHEMA_VERSION = 2
 
 
 class ToolOptionProfileStore:
@@ -43,8 +43,12 @@ class ToolOptionProfileStore:
             raise ValueError(f"Cannot read APTT tool profiles at {self.path}: {exc}") from exc
         if (
             not isinstance(payload, dict)
-            or payload.get("schema_version") != _SCHEMA_VERSION
+            or payload.get("schema_version") not in {1, _SCHEMA_VERSION}
             or not isinstance(payload.get("profiles"), dict)
+            or (
+                payload.get("schema_version") == _SCHEMA_VERSION
+                and not isinstance(payload.get("presets", {}), dict)
+            )
         ):
             raise ValueError("Unsupported or malformed APTT tool profiles file.")
         profiles: dict[str, dict[str, Any]] = {}
@@ -145,8 +149,81 @@ class ToolOptionProfileStore:
                     )
         return validated
 
+    def _load_named_presets(self) -> dict[str, dict[str, dict[str, Any]]]:
+        if not self.path.exists():
+            return {}
+        try:
+            payload = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Cannot read APTT tool profiles at {self.path}: {exc}") from exc
+        if not isinstance(payload, dict) or payload.get("schema_version") not in {1, 2}:
+            raise ValueError("Unsupported or malformed APTT tool profiles file.")
+        raw = payload.get("presets", {})
+        if not isinstance(raw, dict):
+            raise ValueError("Malformed named tool presets.")
+        result: dict[str, dict[str, dict[str, Any]]] = {}
+        for tool_id, entries in raw.items():
+            if not isinstance(tool_id, str) or not isinstance(entries, dict):
+                raise ValueError("Malformed named tool preset entry.")
+            result[tool_id] = {}
+            for name, values in entries.items():
+                if (
+                    not isinstance(name, str)
+                    or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}", name)
+                    or not isinstance(values, dict)
+                ):
+                    raise ValueError("Malformed named tool preset.")
+                result[tool_id][name] = dict(values)
+        return result
+
     def get_profile(self, tool_id: str) -> dict[str, Any]:
         return dict(self._load().get(tool_id.casefold(), {}))
+
+    def list_named_presets(
+        self, tool_id: str | None = None
+    ) -> dict[str, dict[str, Any]] | dict[str, dict[str, dict[str, Any]]]:
+        presets = self._load_named_presets()
+        if tool_id is not None:
+            return {
+                name: dict(values)
+                for name, values in presets.get(tool_id.casefold(), {}).items()
+            }
+        return {
+            key: {name: dict(values) for name, values in entries.items()}
+            for key, entries in presets.items()
+        }
+
+    def save_named_preset(
+        self, capability: ToolCapability, name: str, values: dict[str, Any]
+    ) -> dict[str, Any]:
+        if not isinstance(name, str) or not re.fullmatch(
+            r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}", name
+        ):
+            raise ValueError(
+                "Preset name must be 1-48 characters: letters, digits, dot, underscore, or hyphen."
+            )
+        validated = self.validate(capability, values)
+        presets = self._load_named_presets()
+        presets.setdefault(capability.tool_id.casefold(), {})[name] = validated
+        self._write(self._load(), presets)
+        return dict(validated)
+
+    def activate_named_preset(self, capability: ToolCapability, name: str) -> dict[str, Any]:
+        presets = self._load_named_presets().get(capability.tool_id.casefold(), {})
+        if name not in presets:
+            raise ValueError(f"Unknown {capability.tool_id} preset: {name}.")
+        return self.save_profile(capability, presets[name])
+
+    def delete_named_preset(self, tool_id: str, name: str) -> bool:
+        presets = self._load_named_presets()
+        entries = presets.get(tool_id.casefold(), {})
+        if name not in entries:
+            return False
+        del entries[name]
+        if not entries:
+            presets.pop(tool_id.casefold(), None)
+        self._write(self._load(), presets)
+        return True
 
     def list_profiles(self) -> dict[str, dict[str, Any]]:
         return {key: dict(value) for key, value in self._load().items()}
@@ -157,15 +234,15 @@ class ToolOptionProfileStore:
         validated = self.validate(capability, values)
         profiles = self._load()
         profiles[capability.tool_id.casefold()] = validated
-        self._write(profiles)
+        self._write(profiles, self._load_named_presets())
         return dict(validated)
 
     def reset_profile(self, tool_id: str) -> bool:
         profiles = self._load()
         removed = profiles.pop(tool_id.casefold(), None) is not None
         if removed:
-            if profiles:
-                self._write(profiles)
+            if profiles or self._load_named_presets():
+                self._write(profiles, self._load_named_presets())
             else:
                 self.path.unlink(missing_ok=True)
         return removed
@@ -197,10 +274,18 @@ class ToolOptionProfileStore:
         resolved.update(merged)
         return resolved
 
-    def _write(self, profiles: dict[str, dict[str, Any]]) -> None:
+    def _write(
+        self,
+        profiles: dict[str, dict[str, Any]],
+        presets: dict[str, dict[str, dict[str, Any]]] | None = None,
+    ) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_name(f".{self.path.name}.tmp")
-        payload = {"schema_version": _SCHEMA_VERSION, "profiles": profiles}
+        payload = {
+            "schema_version": _SCHEMA_VERSION,
+            "profiles": profiles,
+            "presets": presets if presets is not None else self._load_named_presets(),
+        }
         try:
             temporary.write_text(
                 json.dumps(payload, indent=2, sort_keys=True) + "\n",
