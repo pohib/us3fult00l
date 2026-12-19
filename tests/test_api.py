@@ -3025,8 +3025,8 @@ def test_core_operation_plan_handoff_creates_policy_checked_task() -> None:
         "inventory_source": "operator-provided inventory export",
     }
     assert body["handoff"] == {
-        "scope_rechecked": True,
-        "impact_profile_rechecked": True,
+        "scope_advisory_recorded": True,
+        "impact_profile_recorded": True,
         "operating_mode_applied": True,
         "automatic_execution": False,
     }
