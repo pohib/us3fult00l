@@ -241,6 +241,17 @@ def _with_active_engagement_id(
     return [*resolved, "--engagement-id", str(active.engagement_id)]
 
 
+def _terminal_color_enabled(stream: Any | None = None) -> bool:
+    """Respect NO_COLOR and avoid emitting ANSI escapes to redirected output."""
+    if "NO_COLOR" in os.environ:
+        return False
+    target = stream if stream is not None else sys.stdout
+    try:
+        return bool(target.isatty())
+    except (AttributeError, OSError):
+        return False
+
+
 class _CommandLexer:
     """Highlight recognized command tokens without marking partial input invalid."""
 
@@ -3666,7 +3677,10 @@ def run_shell(
         rendered = output.getvalue()
         if rendered:
             rendered = _format_shell_result(argv, rendered)
-            print_formatted_text(ANSI(rendered), style=_STYLE, end="")
+            if _terminal_color_enabled():
+                print_formatted_text(ANSI(rendered), style=_STYLE, end="")
+            else:
+                print(re.sub(r"\\x1b\\[[0-9;]*m", "", rendered), end="")
         if dispatch_exit is not None:
             raise dispatch_exit
         return result
@@ -3732,7 +3746,7 @@ def run_shell(
         history=FileHistory(str(history_file)),
         completer=NestedCompleter.from_nested_dict(tree),
         lexer=_CommandLexer(tree),
-        style=_STYLE,
+        style=_STYLE if _terminal_color_enabled() else Style.from_dict({}),
         complete_while_typing=True,
         enable_history_search=True,
     )
