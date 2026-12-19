@@ -3411,7 +3411,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
             "list", "plan", "refresh", "history", "handoff", "task-results",
             "review-artifact", "reviews",
         },
-        "tools": {"list", "status", "options", "configure", "preview"},
+        "tools": {"list", "status", "options", "configure", "preview", "presets"},
         "poc": {"create", "list", "show", "revise", "validate"},
         "context": {"show", "use", "clear"},
         "campaign": {"start", "open", "list"},
@@ -3439,6 +3439,12 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
             if isinstance(action, _SubParsersAction)
         )
         assert set(nested_action.choices) == expected_actions, family
+
+    preset_action = next(
+        action for action in command_action.choices["tools"].choices["presets"]._actions
+        if isinstance(action, _SubParsersAction)
+    )
+    assert set(preset_action.choices) == {"list", "save", "use", "delete"}
 
 
 def test_asset_cli_argument_parity_is_exposed_by_guided_tui_controls() -> None:
