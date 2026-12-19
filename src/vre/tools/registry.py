@@ -255,7 +255,7 @@ BUILTIN_TOOL_CAPABILITIES = (
             ToolOption(
                 key="host_timeout", flag="--host-timeout",
                 description=(
-                    "Stop work on a host after a duration up to 365 days, such as 30s, 2m, or 1h."
+                    "Stop work on a host after a duration such as 30s, 2m, or 1h."
                 ),
                 value_type="string", default=None,
                 pattern=r"^[1-9][0-9]*(?:ms|s|m|h)$",
@@ -273,7 +273,7 @@ BUILTIN_TOOL_CAPABILITIES = (
             ToolOption(
                 key="max_rate", flag="--max-rate",
                 description="Cap the packet rate in packets per second.",
-                value_type="integer", default=None, minimum=1, maximum=1000000,
+                value_type="integer", default=None, minimum=1, maximum=2147483647,
                 impact="active",
             ),
             ToolOption(
