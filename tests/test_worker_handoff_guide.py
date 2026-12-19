@@ -72,3 +72,24 @@ def test_task_error_diagnostics_are_tool_aware_and_do_not_raise_global_timeouts(
     assert any("aptt tools status" in item for item in missing)
 
     assert diagnose_task_error("nmap", None) == []
+
+
+
+def test_task_error_diagnostics_parse_nmap_stderr_without_task_error_text():
+    from vre.application.worker_handoff import diagnose_task_error
+
+    recommendations = diagnose_task_error(
+        "nmap",
+        "Process exited with status 1.",
+        stderr="WARNING: Host seems down. If it is really up, but blocking our ping probes, try -Pn",
+    )
+    rendered = "\n".join(recommendations)
+    assert "verify routing" in rendered
+    assert "discovery response filtering" in rendered
+
+    dns = diagnose_task_error(
+        "nmap",
+        None,
+        stderr="Failed to resolve target: Temporary failure in name resolution",
+    )
+    assert any("DNS resolution failed" in item for item in dns)
