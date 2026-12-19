@@ -3934,6 +3934,20 @@ class OperatorWorkspaceApp(App[None]):
                             id="tools-option-apply",
                         )
                         yield Static("", id="tools-profile-draft", classes="view-panel")
+                        yield Select(
+                            [],
+                            allow_blank=True,
+                            prompt=self._tr("Select a saved named preset"),
+                            id="tools-named-preset-select",
+                        )
+                        yield Input(
+                            placeholder=self._tr("Named preset name"),
+                            id="tools-named-preset-name",
+                        )
+                        with Horizontal():
+                            yield Button(self._tr("Save named preset"), id="tools-named-preset-save")
+                            yield Button(self._tr("Activate preset"), id="tools-named-preset-use")
+                            yield Button(self._tr("Delete preset"), id="tools-named-preset-delete")
                         with Horizontal():
                             yield Button(
                                 self._tr("Save tool profile"),
@@ -6053,6 +6067,7 @@ class OperatorWorkspaceApp(App[None]):
             option_select.value = options[0].key
         self._load_tool_profile_option(str(option_select.value))
         self._render_tool_profile_draft()
+        self._refresh_named_tool_presets()
 
     def _load_tool_profile_option(self, key: str) -> None:
         capability = self._tool_profile_capability
@@ -6224,6 +6239,90 @@ class OperatorWorkspaceApp(App[None]):
         if capability.tool_id == "nmap":
             self._refresh_nmap_argv_preview()
         self._set_notice(f"{self._tr('Reset saved tool profile')}: {capability.tool_id}")
+
+    def _refresh_named_tool_presets(self) -> None:
+        capability = self._tool_profile_capability
+        if capability is None:
+            return
+        from vre.application.tool_profiles import ToolOptionProfileStore
+
+        try:
+            presets = ToolOptionProfileStore().list_named_presets(capability.tool_id)
+        except (OSError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Named presets could not be loaded')}: {exc}")
+            return
+        selector = self.query_one("#tools-named-preset-select", Select)
+        self._set_select_options_preserving_value(
+            selector,
+            [(name, name) for name in sorted(presets)],
+        )
+
+    def _save_named_tool_preset(self) -> None:
+        capability = self._tool_profile_capability
+        if capability is None:
+            return
+        name = self.query_one("#tools-named-preset-name", Input).value.strip()
+        if not name:
+            self._set_notice(self._tr("Enter a name for the preset."))
+            return
+        try:
+            from vre.application.tool_profiles import ToolOptionProfileStore
+
+            ToolOptionProfileStore().save_named_preset(
+                capability, name, self._tool_profile_draft
+            )
+        except (OSError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Named preset could not be saved')}: {exc}")
+            return
+        self._refresh_named_tool_presets()
+        self.query_one("#tools-named-preset-select", Select).value = name
+        self._set_notice(f"{self._tr('Saved named preset')}: {name}")
+
+    def _activate_named_tool_preset(self) -> None:
+        capability = self._tool_profile_capability
+        if capability is None:
+            return
+        name = self.query_one("#tools-named-preset-select", Select).value
+        if name in (None, Select.NULL):
+            self._set_notice(self._tr("Select a named preset to activate."))
+            return
+        try:
+            from vre.application.tool_profiles import ToolOptionProfileStore
+
+            self._tool_profile_draft = ToolOptionProfileStore().activate_named_preset(
+                capability, str(name)
+            )
+        except (OSError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Named preset could not be activated')}: {exc}")
+            return
+        self._render_tool_profile_draft()
+        self._load_tool_profile_option(str(self.query_one("#tools-option-select", Select).value))
+        if capability.tool_id == "nmap":
+            self._refresh_nmap_argv_preview()
+        self._set_notice(f"{self._tr('Activated named preset')}: {name}")
+
+    def _delete_named_tool_preset(self) -> None:
+        capability = self._tool_profile_capability
+        if capability is None:
+            return
+        name = self.query_one("#tools-named-preset-select", Select).value
+        if name in (None, Select.NULL):
+            self._set_notice(self._tr("Select a named preset to delete."))
+            return
+        try:
+            from vre.application.tool_profiles import ToolOptionProfileStore
+
+            deleted = ToolOptionProfileStore().delete_named_preset(
+                capability.tool_id, str(name)
+            )
+        except (OSError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Named preset could not be deleted')}: {exc}")
+            return
+        self._refresh_named_tool_presets()
+        self._set_notice(
+            f"{self._tr('Deleted named preset')}: {name}"
+            if deleted else self._tr("Named preset was not found.")
+        )
 
     def _refresh_nmap_argv_preview(self) -> None:
         """Render the exact Nmap argument vector from the same adapter used by execution."""
@@ -8686,6 +8785,12 @@ class OperatorWorkspaceApp(App[None]):
             self._save_tool_profile()
         elif button_id == "tools-profile-reset":
             self._reset_tool_profile()
+        elif button_id == "tools-named-preset-save":
+            self._save_named_tool_preset()
+        elif button_id == "tools-named-preset-use":
+            self._activate_named_tool_preset()
+        elif button_id == "tools-named-preset-delete":
+            self._delete_named_tool_preset()
         elif button_id == "tools-nmap-prepare":
             self._prepare_nmap_tool_task()
         elif button_id == "tools-subfinder-prepare":
