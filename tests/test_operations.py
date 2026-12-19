@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from vre.core.operations import (
+    build_campaign_operation_candidates,
     build_operation_plan,
     list_core_operations,
     list_stage_operations,
@@ -180,7 +181,21 @@ def test_impact_profile_mismatch_is_advisory_and_does_not_hide_followups() -> No
     )
     assert plan["status"] == "impact_profile_mismatch"
     assert plan["impact_profile_allows_action"] is False
-    assert plan["forward_candidates"]
+    assert not plan["missing_prerequisites"]
+    campaign = build_campaign_operation_candidates(
+        engagement={
+            "engagement_id": "engagement-impact-advisory",
+            "assessment_profile": "black_box",
+            "execution_impact_profile": "passive",
+        },
+        inputs_by_operation={
+            "network.service_inventory": {
+                "entry_point": "network_target",
+                "target": "192.0.2.10",
+            }
+        },
+    )
+    assert "network.service_inventory" in campaign["ready_operations"]
 
 
 def test_operation_plan_rejects_unknown_operation() -> None:
