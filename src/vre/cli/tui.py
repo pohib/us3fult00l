@@ -6640,7 +6640,6 @@ class OperatorWorkspaceApp(App[None]):
             from uuid import uuid4
 
             from vre.core.scope import ScopeAction
-            from vre.core.tasks import TaskStatus
             from vre.storage import create_task
             from vre.tools.subfinder import SubfinderAdapter
 
@@ -6688,7 +6687,6 @@ class OperatorWorkspaceApp(App[None]):
             from uuid import uuid4
 
             from vre.core.scope import ScopeAction
-            from vre.core.tasks import TaskStatus
             from vre.storage import create_task
             from vre.tools.httpx import HttpxAdapter
 
@@ -6734,7 +6732,6 @@ class OperatorWorkspaceApp(App[None]):
             from uuid import uuid4
 
             from vre.core.scope import ScopeAction
-            from vre.core.tasks import TaskStatus
             from vre.storage import create_task
             from vre.tools.dnsx import DnsxAdapter
 
@@ -7657,7 +7654,6 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#tasks-worker-run-once", Button).disabled = True
             return
         try:
-            from vre.core.tasks import TaskStatus
 
             self.query_one("#tasks-worker-run-once", Button).disabled = self._worker_run_active
             tasks = self.task_loader(engagement_id, limit=200)
