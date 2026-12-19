@@ -19,7 +19,7 @@ def diagnose_task_error(
     tool_id: str, error: str | None, *, stderr: str | None = None
 ) -> list[str]:
     """Explain common tool failures using Task errors and retained process stderr."""
-    message = "\\n".join(
+    message = "\n".join(
         part for part in (str(error or "").strip(), str(stderr or "").strip()) if part
     )
     if not message:
