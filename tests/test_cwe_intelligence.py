@@ -419,7 +419,7 @@ def test_cwe_correlation_ignores_findings_without_canonical_asset_identity() -> 
         )
     ]) == []
 
-def test_cwe_correlation_collapses_httpx_export_aliases_but_keeps_other_tools_independent() -> None:
+def test_cwe_correlation_collapses_httpx_aliases_but_keeps_other_tools_independent() -> None:
     from vre.cwe_intelligence import correlate_cwe_evidence
 
     correlations = correlate_cwe_evidence([
