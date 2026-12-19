@@ -327,10 +327,13 @@ The 12 lifecycle stages are all independently discoverable, but lifecycle maturi
 
 ### Tool-profile parity note
 
-The shared profile store and generic editor infrastructure exist, but native
-option schemas and runtime option propagation are not yet at parity across all
-five Worker adapters. Nmap has the broadest schema and exact argv preview.
-Subfinder, HTTPX, dnsx, and Nuclei still rely on adapter defaults in their
-current command builders; do not describe them as having equivalent
-operator-configurable profiles until saved options are consumed by both
-preview and Worker execution and covered by adapter/service tests.
+The shared profile store/editor now exposes schema-backed native options for
+all five Worker adapters. Nmap retains its detailed scan profiles and argv
+validation. Subfinder exposes passive source selection, recursion, concurrency
+and time budgets; HTTPX exposes request method, output fields and request
+budgets while keeping redirects disabled; dnsx exposes record types and query
+budgets; Nuclei exposes severity, tags/templates and scan budgets. Each adapter
+resolves the same per-user saved profile while building argv, so operation
+preview and Worker command construction use the same implementation. Adapter
+regression tests cover effective argv for the four non-Nmap integrations. CI
+must pass before these additions are considered qualified.
