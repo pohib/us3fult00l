@@ -92,7 +92,7 @@ def test_all_worker_previews_use_the_injected_saved_profile_store(tmp_path):
     settings = {
         "subfinder": {"recursive": True, "threads": 20, "additional_args": '["-exclude-ip"]'},
         "dnsx": {"a_records": True, "aaaa_records": False, "rate_limit": 30,
-                 "additional_args": '["-resp-only"]'},
+                 "additional_args": '["-retry","2"]'},
         "httpx": {"method": "HEAD", "threads": 3, "status_code": False,
                   "additional_args": '["-match-code","200"]'},
         "nuclei": {"severity": "high,critical", "concurrency": 4,
@@ -111,6 +111,18 @@ def test_all_worker_previews_use_the_injected_saved_profile_store(tmp_path):
                    if isinstance(value, int))
     assert "-recursive" in operation_execution_preview(
         "subfinder", profile_store=store
+    )["argv"]
+    assert "-exclude-ip" in operation_execution_preview(
+        "subfinder", profile_store=store
+    )["argv"]
+    assert "-retry" in operation_execution_preview(
+        "dnsx", profile_store=store
+    )["argv"]
+    assert "-match-code" in operation_execution_preview(
+        "httpx", profile_store=store
+    )["argv"]
+    assert "-omit-raw" in operation_execution_preview(
+        "nuclei", profile_store=store
     )["argv"]
     assert "-HEAD" not in operation_execution_preview(
         "httpx", profile_store=store
