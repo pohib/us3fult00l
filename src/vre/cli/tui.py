@@ -666,8 +666,15 @@ _RU = {
         "Команда подготовлена; процесс не запускался."
     ),
     "Manual operator import": "Импорт результата ручного запуска",
-    "Paste stdout or select its file; stderr is optional.": (
-        "Вставьте stdout или выберите файл; stderr необязателен."
+    "Provide stdout or stderr; stdout may be pasted or selected from a file.": (
+        "Передайте stdout или stderr; stdout можно вставить или загрузить из файла."
+    ),
+    (
+        "Provide stdout or stderr for manual import; otherwise choose exactly one "
+        "stdout source: a file path or pasted content."
+    ): (
+        "Для ручного импорта передайте stdout или stderr; при наличии stdout "
+        "выберите один источник: файл или вставленный текст."
     ),
     "Ready to import operator-supplied output; no tool will be launched.": (
         "Готов к импорту результата оператора; инструменты запускаться не будут."
@@ -5487,7 +5494,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#analyze-description", Static).update(
             f"{self._tr('Manual operator import')} · {context['operation_id']} · "
             f"{context['target'] or '<target>'}. "
-            f"{self._tr('Paste stdout or select its file; stderr is optional.')}"
+            f"{self._tr('Provide stdout or stderr; stdout may be pasted or selected from a file.')}"
         )
         self.query_one("#analyze-file", Input).value = ""
         self.query_one("#analyze-paste", TextArea).text = ""
