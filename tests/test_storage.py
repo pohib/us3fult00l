@@ -53,6 +53,7 @@ from vre.storage import (
     list_access_contexts,
     list_asset_observations,
     list_asset_relationships,
+    list_engagement_asset_observations,
     list_assets,
     list_engagement_core_operation_refreshes,
     list_engagement_evidence_gaps,
@@ -334,6 +335,12 @@ def test_asset_identity_is_project_shared_but_observations_are_engagement_scoped
     observations = list_asset_observations(asset.asset_id, first.engagement_id)
     assert len(observations) == 2
     assert {item.source for item in observations} == {"nmap", "manual"}
+    assert {
+        item.observation_id
+        for item in list_engagement_asset_observations(first.engagement_id)
+    } == {first_observation.observation_id, second_observation.observation_id}
+    assert len(list_engagement_asset_observations(second.engagement_id)) == 1
+    assert list_engagement_asset_observations(other_engagement.engagement_id) == []
     assert len(list_asset_observations(asset.asset_id, second.engagement_id)) == 1
     assert len(second_assets) == 1
     assert second_assets[0]["observation_count"] == 1

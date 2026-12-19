@@ -1374,6 +1374,7 @@ _STAGE_GUIDE_ENTRIES = {
         ("tools", "list/status/options/configure/preview installed tool integrations."),
     ),
     "external_reconnaissance": (
+        ("discovery", "refresh asset classification, workflows and coverage gaps."),
         ("operations", "select and inspect reconnaissance operations and prerequisites."),
         ("run", "dispatch Nmap, Subfinder, HTTPX or dnsx through the Worker."),
         ("results", "inspect normalized hosts, services, endpoints and scanner observations."),
@@ -1382,6 +1383,7 @@ _STAGE_GUIDE_ENTRIES = {
         ("evidence", "append operator-reviewed Evidence with provenance."),
     ),
     "vulnerability_research": (
+        ("discovery", "inspect evidence-backed asset coverage and available follow-up operations."),
         ("operations", "plan evidence-driven reviews; only the Nuclei scan has a Worker adapter."),
         ("findings", "list/show/update the lifecycle of Engagement findings."),
         ("kb", "search and inspect vulnerability/CWE knowledge records."),
@@ -1403,6 +1405,7 @@ _STAGE_GUIDE_ENTRIES = {
         ("paths", "declare/evaluate evidence-backed path claims; no access is attempted."),
     ),
     "internal_reconnaissance": (
+        ("discovery", "rebuild the asset/workflow snapshot and inspect coverage gaps."),
         ("assets", "import supplied Kubernetes inventory and inspect engagement assets."),
         ("assets", "analyze two timestamped Kubernetes snapshots with supplied audit events."),
         ("graph", "inspect evidence-derived assets, relationships and path claims."),

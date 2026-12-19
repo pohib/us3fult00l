@@ -2921,6 +2921,38 @@ def list_asset_observations(
     ]
 
 
+def list_engagement_asset_observations(
+    engagement_id: str,
+) -> list[AssetObservationRecord]:
+    """Return all provenance observations for assets linked to one Engagement."""
+    with _connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT observation_id, engagement_id, asset_id, source, source_ref,
+                   confidence, details_json, observed_at, created_at, created_by
+            FROM asset_observations
+            WHERE engagement_id = ?
+            ORDER BY observed_at DESC, created_at DESC, observation_id
+            """,
+            (engagement_id,),
+        ).fetchall()
+    return [
+        AssetObservationRecord(
+            observation_id=row["observation_id"],
+            engagement_id=row["engagement_id"],
+            asset_id=row["asset_id"],
+            source=row["source"],
+            source_ref=row["source_ref"],
+            confidence=row["confidence"],
+            details=_json_load(row["details_json"]),
+            observed_at=row["observed_at"],
+            created_at=row["created_at"],
+            created_by=row["created_by"],
+        )
+        for row in rows
+    ]
+
+
 def get_asset(asset_id: str, engagement_id: str) -> dict[str, Any] | None:
     """Load an asset only through an explicit engagement association."""
     with _connect() as connection:

@@ -1930,3 +1930,69 @@ def test_cli_campaign_start_can_select_project_by_name(
     campaigns = list_engagements(project.project_id)
     assert len(campaigns) == 1
     assert campaigns[0].name == "Web security review"
+
+
+def test_cli_discovery_show_builds_read_only_campaign_snapshot(capsys) -> None:
+    from vre.main import run
+    from vre.storage import add_asset_observation, create_engagement, create_project
+
+    project = create_project("CLI campaign discovery")
+    engagement = create_engagement(
+        project.project_id,
+        "Discovery snapshot",
+        assessment_profile="black_box",
+        operating_mode="manual",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+    )
+    add_asset_observation(
+        engagement.engagement_id,
+        "ip_address",
+        "192.0.2.77",
+        source="nmap",
+        source_ref="task:discovery-fixture",
+        confidence="high",
+        details={
+            "services": [
+                {"service": "http", "product": "nginx", "version": "1.24"}
+            ]
+        },
+    )
+
+    run([
+        "discovery", "show",
+        "--engagement-id", engagement.engagement_id,
+        "--json",
+    ])
+    snapshot = json.loads(capsys.readouterr().out)
+
+    assert snapshot["entry_point"] == "campaign_discovery"
+    assert snapshot["summary"]["asset_count"] == 1
+    assert snapshot["summary"]["confirmed_relationship_count"] == 0
+    assert snapshot["next_actions"]
+    assert all(
+        item["automatic_task_creation"] is False
+        and item["automatic_execution"] is False
+        for item in snapshot["next_actions"]
+    )
+
+
+def test_cli_discovery_show_requires_an_active_or_explicit_engagement(
+    capsys, monkeypatch
+) -> None:
+    from types import SimpleNamespace
+
+    from vre.application.context import WorkspaceContextService
+    from vre.main import run
+
+    monkeypatch.setattr(
+        WorkspaceContextService,
+        "restore",
+        lambda self: SimpleNamespace(engagement=None),
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        run(["discovery", "show", "--json"])
+
+    assert exc.value.code == 2
+    assert "open or select an Engagement" in capsys.readouterr().err

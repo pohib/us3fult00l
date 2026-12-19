@@ -113,6 +113,13 @@ def build_campaign_discovery_snapshot(
                 "obtain domain/platform evidence sufficient to classify this asset",
                 "select a manual or domain-specific assessment entry point",
             ]
+        elif node.classification_status != "classified":
+            gap_type = "classification_evidence_missing"
+            status = "partial"
+            missing = [
+                "collect at least one provenance-bound observation for this asset",
+                "corroborate the asset's platform, role, or technology before narrowing workflows",
+            ]
         elif not candidates:
             gap_type = "no_registered_operation_for_entry_point"
             status = "not_assessed"

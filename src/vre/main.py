@@ -76,6 +76,7 @@ from vre.storage import (
     import_kubernetes_inventory,
     list_asset_observations,
     list_asset_relationships,
+    list_engagement_asset_observations,
     list_assets,
     list_core_operation_plans,
     list_core_operation_task_results,
@@ -409,6 +410,21 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     operation_reviews.add_argument("--engagement-id", required=True)
     operation_reviews.add_argument("--plan-id", required=True)
+
+    discovery = subparsers.add_parser(
+        "discovery",
+        help="Inspect asset classification, workflow candidates, and coverage gaps.",
+    )
+    discovery_sub = discovery.add_subparsers(dest="discovery_action")
+    discovery_show = discovery_sub.add_parser(
+        "show",
+        help="Build a read-only discovery snapshot from the current Engagement inventory.",
+    )
+    discovery_show.add_argument(
+        "--engagement-id",
+        help="Use this Engagement; defaults to the active Shell/TUI workspace.",
+    )
+    discovery_show.add_argument("--json", action="store_true", help="Print JSON.")
 
     recon = subparsers.add_parser(
         "recon", help="Queue a scoped external reconnaissance workflow."
@@ -3291,6 +3307,96 @@ def run(argv: Sequence[str] | None = None) -> None:
             print(f"aptt graph: {exc}", file=sys.stderr)
             raise SystemExit(2) from exc
         print(json.dumps(projection.model_dump(mode="json"), ensure_ascii=False, indent=2))
+        return
+    if args.command == "discovery":
+        if args.discovery_action != "show":
+            parser.parse_args(["discovery", "--help"])
+            return
+        engagement_id = args.engagement_id
+        if not engagement_id:
+            try:
+                from vre.application.context import WorkspaceContextService
+
+                active = WorkspaceContextService().restore().engagement
+                engagement_id = (
+                    str(active.engagement_id) if active is not None else None
+                )
+            except (OSError, RuntimeError, TypeError, ValueError):
+                engagement_id = None
+        if not engagement_id:
+            print(
+                "aptt discovery: open or select an Engagement, or pass --engagement-id.",
+                file=sys.stderr,
+            )
+            raise SystemExit(2)
+        engagement = get_engagement(engagement_id)
+        if engagement is None:
+            print(f"aptt discovery: Engagement {engagement_id!r} was not found.", file=sys.stderr)
+            raise SystemExit(2)
+        try:
+            from vre.core.campaign_discovery import build_campaign_discovery_snapshot
+
+            snapshot = build_campaign_discovery_snapshot(
+                engagement=engagement.model_dump(mode="python"),
+                assets=list_assets(engagement_id),
+                observations=list_engagement_asset_observations(engagement_id),
+                relationships=list_asset_relationships(engagement_id),
+            )
+        except (OSError, RuntimeError, TypeError, ValueError) as exc:
+            print(f"aptt discovery: {exc}", file=sys.stderr)
+            raise SystemExit(2) from exc
+        if args.json:
+            print(json.dumps(snapshot, ensure_ascii=False, indent=2))
+            return
+        summary = snapshot["summary"]
+        print("CAMPAIGN DISCOVERY // READ-ONLY SNAPSHOT")
+        print(
+            f"Assets: {summary['asset_count']} · "
+            f"Classified: {summary['classified_asset_count']} · "
+            f"Coverage gaps: {summary['coverage_gap_count']}"
+        )
+        print(
+            f"Relationships: {summary['confirmed_relationship_count']} confirmed · "
+            f"{summary['hypothesis_relationship_count']} hypotheses"
+        )
+        print("ASSET COVERAGE")
+        for item in snapshot["coverage"]:
+            state = "gap" if item["gap_id"] else item["status"]
+            print(
+                f"  {item['asset_type']} · {item['asset_id'][:8]} · "
+                f"{item['domain'] or 'unknown'} · {state}"
+            )
+            for missing in item["missing_evidence"]:
+                print(f"    Missing: {missing}")
+        print("NEXT OPERATION CANDIDATES")
+        for item in snapshot["next_actions"]:
+            print(
+                f"  {item['phase']} · {item['title']} · "
+                f"{item['asset_id'][:8]} · {item['operation_id']}"
+            )
+            print(f"    Reason: {item['reason']}")
+        planner = snapshot["campaign_operation_candidates"]
+        planner_summary = planner["summary"]
+        print(
+            "CAMPAIGN PLANNER: "
+            f"{planner_summary['operation_count']} operations · "
+            f"{planner_summary['ready_count']} ready for analysis"
+        )
+        for item in planner["candidates"]:
+            missing = item.get("missing_prerequisites", [])
+            suffix = (
+                " · needs " + ", ".join(
+                    str(value.get("key", value))
+                    if isinstance(value, dict) else str(value)
+                    for value in missing[:3]
+                )
+                if missing else ""
+            )
+            print(
+                f"  {item['phase']} · {item['operation_id']}: "
+                f"{item['status']}{suffix}"
+            )
+        print("No Task was created or executed.")
         return
     if args.command == "evidence":
         from vre.storage import (

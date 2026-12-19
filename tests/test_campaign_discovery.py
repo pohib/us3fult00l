@@ -56,6 +56,8 @@ def test_campaign_discovery_composes_surface_workflows_and_campaign_planner() ->
     assert result["entry_point"] == "campaign_discovery"
     assert result["summary"]["asset_count"] == 1
     assert result["summary"]["asset_operation_candidate_count"] == 1
+    assert result["summary"]["coverage_gap_count"] == 1
+    assert result["coverage"][0]["gap_type"] == "classification_evidence_missing"
     action = result["next_actions"][0]
     assert action["operation_id"] == "network.inventory"
     assert action["asset_id"] == ASSET_IP
@@ -93,7 +95,7 @@ def test_campaign_discovery_is_engagement_scoped_and_deterministic() -> None:
     asset = _asset(ASSET_IP, "ip_address", "192.0.2.10")
     observations = [
         {
-            "observation_id": "observation-00000000-0000-0000-0000-000000000001",
+            "observation_id": "00000000-0000-0000-0000-000000000001",
             "engagement_id": ENGAGEMENT,
             "asset_id": ASSET_IP,
             "source": "nmap",
@@ -103,7 +105,7 @@ def test_campaign_discovery_is_engagement_scoped_and_deterministic() -> None:
             "details": {"platform": "Linux"},
         },
         {
-            "observation_id": "observation-00000000-0000-0000-0000-000000000002",
+            "observation_id": "00000000-0000-0000-0000-000000000002",
             "engagement_id": "engagement-00000000-0000-0000-0000-000000000099",
             "asset_id": ASSET_IP,
             "source": "foreign",
