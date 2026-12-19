@@ -171,3 +171,5 @@ def test_tool_profile_accepts_arp_discovery_and_host_timeout(tmp_path):
 
     with pytest.raises(ValueError, match="host_timeout"):
         store.save_profile(capability, {"host_timeout": "45 seconds"})
+    with pytest.raises(ValueError, match="host_timeout"):
+        store.save_profile(capability, {"host_timeout": "999999999999999s"})
