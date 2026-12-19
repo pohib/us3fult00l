@@ -194,13 +194,21 @@ class NmapAdapter:
             ) + ("--max-retries", retries)
         host_timeout = options.get("host_timeout")
         if host_timeout is not None:
-            if (
-                not isinstance(host_timeout, str)
-                or len(host_timeout) > 16
-                or not re.fullmatch(r"[1-9][0-9]*(?:ms|s|m|h)", host_timeout)
-            ):
+            match = (
+                re.fullmatch(r"([1-9][0-9]*)(ms|s|m|h)", host_timeout)
+                if isinstance(host_timeout, str) else None
+            )
+            if match is None:
                 raise ValueError(
                     "Nmap host_timeout must be a positive duration such as 30s, 2m, or 1h."
+                )
+            amount, unit = int(match.group(1)), match.group(2)
+            seconds = amount / 1000 if unit == "ms" else amount * {
+                "s": 1, "m": 60, "h": 3600,
+            }[unit]
+            if seconds > 365 * 24 * 60 * 60:
+                raise ValueError(
+                    "Nmap host_timeout must not exceed 365 days."
                 )
             profile_options = (*profile_options, "--host-timeout", host_timeout)
         arp_discovery = options.get("arp_discovery")
