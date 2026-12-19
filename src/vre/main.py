@@ -2881,8 +2881,8 @@ def run(argv: Sequence[str] | None = None) -> None:
                 "engagement": selected.engagement.model_dump(mode="json"),
                 "context_saved": True,
                 "scope_notice": (
-                    "Scoped mode is fail-closed until an Engagement-owned Scope policy "
-                    "is configured. No target is implicitly authorized."
+                    "Scope decisions are advisory audit metadata, not execution gates. "
+                    "No target is implicitly legally authorized."
                 ),
             }
             if args.json:
@@ -2894,8 +2894,8 @@ def run(argv: Sequence[str] | None = None) -> None:
                     f"Profile: {profile} · Mode: {mode} · Scope: {scope_mode} "
                     f"· Impact: {impact}\n"
                     f"Starting stage: {entry_point}\n"
-                    "Workspace context saved. Configure Scope before scoped operations; "
-                    "no target is implicitly authorized."
+                    "Workspace context saved. Scope decisions remain advisory; "
+                    "no target is implicitly legally authorized."
                 )
             return
 
