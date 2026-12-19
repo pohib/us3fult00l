@@ -33,6 +33,13 @@ from vre.application.operation_execution import (
 )
 
 UPDATE_REQUEST_EXIT = 42
+_ASSESSMENT_STAGE_IDS = (
+    "engagement_setup", "external_reconnaissance", "vulnerability_research",
+    "poc_engineering", "initial_access", "internal_reconnaissance",
+    "privilege_escalation_research", "persistence_research",
+    "post_exploitation_research", "lateral_movement_pivot_research",
+    "cleanup_recovery", "reporting",
+)
 _STYLE = Style.from_dict({
     # Prompt identity, workspace context and operator input have distinct roles.
     "": "#ffffff bold",
@@ -3508,6 +3515,9 @@ def run_shell(
 
     dispatch = shell_dispatch
     tree = _command_tree(parser)
+    tree.setdefault("use", {}).update({
+        "stage": None, "operation": None, "tool": None, "back": None,
+    })
     tree.setdefault("followups", {})
     tree.setdefault("results", {})
     tree.setdefault("operations", {})
@@ -3559,6 +3569,97 @@ def run_shell(
             return
         if command == "campaign":
             run_shell_action(dispatch, ["campaign", "start"])
+            continue
+        if command == "use" or command.startswith("use "):
+            use_arguments = shlex.split(command)[1:]
+            if use_arguments[:1] == ["back"]:
+                if active_stage_id is None:
+                    print("Already at the global APTT Shell.")
+                else:
+                    previous_stage = active_stage_id
+                    active_stage_id = None
+                    print(
+                        f"Left stage '{previous_stage}'. The selected workspace is preserved."
+                    )
+                continue
+            if use_arguments[:1] == ["tool"]:
+                if len(use_arguments) == 1:
+                    run_shell_action(dispatch, ["tools", "list"])
+                elif len(use_arguments) == 2:
+                    run_shell_action(dispatch, ["tools", "configure", use_arguments[1]])
+                else:
+                    print("Usage: use tool [tool_id]")
+                continue
+            if use_arguments[:1] == ["operation"]:
+                if active_stage_id is None:
+                    print("Open a stage first, or run 'use stage' to select one.")
+                else:
+                    selector = use_arguments[1] if len(use_arguments) > 1 else None
+                    run_shell_action(
+                        _configure_stage_operation,
+                        active_stage_id,
+                        selector,
+                        session,
+                        dispatch,
+                    )
+                continue
+            selector = None
+            if use_arguments[:1] in (["stage"], ["stages"]):
+                if len(use_arguments) > 2:
+                    print("Usage: use stage [stage_id]")
+                    continue
+                selector = use_arguments[1] if len(use_arguments) == 2 else None
+            elif use_arguments:
+                if len(use_arguments) != 1:
+                    print("Usage: use [stage_id|stage [stage_id]|operation [selector]|tool [tool_id]|back]")
+                    continue
+                selector = use_arguments[0]
+            elif active_stage_id is not None:
+                run_shell_action(
+                    _configure_stage_operation, active_stage_id, None, session, dispatch
+                )
+                continue
+            selected_stages = list(_ASSESSMENT_STAGE_IDS)
+            if selector:
+                matches = [
+                    stage_id for stage_id in selected_stages
+                    if stage_id.casefold() == selector.casefold()
+                    or stage_id.casefold().startswith(selector.casefold())
+                ]
+                if len(matches) == 1:
+                    selected_stage = matches[0]
+                elif not matches:
+                    print(f"No assessment stage matches '{selector}'.")
+                    continue
+                else:
+                    selected_stage = None
+                    selected_stages = matches
+            else:
+                selected_stage = None
+            if selected_stage is None:
+                from prompt_toolkit.shortcuts import radiolist_dialog
+
+                values = [
+                    (stage_id, stage_id.replace("_", " ").title())
+                    for stage_id in selected_stages
+                ]
+                selected_stage = radiolist_dialog(
+                    title="APTT STAGE CONTEXT",
+                    text="Select a lifecycle stage. Use arrow keys and Enter to open it.",
+                    values=values,
+                    default=values[0][0],
+                ).run()
+            if selected_stage is None:
+                continue
+            if run_shell_action(dispatch, ["stages", "open", selected_stage]):
+                active_stage_id = selected_stage
+                run_shell_action(
+                    _configure_stage_operation,
+                    active_stage_id,
+                    None,
+                    session,
+                    dispatch,
+                )
             continue
         if command in {"settings", "config"}:
             run_shell_action(_guided_workspace_settings, session, active_stage_id)
