@@ -2701,6 +2701,8 @@ def test_manual_cli_entrypoint_starts_shell_with_selected_stage(monkeypatch):
 
 
 def test_manual_submit_accepts_stderr_without_stdout(monkeypatch, capsys):
+    from types import SimpleNamespace
+
     from vre.application import assessment
     from vre.cli.shell import _guided_manual_submit
 
