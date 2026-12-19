@@ -1037,16 +1037,14 @@ _RU = {
     "Preferences are local to this workstation; secrets are not stored here.": (
         "Настройки хранятся локально; секреты здесь не сохраняются."
     ),
-    "Navigation: arrows and Enter activate controls; Tab moves focus; Escape closes "
-    "an open selector. Shortcuts: D dashboard · G assessment stages · P projects · E engagements · "
-    "K container/Kubernetes · S settings · O planner · T tools · R reports · "
-    "L timeline · B knowledge base · A adapters · X diagnostics · H help · Q quit. "
-    "Press H to open this Help panel.": (
+    "Navigation: arrows and Enter activate controls; Tab moves focus; Escape closes an open selector. Shortcuts: D dashboard · G assessment stages · P projects · E engagements · K container/Kubernetes · S settings · O planner · T tools · R reports · L timeline · B knowledge base · A adapters · X diagnostics · H help · Q quit. Other workspaces (Scope, Assets & Evidence, Findings, Tasks, PoC, Analyze) are available from the sidebar. Press H to open this Help panel.": (
         "Навигация: стрелки и Enter активируют элементы; Tab перемещает фокус; Escape "
-        "закрывает раскрытый список. Клавиши: D обзор · G этапы · P проекты · E кампании · "
-        "K контейнеры/Kubernetes · S настройки · O планировщик · T инструменты · "
-        "R отчёты · L хронология · B база знаний · A адаптеры · X диагностика · "
-        "H справка · Q выход."
+        "закрывает раскрытый список. Клавиши: D обзор · G этапы оценки · P проекты · "
+        "E кампании · K контейнеры/Kubernetes · S настройки · O планировщик · "
+        "T инструменты · R отчёты · L хронология · B база знаний · A адаптеры · "
+        "X диагностика · H справка · Q выход. Остальные рабочие области (Scope, "
+        "активы и доказательства, уязвимости, задачи, PoC и анализ) доступны через "
+        "боковую панель. Нажмите H, чтобы открыть эту справку."
     ),
     "Not found on PATH": "Не найден в PATH",
     "No execution adapter": "Адаптер запуска не реализован",
@@ -7073,11 +7071,7 @@ class OperatorWorkspaceApp(App[None]):
     def action_show_help(self) -> None:
         self._show_view("help")
         self.query_one("#help-content", Static).update(self._tr(
-            "Navigation: arrows and Enter activate controls; Tab moves focus; Escape closes "
-            "an open selector. Shortcuts: D dashboard · P projects · E engagements · "
-            "K container/Kubernetes · S settings · O planner · T tools · R reports · "
-            "L timeline · B knowledge base · A adapters · X diagnostics · H help · Q quit. "
-            "Press H to open this Help panel."
+            "Navigation: arrows and Enter activate controls; Tab moves focus; Escape closes an open selector. Shortcuts: D dashboard · G assessment stages · P projects · E engagements · K container/Kubernetes · S settings · O planner · T tools · R reports · L timeline · B knowledge base · A adapters · X diagnostics · H help · Q quit. Other workspaces (Scope, Assets & Evidence, Findings, Tasks, PoC, Analyze) are available from the sidebar. Press H to open this Help panel."
         ))
 
     def action_show_planner(self) -> None:
