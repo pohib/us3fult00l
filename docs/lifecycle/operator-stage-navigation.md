@@ -9,12 +9,12 @@ The Assessment Stages view gives operators one entry point for the twelve APTT l
 - Open **Assessment Stages** from the TUI sidebar or Dashboard, or press `G`.
 - Select any of the twelve rows to inspect its purpose, current implementation boundary, and registered Core operations.
 - **Open stage workspace** routes to the closest existing workspace for that area. Every stage except Engagement Setup automatically reuses the active Engagement or prepares a stage-specific standalone assessment context; operators do not need to create Projects or Engagements manually.
-- The standalone context uses the shared Project/Engagement models and preserves provenance. Its defaults are manual, low-impact, and unscoped; unscoped mode is not authorization and does not bypass Scope, impact, approval, or Worker gates.
+- The standalone context uses the shared Project/Engagement models and preserves provenance. Its defaults are manual, low-impact, and unscoped. Scope, impact, and Stealth Strategy are operator-selected assessment settings and provenance, not product permission gates; APTT does not block an operator-selected workflow on those settings. Technical adapter prerequisites and actual environment failures remain visible.
 - Where Core operations are registered, select an operation and use **Open selected operation in Core Planner**. The same resolved context is reused. Operation details expose required operator inputs, required evidence categories, compatible assessment profiles, action category, and expected evidence outputs before planning.
 - The Stage Hub shows plans for the selected stage alongside shared Engagement task, finding, and evidence counts. Quick links open Tasks, Findings, Assets & Evidence, Tools, and Reports without losing the active context.
 - Stages without registered operations disable the Planner action and explain the missing capability. Their related workspace is for reviewing existing evidence or guidance only.
 
-The navigator does not change the Engagement's persisted lifecycle entry point. It also does not impose phase ordering or silently create tasks.
+The navigator does not change the Engagement's persisted lifecycle entry point. It also does not impose phase ordering or silently create tasks. CLI Shell also offers `aptt manual [stage_id]` (or `manual` inside an existing Shell) for a read-only operator workflow: APTT builds a Core plan, previews the adapter's exact command with the current Scope mode, assessment profile, and Stealth Strategy, and never starts a process. After independent execution, `manual submit` imports stdout by file or paste plus optional stderr, persists the report and asset/finding Evidence records, and displays the report's follow-up recommendations. TUI provides `Preview manual command` and `Import operator output` from Core Planner, using the same assessment importer.
 
 ## Stage routing and verified boundaries
 
