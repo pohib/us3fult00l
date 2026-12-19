@@ -1175,6 +1175,7 @@ def test_shell_stages_open_plural_form_enters_stage_context(monkeypatch, tmp_pat
 
 def test_shell_output_preserves_command_colors_without_blanket_green(monkeypatch, tmp_path):
     from vre.cli import shell as shell_module
+    monkeypatch.setattr(shell_module, "_terminal_color_enabled", lambda *_args: True)
     commands = iter(["projects list", "exit"])
     rendered = []
     class FakeSession:
