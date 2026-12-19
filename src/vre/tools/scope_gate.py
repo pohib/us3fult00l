@@ -1,4 +1,4 @@
-"""PostgreSQL-backed execution-time Scope Gate for tool adapters."""
+"""PostgreSQL-backed Scope audit for tool adapters."""
 
 from __future__ import annotations
 
@@ -14,13 +14,12 @@ from vre.tools.adapter import (
 
 
 class PersistentScopeExecutionGate:
-    """Revalidate a previously approved decision against the latest policy.
+    """Revalidate execution context and persist an advisory Scope decision.
 
-    The caller must first create and present an allowed preflight decision.
-    This gate verifies that decision's engagement, target, action and request
-    attributes, then records a second decision against the current persisted
-    policy immediately before process creation. A changed/expired policy or a
-    closed engagement therefore fails closed.
+    Scope results are operator-facing audit metadata, not permission gates.
+    This adapter guard verifies task/target/action lineage and records a fresh
+    decision against the current policy, but it never blocks an operator-selected
+    action because the policy marks it out of scope.
     """
 
     def __init__(
@@ -64,14 +63,8 @@ class PersistentScopeExecutionGate:
                 raise ExecutionDenied("Execution engagement is missing or inactive.")
             prior_request: ScopeRequest = prior["request"]
             prior_decision: ScopeDecision = prior["decision"]
-            if prior_decision.scope_mode != engagement.scope_mode:
-                raise ExecutionDenied(
-                    "Engagement Scope mode changed after the task preflight decision."
-                )
-            if prior.get("scope_mode") != engagement.scope_mode:
+            if prior.get("scope_mode") != prior_decision.scope_mode:
                 raise ExecutionDenied("Persisted Scope decision mode metadata is inconsistent.")
-            if not prior_decision.allowed:
-                raise ExecutionDenied("The preflight scope decision was denied.")
             if (
                 prior_decision.decision_id != context.scope_decision_id
                 or prior_decision.engagement_id != context.engagement_id
@@ -117,11 +110,8 @@ class PersistentScopeExecutionGate:
                 created_by=self._actor,
                 task_id=context.task_id,
             )
-            if not fresh_decision.allowed:
-                raise ExecutionDenied(
-                    "Execution-time Scope revalidation denied the action: "
-                    + fresh_decision.reason
-                )
+            # A denied decision remains visible in audit history, but does not
+            # prevent the operator-selected command from reaching the adapter.
         except ExecutionDenied:
             raise
         except (ValueError, KeyError, TypeError) as exc:
