@@ -360,6 +360,17 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Limit results to operations registered for one lifecycle stage.",
     )
     operation_list.add_argument("--json", action="store_true", help="Print JSON.")
+    operation_discover = operation_sub.add_parser(
+        "discover", help="Discover Core operations for an arbitrary starting asset or evidence type."
+    )
+    operation_discover.add_argument("--engagement-id")
+    operation_discover.add_argument("--entry-point-type", required=True)
+    operation_discover.add_argument(
+        "--assessment-profile",
+        choices=("black_box", "gray_box", "white_box", "hybrid"),
+        default="black_box",
+    )
+    operation_discover.add_argument("--json", action="store_true", help="Print JSON.")
     operation_plan = operation_sub.add_parser(
         "plan", help="Evaluate one selected operation from an explicit entry point."
     )
@@ -1610,6 +1621,42 @@ def run(argv: Sequence[str] | None = None) -> None:
                     ensure_ascii=False,
                     indent=2,
                 ))
+            elif args.operation_action == "discover":
+                from vre.core.discovery import build_assessment_discovery_plan
+
+                assessment_profile = args.assessment_profile
+                engagement_id = args.engagement_id
+                if engagement_id is None:
+                    from vre.application.context import WorkspaceContextService
+
+                    active_context = WorkspaceContextService().restore()
+                    if active_context.engagement is not None:
+                        engagement_id = str(active_context.engagement.engagement_id)
+                if engagement_id is not None:
+                    engagement = get_engagement(engagement_id)
+                    if engagement is None or engagement.status != "active":
+                        raise ValueError("Discovery requires an active Engagement.")
+                    assessment_profile = str(engagement.assessment_profile)
+                discovery = build_assessment_discovery_plan(
+                    entry_point_type=args.entry_point_type,
+                    assessment_profile=assessment_profile,
+                    registry=tuple(list_core_operations()),
+                )
+                if args.json:
+                    print(json.dumps(discovery, ensure_ascii=False, indent=2))
+                else:
+                    print(
+                        f"Entry point: {discovery['entry_point_type']} "
+                        f"({discovery.get('entry_point_domain') or 'unclassified'})"
+                    )
+                    print(f"Status: {discovery['status']}")
+                    for candidate in discovery["candidates"]:
+                        print(
+                            f"- {candidate['operation_id']} · {candidate['phase']} · "
+                            f"{candidate['status']}"
+                        )
+                    for limitation in discovery["limitations"]:
+                        print(f"Note: {limitation}")
             elif args.operation_action == "refresh":
                 engagement = get_engagement(args.engagement_id)
                 if engagement is None:
@@ -1620,10 +1667,18 @@ def run(argv: Sequence[str] | None = None) -> None:
                 evidence = json.loads(args.evidence_json)
                 evidence_sources = json.loads(args.evidence_sources_json)
                 if not isinstance(operation_inputs, dict) or any(
-                    not isinstance(value, dict) for value in operation_inputs.values()
+                    not (
+                        isinstance(value, dict)
+                        or (
+                            isinstance(value, list)
+                            and all(isinstance(item, dict) for item in value)
+                        )
+                    )
+                    for value in operation_inputs.values()
                 ):
                     raise ValueError(
-                        "--inputs-by-operation-json must map operation IDs to JSON objects."
+                        "--inputs-by-operation-json must map operation IDs to JSON "
+                        "objects or arrays of objects."
                     )
                 if not isinstance(evidence, list) or any(
                     not isinstance(item, str) for item in evidence

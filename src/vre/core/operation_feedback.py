@@ -110,7 +110,10 @@ def refresh_core_operation_candidates_after_task(
             candidate_result = next(
                 (
                     item for item in result_cache[candidate_plan_id]
-                    if item.get("task_id") == candidate_task.task_id
+                    if (
+                        item.get("task_id") == candidate_task.task_id
+                        and item.get("attempt") == candidate_task.attempt
+                    )
                 ),
                 None,
             )

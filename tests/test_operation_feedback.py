@@ -92,7 +92,15 @@ def test_worker_feedback_resolves_target_bound_report_and_deduplicates_candidate
     monkeypatch.setattr(
         operation_feedback, "list_core_operation_task_results",
         lambda _engagement, plan_id: (
-            [task_result] if plan_id == plan["plan_id"] else [second_task_result]
+            [
+                {
+                    **task_result,
+                    "attempt": task.attempt - 1,
+                    "result": {"report_id": 40},
+                },
+                task_result,
+            ]
+            if plan_id == plan["plan_id"] else [second_task_result]
         ),
     )
     monkeypatch.setattr(

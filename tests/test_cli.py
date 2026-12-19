@@ -121,6 +121,33 @@ def test_cli_core_operation_registry_and_selected_operation_plan(capsys, monkeyp
     reviews = json.loads(capsys.readouterr().out)
     assert reviews == {"history": [], "current_evidence_grants": []}
 
+def test_cli_operations_discover_supports_manual_and_cross_domain_entry_points(
+    capsys,
+) -> None:
+    from vre.main import run
+
+    run([
+        "operations", "discover",
+        "--entry-point-type", "mobile_application",
+        "--json",
+    ])
+    mobile = json.loads(capsys.readouterr().out)
+    assert mobile["status"] == "recognized_no_operations"
+    assert mobile["entry_point_domain"] == "mobile"
+    assert mobile["candidates"] == []
+
+    run([
+        "operations", "discover",
+        "--entry-point-type", "domain",
+        "--json",
+    ])
+    domain = json.loads(capsys.readouterr().out)
+    assert domain["status"] == "candidates"
+    assert "network.dns_resolution" in {
+        item["operation_id"] for item in domain["candidates"]
+    }
+
+
 def test_cli_accepting_artifact_refreshes_campaign_candidates(
     capsys, monkeypatch
 ) -> None:

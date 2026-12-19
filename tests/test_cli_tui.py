@@ -5112,6 +5112,19 @@ def test_tui_discovery_filters_core_planner_by_entry_point_and_profile() -> None
                 app.query_one("#planner-preview-details", Static).render()
             )
 
+            app.query_one("#planner-discovery-type", Select).value = "mobile_application"
+            await pilot.click("#planner-discover")
+            await pilot.pause()
+            mobile_preview = str(
+                app.query_one("#planner-preview-details", Static).render()
+            )
+            assert app._tr("Recognized domain") in mobile_preview
+            assert "mobile" in mobile_preview
+            assert app._tr(
+                "No domain-specific Core operation is registered yet. "
+                "Manual evidence import remains available."
+            ) in mobile_preview
+
     asyncio.run(scenario())
 
 

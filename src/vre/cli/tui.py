@@ -2531,6 +2531,31 @@ class OperatorWorkspaceApp(App[None]):
             "Source repository": "Репозиторий исходного кода",
             "Source archive": "Архив исходного кода",
             "SBOM document": "Документ SBOM",
+            "Mobile application": "Мобильное приложение",
+            "Wi-Fi network": "Сеть Wi-Fi",
+            "Bluetooth device": "Устройство Bluetooth",
+            "Linux host": "Узел Linux",
+            "Windows host": "Узел Windows",
+            "Cloud account": "Учётная запись облака",
+            "Container image": "Образ контейнера",
+            "Database instance": "Экземпляр базы данных",
+            "IoT device": "Устройство IoT",
+            "Firmware image": "Образ прошивки",
+            "Network appliance": "Сетевое устройство",
+            "Manual evidence": "Ручные доказательства",
+            "Recognized domain": "Распознанный домен",
+            "No domain-specific Core operation is registered yet. Manual evidence import remains available.": (
+                "Для домена пока нет специализированной операции Core. "
+                "Доступен ручной импорт доказательств."
+            ),
+            "Unknown entry point. Identify the asset or import evidence manually; no operations were selected.": (
+                "Исходная точка неизвестна. Определите актив или импортируйте "
+                "доказательства вручную; операции не выбраны."
+            ),
+            "Manual evidence is a valid starting point. Import operator-provided output to continue.": (
+                "Ручные доказательства — допустимая точка старта. Импортируйте "
+                "результаты оператора для продолжения."
+            ),
             "Kubernetes cluster": "Кластер Kubernetes",
             "Kubernetes node": "Узел Kubernetes",
             "Kubernetes namespace": "Пространство имён Kubernetes",
@@ -3732,6 +3757,18 @@ class OperatorWorkspaceApp(App[None]):
                                 (self._tr("Source repository"), "source_repository"),
                                 (self._tr("Source archive"), "source_archive"),
                                 (self._tr("SBOM document"), "sbom_document"),
+                                (self._tr("Mobile application"), "mobile_application"),
+                                (self._tr("Wi-Fi network"), "wifi"),
+                                (self._tr("Bluetooth device"), "bluetooth"),
+                                (self._tr("Linux host"), "linux_host"),
+                                (self._tr("Windows host"), "windows_host"),
+                                (self._tr("Cloud account"), "cloud_account"),
+                                (self._tr("Container image"), "container_image"),
+                                (self._tr("Database instance"), "database_instance"),
+                                (self._tr("IoT device"), "iot_device"),
+                                (self._tr("Firmware image"), "firmware_image"),
+                                (self._tr("Network appliance"), "network_appliance"),
+                                (self._tr("Manual evidence"), "manual_evidence"),
                                 (self._tr("Kubernetes cluster"), "k8s_cluster"),
                                 (self._tr("Kubernetes node"), "k8s_node"),
                                 (self._tr("Kubernetes namespace"), "k8s_namespace"),
@@ -5259,10 +5296,32 @@ class OperatorWorkspaceApp(App[None]):
         if not compatible:
             self.pending_operation_plan = None
             self.query_one("#planner-save", Button).disabled = True
-            self._planner_preview_text = self._tr(
-                "No compatible Core operations were found for this entry point "
-                "and assessment profile."
-            )
+            status = str(discovery.get("status", "unsupported_entry_point"))
+            domain = str(discovery.get("entry_point_domain") or "unknown")
+            if status == "recognized_no_operations":
+                message = (
+                    f"{self._tr('Recognized domain')}: {domain}\n"
+                    + self._tr(
+                        "No domain-specific Core operation is registered yet. "
+                        "Manual evidence import remains available."
+                    )
+                )
+            elif status == "unknown_entry_point":
+                message = self._tr(
+                    "Unknown entry point. Identify the asset or import evidence "
+                    "manually; no operations were selected."
+                )
+            elif domain == "manual":
+                message = self._tr(
+                    "Manual evidence is a valid starting point. Import "
+                    "operator-provided output to continue."
+                )
+            else:
+                message = self._tr(
+                    "No compatible Core operations were found for this entry point "
+                    "and assessment profile."
+                )
+            self._planner_preview_text = message
             self.query_one("#planner-preview-details", Static).update(
                 self._planner_preview_text
             )
