@@ -947,6 +947,7 @@ def test_shell_renders_successful_command_output_in_green(monkeypatch, tmp_path)
         "print_formatted_text",
         lambda value, **kwargs: rendered.append((value, kwargs)),
     )
+    monkeypatch.setattr(shell_module, "_terminal_color_enabled", lambda *_args: True)
 
     class FakeSession:
         def __init__(self, **_kwargs):
