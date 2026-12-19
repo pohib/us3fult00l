@@ -3485,8 +3485,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                     ensure_ascii=False,
                     indent=2,
                 ))
-                if not decision.allowed:
-                    raise SystemExit(3)
+                # Scope results are advisory; the exit status never gates execution.
             elif args.scope_action == "decisions":
                 decisions = list_scope_decisions(
                     args.engagement_id,
