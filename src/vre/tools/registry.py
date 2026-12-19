@@ -248,6 +248,14 @@ BUILTIN_TOOL_CAPABILITIES = (
                 minimum=1,
                 maximum=10000
             ),
+            ToolOption(
+                key="additional_args", flag="(argv)",
+                description=(
+                    "Additional native argv tokens as a JSON string array. "
+                    "APTT-managed target/output arguments cannot be replaced."
+                ),
+                value_type="string",
+            ),
         ),
         notes=(
             "Bounded DNS record inventory for one scoped domain; record types and "
@@ -345,6 +353,14 @@ BUILTIN_TOOL_CAPABILITIES = (
                 minimum=1,
                 maximum=1000
             ),
+            ToolOption(
+                key="additional_args", flag="(argv)",
+                description=(
+                    "Additional native argv tokens as a JSON string array. "
+                    "APTT-managed target/output arguments cannot be replaced."
+                ),
+                value_type="string",
+            ),
         ),
         notes=(
             "Runs a single-origin HTTP service probe with DNS pinning. Redirect "
@@ -422,6 +438,14 @@ BUILTIN_TOOL_CAPABILITIES = (
                 value_type="integer",
                 minimum=1,
                 maximum=10000
+            ),
+            ToolOption(
+                key="additional_args", flag="(argv)",
+                description=(
+                    "Additional native argv tokens as a JSON string array. "
+                    "APTT-managed target/output arguments cannot be replaced."
+                ),
+                value_type="string",
             ),
         ),
         notes=(
@@ -672,6 +696,14 @@ BUILTIN_TOOL_CAPABILITIES = (
                 default=5,
                 minimum=1,
                 maximum=120
+            ),
+            ToolOption(
+                key="additional_args", flag="(argv)",
+                description=(
+                    "Additional native argv tokens as a JSON string array. "
+                    "APTT-managed target/output arguments cannot be replaced."
+                ),
+                value_type="string",
             ),
         ),
         notes=(
