@@ -398,9 +398,21 @@ BUILTIN_TOOL_CAPABILITIES = (
         output_formats=("nuclei_jsonl",),
         integration_level="command_guidance",
         execution_adapter=True,
+        options=(
+            ToolOption(key="severity", flag="-severity", description="Comma-separated severity levels.", value_type="string", default="info,low,medium,high,critical", pattern=r"^(?:info|low|medium|high|critical)(?:,(?:info|low|medium|high|critical))*$"),
+            ToolOption(key="tags", flag="-tags", description="Comma-separated template tags.", value_type="string", pattern=r"^[A-Za-z0-9_.-]+(?:,[A-Za-z0-9_.-]+)*$"),
+            ToolOption(key="exclude_tags", flag="-etags", description="Comma-separated template tags to exclude.", value_type="string", pattern=r"^[A-Za-z0-9_.-]+(?:,[A-Za-z0-9_.-]+)*$"),
+            ToolOption(key="templates", flag="-t", description="Template path or comma-separated template paths.", value_type="string", pattern=r"^[A-Za-z0-9_./,:-]+$"),
+            ToolOption(key="rate_limit", flag="-rate-limit", description="Maximum requests per second.", value_type="integer", default=10, minimum=1, maximum=1000),
+            ToolOption(key="bulk_size", flag="-bulk-size", description="Maximum hosts per template request batch.", value_type="integer", default=1, minimum=1, maximum=100),
+            ToolOption(key="concurrency", flag="-concurrency", description="Concurrent template executions.", value_type="integer", default=1, minimum=1, maximum=100),
+            ToolOption(key="retries", flag="-retries", description="Request retry count.", value_type="integer", default=0, minimum=0, maximum=5),
+            ToolOption(key="timeout", flag="-timeout", description="Per-request timeout in seconds.", value_type="integer", default=5, minimum=1, maximum=120),
+        ),
         notes=(
-            "Executes one scoped HTTP(S) target with bounded rate, concurrency, "
-            "timeout and output; stores raw JSONL and normalized Findings in the Engagement."
+            "Executes one scoped HTTP(S) target with configurable template selection, "
+            "severity, rate, concurrency, timeout and retry settings; stores raw JSONL "
+            "and normalized Findings in the Engagement."
         ),
     ),
     ToolCapability(
