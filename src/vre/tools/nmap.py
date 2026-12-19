@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
-import json
 import re
 
 from vre.application.tool_profiles import ToolOptionProfileStore
