@@ -17,6 +17,7 @@ from vre.cli.shell import (
     _list_stage_activity,
     _list_stage_operations,
     _with_active_engagement_id,
+    _terminal_color_enabled,
 )
 from vre.main import _build_parser
 
@@ -2751,3 +2752,25 @@ def test_manual_submit_accepts_stderr_without_stdout(monkeypatch, capsys):
     assert captured[0][1]["source_name"] == "manual operator stderr"
     assert captured[0][1]["record_evidence"] is True
     assert "report #42" in capsys.readouterr().out
+
+
+def test_shell_disables_color_for_redirected_output() -> None:
+    assert _terminal_color_enabled(io.StringIO()) is False
+
+
+def test_shell_honors_no_color_even_for_tty(monkeypatch) -> None:
+    class TTY:
+        def isatty(self) -> bool:
+            return True
+
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert _terminal_color_enabled(TTY()) is False
+
+
+def test_shell_allows_color_for_tty_without_no_color(monkeypatch) -> None:
+    class TTY:
+        def isatty(self) -> bool:
+            return True
+
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert _terminal_color_enabled(TTY()) is True
