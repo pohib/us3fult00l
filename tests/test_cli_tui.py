@@ -5425,3 +5425,66 @@ def test_tui_manual_command_preview_and_import_are_read_only(monkeypatch, tmp_pa
             assert worker_calls == []
 
     asyncio.run(scenario())
+
+
+
+def test_textual_manual_import_accepts_stderr_without_stdout() -> None:
+    async def scenario() -> None:
+        engagement = SimpleNamespace(
+            engagement_id="manual-stderr-engagement",
+            name="Manual stderr campaign",
+            status="active",
+        )
+        context = _ContextService()
+        context.engagement = engagement
+        report = SimpleNamespace(
+            parser="manual_stderr",
+            hosts=[],
+            services=[],
+            findings=[],
+            vulnerabilities=[],
+            model_dump=lambda **_kwargs: {"parser": "manual_stderr", "warnings": []},
+        )
+        calls = []
+
+        def analyze(raw_text, **kwargs):
+            calls.append((raw_text, kwargs))
+            return 42, report
+
+        app = OperatorWorkspaceApp(
+            context_service=context,
+            report_analyzer=analyze,
+        )
+        app._refresh_reports = lambda: None
+        app._refresh_assets = lambda: None
+        app._refresh_findings = lambda: None
+        app._refresh_recommendations = lambda: None
+        async with app.run_test(size=(140, 60)) as pilot:
+            app._manual_import_context = {
+                "operation_id": "network.service_inventory",
+                "tool_id": "nmap",
+                "target": "192.0.2.10",
+                "engagement_id": engagement.engagement_id,
+                "command": "nmap -sT 192.0.2.10",
+            }
+            app._open_manual_import()
+            app.query_one("#analyze-paste", TextArea).text = ""
+            app.query_one("#analyze-stderr", TextArea).text = (
+                "WARNING: Host seems down; verify reachability."
+            )
+            app.query_one("#analyze-output-format", Select).value = "json"
+            app._run_analysis()
+            await pilot.pause()
+
+            assert calls[0][0] == ""
+            assert calls[0][1]["source_name"] == "manual operator stderr"
+            assert calls[0][1]["stderr_text"] == (
+                "WARNING: Host seems down; verify reachability."
+            )
+            assert calls[0][1]["record_evidence"] is True
+            assert "saved as report #42" in str(
+                app.query_one("#analyze-result", Static).render()
+            )
+            assert app._manual_import_context is None
+
+    asyncio.run(scenario())
