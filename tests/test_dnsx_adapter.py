@@ -204,3 +204,26 @@ def test_dnsx_parser_accepts_valid_absolute_hostname_records() -> None:
     assert result[0].cname == ("edge.example.net.",)
     assert result[0].mx == ("0 mail.example.net.",)
     assert result[0].ns == ("ns1.example.net.",)
+
+
+
+def test_dnsx_applies_saved_record_types_and_query_limits(tmp_path) -> None:
+    from vre.application.tool_profiles import ToolOptionProfileStore
+    from vre.tools.registry import create_default_tool_registry
+
+    capability = create_default_tool_registry().get("dnsx")
+    assert capability is not None
+    store = ToolOptionProfileStore(tmp_path / "profiles.json")
+    store.save_profile(capability, {
+        "a_records": True, "aaaa_records": False, "cname_records": False,
+        "mx_records": True, "ns_records": False, "txt_records": False,
+        "srv_records": False, "soa_records": False, "caa_records": False,
+        "retries": 3, "timeout": 8, "threads": 4, "rate_limit": 25,
+    })
+    command = DnsxAdapter(profile_store=store).build_command(target="example.com")
+    assert "-a" in command.args and "-mx" in command.args
+    assert "-aaaa" not in command.args and "-cname" not in command.args
+    assert command.args[command.args.index("-retry") + 1] == "3"
+    assert command.args[command.args.index("-timeout") + 1] == "8"
+    assert command.args[command.args.index("-t") + 1] == "4"
+    assert command.args[command.args.index("-rl") + 1] == "25"
