@@ -62,8 +62,29 @@ def test_subfinder_rejects_malformed_or_invalid_observations(output: str) -> Non
         SubfinderAdapter().parse_output(_process(output), root_domain="example.com")
 
 
-def test_subfinder_rejects_unknown_command_options() -> None:
-    with pytest.raises(ValueError, match="unrecognized"):
-        SubfinderAdapter().build_command(
-            target="example.com", options={"recursive": "true"}
+def test_subfinder_applies_saved_native_options(tmp_path) -> None:
+    from vre.application.tool_profiles import ToolOptionProfileStore
+    from vre.tools.registry import create_default_tool_registry
+
+    capability = create_default_tool_registry().get("subfinder")
+    assert capability is not None
+    store = ToolOptionProfileStore(tmp_path / "profiles.json")
+    store.save_profile(capability, {
+        "recursive": True, "sources": "crtsh,wayback", "timeout": 25,
+        "max_time": 15, "threads": 20, "rate_limit": 50,
+    })
+    command = SubfinderAdapter(profile_store=store).build_command(target="example.com")
+    assert {"-recursive", "-s", "crtsh,wayback", "-timeout", "25",
+            "-max-time", "15", "-t", "20", "-rl", "50"} <= set(command.args)
+
+
+def test_subfinder_rejects_unknown_profile_options(tmp_path) -> None:
+    from vre.application.tool_profiles import ToolOptionProfileStore
+    from vre.tools.registry import create_default_tool_registry
+
+    capability = create_default_tool_registry().get("subfinder")
+    assert capability is not None
+    with pytest.raises(ValueError, match="Unsupported subfinder option"):
+        ToolOptionProfileStore(tmp_path / "profiles.json").save_profile(
+            capability, {"unknown_option": True}
         )
