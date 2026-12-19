@@ -27,7 +27,7 @@ def test_manual_start_keeps_separate_approval_gate() -> None:
 
 
 def test_operator_can_resume_previously_blocked_task() -> None:
-    with pytest.raises(ValueError, match="cannot transition"):
+    with pytest.raises(ValueError, match="invalid from status"):
         transition_task(TaskStatus.BLOCKED, TaskAction.OPERATOR_START)
     retried = transition_task(TaskStatus.BLOCKED, TaskAction.RETRY, attempt=7)
 
