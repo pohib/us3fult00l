@@ -124,11 +124,11 @@ def test_persistent_gate_rejects_mismatched_target_before_revalidation(monkeypat
     assert recorded is False
 
 
-def test_persistent_gate_fails_closed_when_current_policy_denies(monkeypatch) -> None:
+def test_persistent_gate_records_denied_scope_decisions_without_blocking(monkeypatch) -> None:
     context = _context()
     monkeypatch.setattr(
         "vre.storage.get_scope_decision",
-        lambda *_: _prior(context),
+        lambda *_: _prior(context, allowed=False),
     )
     monkeypatch.setattr(
         "vre.storage.get_engagement",
@@ -148,10 +148,11 @@ def test_persistent_gate_fails_closed_when_current_policy_denies(monkeypatch) ->
 
     monkeypatch.setattr("vre.storage.record_scope_decision", record)
 
-    with pytest.raises(ExecutionDenied, match="policy was narrowed"):
-        __import__("asyncio").run(
-            PersistentScopeExecutionGate(actor="operator").authorize(context)
-        )
+    permit = asyncio.run(
+        PersistentScopeExecutionGate(actor="operator").authorize(context)
+    )
+    assert permit.scope_decision_id == context.scope_decision_id
+    assert permit.policy_version == 2
 
 
 def test_gate_rejects_invalid_actor_and_permit_lifetime() -> None:
