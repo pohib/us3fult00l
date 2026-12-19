@@ -2396,7 +2396,7 @@ def test_task_open_shows_details_attempt_history_and_partial_artifacts(
         finished_at="2026-12-18T00:01:01Z",
         worker_id="worker-test",
         heartbeat_at="2026-12-18T00:01:00Z",
-        error="Process exceeded 60 seconds.",
+        error="Process exited with status 1.",
         result=None,
         input={},
     )
