@@ -5566,3 +5566,20 @@ def test_textual_task_manager_diagnoses_retained_stderr_artifact() -> None:
             assert "verify routing" in detail
 
     asyncio.run(scenario())
+
+
+
+def test_tui_help_documents_all_global_shortcuts_and_sidebar_workspaces() -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(context_service=_ContextService())
+        async with app.run_test(size=(100, 30)) as pilot:
+            app.action_show_help()
+            await pilot.pause()
+            content = app.query_one("#help-content", Static).render().plain
+            assert "G assessment stages" in content
+            assert "D dashboard" in content
+            assert "H help" in content
+            assert "Q quit" in content
+            assert "Scope, Assets & Evidence, Findings, Tasks, PoC, Analyze" in content
+
+    asyncio.run(scenario())
