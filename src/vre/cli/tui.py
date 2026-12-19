@@ -2635,6 +2635,16 @@ class OperatorWorkspaceApp(App[None]):
             return " ".join(part.capitalize() for part in value.split("_"))
         return value
 
+    def on_resize(self, event) -> None:
+        """Keep navigation and the working pane usable in compact terminals."""
+        sidebar = self.query_one("#sidebar")
+        if event.size.width < 100:
+            sidebar.styles.width = 18
+            sidebar.styles.min_width = 16
+        else:
+            sidebar.styles.width = 28
+            sidebar.styles.min_width = 23
+
     def compose(self) -> ComposeResult:
         yield Header()
         with Horizontal(id="workspace"):
