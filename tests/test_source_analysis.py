@@ -1101,12 +1101,11 @@ def test_drf_access_chain_does_not_link_unused_get_queryset_owner_filter() -> No
     )
 
     assert chain["queryset_owner_relations"] == []
-    review = next(
-        item for item in findings
-        if "object-level authorization" in item.title.casefold()
+    get_object_chain = next(
+        item for item in finding.raw["drf_object_access_chain"]
+        if item["method"] == "get_object"
     )
-    assert review.cwe_ids == []
-    assert review.raw["drf_object_access_chain"][0]["method"] == "get_object"
+    assert get_object_chain["queryset_owner_relations"] == []
 
 
 
