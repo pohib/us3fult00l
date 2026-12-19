@@ -1996,3 +1996,27 @@ def test_cli_discovery_show_requires_an_active_or_explicit_engagement(
 
     assert exc.value.code == 2
     assert "open or select an Engagement" in capsys.readouterr().err
+
+
+def test_cli_poc_context_keeps_cve_and_cwe_inputs_independent(
+    capsys, monkeypatch
+) -> None:
+    from types import SimpleNamespace
+
+    from vre.application.context import WorkspaceContextService
+    from vre.main import run
+
+    monkeypatch.setattr(
+        WorkspaceContextService,
+        "restore",
+        lambda self: SimpleNamespace(engagement=None),
+    )
+    run(["poc", "context", "--cve", "CVE-2026-1234", "--json"])
+    cve_context = json.loads(capsys.readouterr().out)
+    assert cve_context["cve"]["ids"] == ["CVE-2026-1234"]
+    assert cve_context["cwe"]["ids"] == []
+
+    run(["poc", "context", "--cwe", "CWE-639", "--json"])
+    cwe_context = json.loads(capsys.readouterr().out)
+    assert cwe_context["cve"]["ids"] == []
+    assert cwe_context["cwe"]["ids"] == ["CWE-639"]

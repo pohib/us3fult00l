@@ -3056,7 +3056,31 @@ def test_shell_completion_exposes_live_finding_recommendation_evidence_and_poc_i
         lambda *_args, **_kwargs: [
             SimpleNamespace(
                 finding_id=finding_id,
-                finding=SimpleNamespace(title="Open port", target="192.0.2.10"),
+                finding=SimpleNamespace(
+                    title="Open port",
+                    target="192.0.2.10",
+                    cve_ids=["CVE-2026-1234"],
+                    cwe_ids=["CWE-639"],
+                ),
+                last_report_id=11,
+            )
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_report",
+        lambda _report_id: SimpleNamespace(
+            vulnerabilities=[
+                SimpleNamespace(cve_id="CVE-2026-1234", affected="affected")
+            ]
+        ),
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_engagement_cwe_hypotheses",
+        lambda *_args, **_kwargs: [
+            SimpleNamespace(
+                cwe_id="CWE-639",
+                cwe_name="Authorization Bypass Through User-Controlled Key",
+                status="proposed",
             )
         ],
     )
@@ -3145,6 +3169,9 @@ def test_shell_completion_exposes_live_finding_recommendation_evidence_and_poc_i
             artifact_id,
         ),
         ("poc show poc-", poc_id),
+        ("poc context --cve CVE-2026-", "CVE-2026-1234"),
+        ("poc context --cwe CWE-", "CWE-639"),
+        ("poc context --cve=CVE-2026-", "CVE-2026-1234"),
         (
             "paths create --engagement-id engagement-1 --source-asset-id asset-1 "
             "--terminal-asset-id asset-2 --relationship-id relationship-",

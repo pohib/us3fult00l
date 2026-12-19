@@ -195,6 +195,15 @@ def _build_parser() -> argparse.ArgumentParser:
     poc_show = poc_sub.add_parser("show", help="Show one PoC and its revision history.")
     poc_show.add_argument("poc_id")
     poc_show.add_argument("--json", action="store_true")
+    poc_context = poc_sub.add_parser(
+        "context",
+        help="Resolve independent CVE/CWE context for a Finding or explicit identifiers.",
+    )
+    poc_context.add_argument("--engagement-id")
+    poc_context.add_argument("--finding-id")
+    poc_context.add_argument("--cve", action="append", default=[])
+    poc_context.add_argument("--cwe", action="append", default=[])
+    poc_context.add_argument("--json", action="store_true")
     poc_revise = poc_sub.add_parser("revise", help="Append an immutable source revision.")
     poc_revise.add_argument("poc_id")
     poc_revise.add_argument("--source", required=True)
@@ -1339,6 +1348,7 @@ def run(argv: Sequence[str] | None = None) -> None:
             list_poc_revisions,
             list_poc_validations,
             list_pocs,
+            resolve_poc_context,
             validate_poc,
         )
 
@@ -1347,7 +1357,26 @@ def run(argv: Sequence[str] | None = None) -> None:
             print(json.dumps(value, ensure_ascii=False, indent=2, default=str))
 
         try:
-            if args.poc_action == "create":
+            if args.poc_action == "context":
+                engagement_id = args.engagement_id
+                if not engagement_id:
+                    try:
+                        from vre.application.context import WorkspaceContextService
+
+                        active = WorkspaceContextService().restore().engagement
+                        engagement_id = (
+                            str(active.engagement_id) if active is not None else None
+                        )
+                    except (OSError, RuntimeError, TypeError, ValueError):
+                        engagement_id = None
+                context = resolve_poc_context(
+                    engagement_id=engagement_id,
+                    finding_id=args.finding_id,
+                    cve_ids=args.cve,
+                    cwe_ids=args.cwe,
+                )
+                emit_poc(context, args.json)
+            elif args.poc_action == "create":
                 source = Path(args.source).read_text(encoding="utf-8")
                 record = create_poc(
                     title=args.title, purpose=args.purpose, origin=args.origin,

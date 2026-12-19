@@ -208,6 +208,8 @@ class _TaskAwareCompleter(Completer):
         "--artifact-id": "artifact",
         "--subject-id": "subject",
         "--supersedes-id": "evidence",
+        "--cve": "cve",
+        "--cwe": "cwe",
     }
     _POSITIONAL_ENTITIES = {
         ("projects", "show"): "project",
@@ -341,8 +343,10 @@ class _TaskAwareCompleter(Completer):
         engagement_id: str | None,
     ) -> list[tuple[str, str]]:
         from vre.storage import (
+            get_engagement_cwe_hypotheses,
             get_engagement_findings,
             get_engagement_recommendations,
+            get_report,
             list_asset_relationships,
             list_assets,
             list_core_operation_plans,
@@ -467,6 +471,48 @@ class _TaskAwareCompleter(Completer):
                     f"{self._nested_value(item, 'finding', 'target', '')}"
                 ),
             )
+        if entity == "cve":
+            identifiers: dict[str, str] = {}
+            for item in get_engagement_findings(engagement_id):
+                finding = self._record_value(item, "finding")
+                for cve_id in self._record_value(finding, "cve_ids", []) or []:
+                    identifiers[str(cve_id).upper()] = str(
+                        self._record_value(finding, "title", "Finding")
+                    )
+                report_id = self._record_value(item, "last_report_id")
+                report = get_report(int(report_id)) if report_id is not None else None
+                finding_cves = {
+                    str(value).upper()
+                    for value in (self._record_value(finding, "cve_ids", []) or [])
+                }
+                for candidate in (
+                    self._record_value(report, "vulnerabilities", []) or []
+                ):
+                    cve_id = str(self._record_value(candidate, "cve_id", "")).upper()
+                    if cve_id in finding_cves:
+                        identifiers[cve_id] = (
+                            f"{self._record_value(finding, 'title', 'Finding')} · "
+                            f"{self._record_value(candidate, 'affected', 'unknown')}"
+                        )
+            return sorted(identifiers.items())
+        if entity == "cwe":
+            identifiers: dict[str, str] = {}
+            for item in get_engagement_findings(engagement_id):
+                finding = self._record_value(item, "finding")
+                for cwe_id in self._record_value(finding, "cwe_ids", []) or []:
+                    identifiers[str(cwe_id).upper()] = str(
+                        self._record_value(finding, "title", "Finding")
+                    )
+            for hypothesis in get_engagement_cwe_hypotheses(engagement_id):
+                status = self._status_label(self._record_value(hypothesis, "status"))
+                if status in {"rejected", "superseded"}:
+                    continue
+                cwe_id = str(self._record_value(hypothesis, "cwe_id", "")).upper()
+                if cwe_id:
+                    identifiers[cwe_id] = (
+                        f"{self._record_value(hypothesis, 'cwe_name', cwe_id)} · {status}"
+                    )
+            return sorted(identifiers.items())
         if entity == "recommendation":
             return values(
                 get_engagement_recommendations(engagement_id),
@@ -1392,6 +1438,7 @@ _STAGE_GUIDE_ENTRIES = {
         ("evidence", "append validation or review Evidence after operator assessment."),
     ),
     "poc_engineering": (
+        ("poc context", "preview independent CVE/CWE context for a Finding."),
         ("poc", "create/list/show/revise/validate immutable PoC source revisions."),
         ("task", "review completed Worker artifacts before accepting them as Evidence."),
         ("findings", "select and inspect the finding a PoC is intended to validate."),

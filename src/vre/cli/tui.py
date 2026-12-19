@@ -122,6 +122,12 @@ _RU = {
     "Attack Paths": "Пути атаки",
     "Attack Graph": "Граф атак",
     "Campaign discovery": "Разведка кампании",
+    "Preview CVE/CWE context": "Просмотреть контекст CVE/CWE",
+    "CVE/CWE context is read-only and independently sourced.": (
+        "Контекст CVE/CWE доступен только для чтения и имеет независимые источники."
+    ),
+    "PoC context resolved.": "Контекст PoC разрешён.",
+    "PoC context could not be resolved": "Не удалось разрешить контекст PoC",
     "Classified": "Классифицировано",
     "Coverage gaps": "Пробелы покрытия",
     "Next actions": "Следующие действия",
@@ -2178,6 +2184,7 @@ class OperatorWorkspaceApp(App[None]):
         self.poc_validator = poc_validator or validate_poc
         self.selected_poc_id: str | None = None
         self.selected_poc_revision_number: int | None = None
+        self._poc_context_preview: dict[str, Any] | None = None
         self.finding_loader = finding_loader or get_engagement_findings
         self.finding_status_updater = finding_status_updater or update_finding_status
         self.finding_events_loader = finding_events_loader or list_finding_events
@@ -2868,6 +2875,15 @@ class OperatorWorkspaceApp(App[None]):
                     )
                     yield Input(
                         placeholder=self._tr("Finding ID (optional)"), id="poc-finding"
+                    )
+                    yield Button(
+                        self._tr("Preview CVE/CWE context"),
+                        id="poc-context-preview",
+                    )
+                    yield Static(
+                        self._tr("CVE/CWE context is read-only and independently sourced."),
+                        id="poc-context-preview-details",
+                        classes="view-panel",
                     )
                     yield TextArea(id="poc-source", soft_wrap=True)
                     with Horizontal(classes="workflow-actions"):
@@ -9015,6 +9031,8 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_kb()
         elif button_id == "nav-poc":
             self.action_show_poc()
+        elif button_id == "poc-context-preview":
+            self._preview_poc_context()
         elif button_id == "poc-create":
             self._create_poc_from_form()
         elif button_id == "poc-revise":
@@ -12072,10 +12090,20 @@ class OperatorWorkspaceApp(App[None]):
             )
         current = self.poc_revision_getter(poc_id, record.current_revision)
         self.selected_poc_revision_number = record.current_revision
+        context = (
+            current.source_reference.get("aptt_context")
+            if current is not None else None
+        )
         self.query_one("#poc-details", Static).update(
             f"{record.title}\n{record.purpose}\n"
             f"{record.language} · {record.origin} · revision {record.current_revision}\n"
+            f"CVE: {', '.join(record.cve_ids) or '—'} · "
+            f"CWE: {', '.join(record.cwe_ids) or '—'}\n"
             f"SHA-256: {current.source_sha256 if current else 'unavailable'}"
+        )
+        self._poc_context_preview = context
+        self.query_one("#poc-context-preview-details", Static).update(
+            json.dumps(context, ensure_ascii=False, indent=2) if context else ""
         )
         if current is not None:
             self.query_one("#poc-name", Input).value = record.title
@@ -12100,10 +12128,43 @@ class OperatorWorkspaceApp(App[None]):
             return
         self.selected_poc_revision_number = revision_number
         self.query_one("#poc-source", TextArea).text = revision.source_code
+        context = revision.source_reference.get("aptt_context")
+        self._poc_context_preview = context
+        self.query_one("#poc-context-preview-details", Static).update(
+            json.dumps(context, ensure_ascii=False, indent=2) if context else ""
+        )
         self._set_notice(
             f"{self._tr('Selected PoC revision')}: {revision_number} · "
             f"{revision.source_sha256[:16]}"
         )
+
+    def _preview_poc_context(self) -> None:
+        try:
+            from vre.poc_engine import resolve_poc_context
+
+            context = resolve_poc_context(
+                engagement_id=self._active_engagement_id(),
+                finding_id=self.query_one("#poc-finding", Input).value.strip() or None,
+                cve_ids=[
+                    item.strip() for item in self.query_one("#poc-cves", Input).value.split(",")
+                    if item.strip()
+                ],
+                cwe_ids=[
+                    item.strip() for item in self.query_one("#poc-cwes", Input).value.split(",")
+                    if item.strip()
+                ],
+            )
+            self._poc_context_preview = context
+            self.query_one("#poc-context-preview-details", Static).update(
+                json.dumps(context, ensure_ascii=False, indent=2)
+            )
+            self._set_notice(self._tr("PoC context resolved."))
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._poc_context_preview = None
+            self.query_one("#poc-context-preview-details", Static).update(
+                f"{self._tr('PoC context could not be resolved')}: {exc}"
+            )
+            self._set_notice(self._tr("PoC context could not be resolved"))
 
     def _create_poc_from_form(self) -> None:
         try:
@@ -12128,6 +12189,7 @@ class OperatorWorkspaceApp(App[None]):
             self.selected_poc_id = record.poc_id
             self.selected_poc_revision_number = record.current_revision
             self._refresh_pocs()
+            self._preview_poc_context()
             self._set_notice(f"{self._tr('PoC created')}: {record.poc_id}")
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('PoC creation failed')}: {exc}")

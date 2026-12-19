@@ -3430,7 +3430,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
             "review-artifact", "reviews", "discover",
         },
         "tools": {"list", "status", "options", "configure", "preview", "presets"},
-        "poc": {"create", "list", "show", "revise", "validate"},
+        "poc": {"create", "list", "show", "context", "revise", "validate"},
         "context": {"show", "use", "clear"},
         "campaign": {"start", "open", "list"},
         "projects": {"create", "list", "show", "set-status"},
@@ -5680,5 +5680,25 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
             app._select_campaign_discovery_action(action_id)
             assert app.query_one("#campaign-discovery-open", Button).disabled is False
             assert app.selected_campaign_discovery_action_id == action_id
+
+    asyncio.run(scenario())
+
+
+def test_tui_poc_context_preview_keeps_explicit_cve_and_cwe_independent(
+    tmp_path,
+) -> None:
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)) as pilot:
+            app.action_show_poc()
+            app.query_one("#poc-cves", Input).value = "CVE-2026-1234"
+            await pilot.click("#poc-context-preview")
+            assert app._poc_context_preview is not None
+            assert app._poc_context_preview["cve"]["ids"] == ["CVE-2026-1234"]
+            assert app._poc_context_preview["cwe"]["ids"] == []
 
     asyncio.run(scenario())

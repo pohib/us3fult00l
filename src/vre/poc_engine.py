@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
@@ -15,7 +16,202 @@ from vre.core.poc import (
     source_sha256,
     validate_poc_source,
 )
-from vre.storage import _connect, _json_load, get_engagement, get_engagement_findings
+from vre.storage import (
+    _connect,
+    _json_load,
+    get_engagement,
+    get_engagement_cwe_hypotheses,
+    get_engagement_findings,
+    get_report,
+)
+
+
+def _normalize_identifiers(
+    values: list[str] | None,
+    *,
+    pattern: str,
+    label: str,
+    strict: bool,
+) -> list[str]:
+    normalized = sorted({
+        str(value).strip().upper()
+        for value in (values or [])
+        if str(value).strip()
+    })
+    invalid = [value for value in normalized if re.fullmatch(pattern, value) is None]
+    if invalid and strict:
+        raise ValueError(f"Invalid {label} identifier(s): {', '.join(invalid)}")
+    return [value for value in normalized if value not in invalid]
+
+
+def resolve_poc_context(
+    *,
+    engagement_id: str | None = None,
+    finding_id: str | None = None,
+    cve_ids: list[str] | None = None,
+    cwe_ids: list[str] | None = None,
+) -> dict[str, object]:
+    """Resolve independent CVE and CWE context for one PoC without deriving either.
+
+    CVE detail is taken only from the Finding's declared CVE IDs and its linked
+    report. CWE detail is taken only from scanner-declared CWE IDs and persisted
+    finding-scoped CWE hypotheses. Explicit operator IDs are retained separately.
+    """
+    if finding_id and not engagement_id:
+        raise ValueError("A finding-linked PoC context requires an Engagement.")
+    explicit_cves = _normalize_identifiers(
+        cve_ids, pattern=r"CVE-\d{4}-\d{4,}", label="CVE", strict=True
+    )
+    explicit_cwes = _normalize_identifiers(
+        cwe_ids, pattern=r"CWE-\d+", label="CWE", strict=True
+    )
+    finding_record = None
+    report = None
+    hypotheses = []
+    finding_context: dict[str, object] | None = None
+    scanner_cves: list[str] = []
+    scanner_cwes: list[str] = []
+    if engagement_id:
+        engagement = get_engagement(engagement_id)
+        if engagement is None:
+            raise ValueError("Engagement not found.")
+        if finding_id:
+            finding_record = next(
+                (
+                    item for item in get_engagement_findings(engagement_id)
+                    if item.finding_id == finding_id
+                ),
+                None,
+            )
+            if finding_record is None:
+                raise ValueError("Finding does not belong to the selected Engagement.")
+            finding = finding_record.finding
+            scanner_cves = _normalize_identifiers(
+                finding.cve_ids,
+                pattern=r"CVE-\d{4}-\d{4,}",
+                label="CVE",
+                strict=False,
+            )
+            scanner_cwes = _normalize_identifiers(
+                finding.cwe_ids,
+                pattern=r"CWE-\d+",
+                label="CWE",
+                strict=False,
+            )
+            last_report_id = finding_record.last_report_id
+            report = (
+                get_report(int(last_report_id))
+                if last_report_id is not None
+                else None
+            )
+            hypotheses = get_engagement_cwe_hypotheses(engagement_id, finding_id)
+            finding_context = {
+                "finding_id": finding_record.finding_id,
+                "title": finding.title,
+                "source": finding.source,
+                "host": finding.host,
+                "port": finding.port,
+                "matched_at": finding.matched_at,
+                "severity": finding.severity,
+                "cvss_score": finding.cvss_score,
+                "references": list(finding.references),
+                "last_report_id": finding_record.last_report_id,
+                "occurrence_count": finding_record.occurrence_count,
+            }
+
+    cve_values = sorted(set(explicit_cves) | set(scanner_cves))
+    active_hypotheses = [
+        item for item in hypotheses
+        if item.status not in {"rejected", "superseded"}
+    ]
+    hypothesis_cwes = [item.cwe_id for item in active_hypotheses]
+    cwe_values = sorted(set(explicit_cwes) | set(scanner_cwes) | set(hypothesis_cwes))
+
+    report_candidates = {
+        item.cve_id: item
+        for item in (getattr(report, "vulnerabilities", []) if report is not None else [])
+        if item.cve_id in cve_values
+    }
+    cve_candidates = [
+        report_candidates[item].model_dump(mode="json")
+        for item in sorted(report_candidates)
+    ]
+    unresolved_cves = sorted(set(cve_values) - set(report_candidates))
+    known_hypothesis_ids = {item.cwe_id for item in active_hypotheses}
+    unresolved_cwes = sorted(
+        set(explicit_cwes) - set(scanner_cwes) - known_hypothesis_ids
+    )
+    report_id = (
+        getattr(report, "report_id", None)
+        if report is not None
+        else getattr(finding_record, "last_report_id", None)
+    )
+    source_report = (
+        {
+            "report_id": report_id,
+            "source_name": getattr(report, "source_name", None),
+            "source_sha256": getattr(report, "source_sha256", None),
+            "origin_task_id": getattr(report, "origin_task_id", None),
+            "origin_task_attempt": getattr(report, "origin_task_attempt", None),
+        }
+        if report_id is not None
+        else None
+    )
+    evidence_refs = set(
+        str(value)
+        for value in (finding_context or {}).get("references", [])
+        if value
+    )
+    if report_id is not None:
+        evidence_refs.add(f"report:{report_id}")
+    for hypothesis in hypotheses:
+        evidence_refs.update(hypothesis.evidence_refs)
+        evidence_refs.update(hypothesis.contradictory_evidence_refs)
+
+    missing_context: list[str] = []
+    if unresolved_cves:
+        missing_context.append(
+            "No matching CVE candidate details were found in the Finding's latest linked report "
+            "for: " + ", ".join(unresolved_cves)
+        )
+    if unresolved_cwes:
+        missing_context.append(
+            "No active finding-scoped CWE hypothesis was found for explicit IDs: "
+            + ", ".join(unresolved_cwes)
+        )
+    return {
+        "schema_version": 1,
+        "engagement_id": engagement_id,
+        "finding": finding_context,
+        "source_report": source_report,
+        "cve": {
+            "ids": cve_values,
+            "explicit_ids": explicit_cves,
+            "scanner_declared_ids": scanner_cves,
+            "candidates": cve_candidates,
+            "unresolved_ids": unresolved_cves,
+        },
+        "cwe": {
+            "ids": cwe_values,
+            "explicit_ids": explicit_cwes,
+            "scanner_declared_ids": scanner_cwes,
+            "hypotheses": [
+                item.model_dump(mode="json") for item in hypotheses
+            ],
+            "active_hypothesis_ids": [
+                item.hypothesis_id for item in active_hypotheses
+            ],
+            "unresolved_ids": unresolved_cwes,
+        },
+        "evidence_refs": sorted(evidence_refs),
+        "missing_context": missing_context,
+        "relationship": (
+            "CVE and CWE context are independently sourced. No CVE is inferred from a CWE, "
+            "and no CWE is inferred from a CVE."
+        ),
+        "source_code_retrieved": False,
+        "source_code_executed": False,
+    }
 
 
 def _revision_from_row(row: Any) -> PoCRevisionRecord:
@@ -78,23 +274,29 @@ def create_poc(
             raise ValueError("Engagement not found.")
         if engagement.status != "active":
             raise ValueError("PoCs cannot be created in a closed Engagement.")
-        if finding_id and not any(
-            item.finding_id == finding_id for item in get_engagement_findings(engagement_id)
-        ):
-            raise ValueError("Finding does not belong to the selected Engagement.")
+    context = resolve_poc_context(
+        engagement_id=engagement_id,
+        finding_id=finding_id,
+        cve_ids=cve_ids,
+        cwe_ids=cwe_ids,
+    )
+    revision_source_reference = dict(source_reference or {})
+    if "aptt_context" in revision_source_reference:
+        raise ValueError("The source_reference key 'aptt_context' is reserved by APTT.")
+    revision_source_reference["aptt_context"] = context
     now = datetime.now(UTC)
     record = PoCRecord(
         poc_id=str(uuid4()), title=title, purpose=purpose, origin=origin,
         language=language, runtime=runtime.strip() if runtime else None,
         engagement_id=engagement_id, finding_id=finding_id,
-        cve_ids=sorted({item.strip().upper() for item in (cve_ids or []) if item.strip()}),
-        cwe_ids=sorted({item.strip().upper() for item in (cwe_ids or []) if item.strip()}),
+        cve_ids=list(context["cve"]["ids"]),
+        cwe_ids=list(context["cwe"]["ids"]),
         current_revision=1, created_by=author, created_at=now, updated_at=now,
     )
     revision = PoCRevisionRecord(
         revision_id=str(uuid4()), poc_id=record.poc_id, revision_number=1,
         source_code=source_code, source_sha256=source_sha256(source_code),
-        author=author, source_reference=source_reference or {}, created_at=now,
+        author=author, source_reference=revision_source_reference, created_at=now,
     )
     with _connect() as connection:
         connection.execute(
@@ -185,12 +387,27 @@ def add_poc_revision(
         if current is None:
             raise ValueError("PoC not found.")
         parent_number = int(current["current_revision"])
+        parent_revision = connection.execute(
+            """
+            SELECT source_reference_json FROM poc_revisions
+            WHERE poc_id = ? AND revision_number = ?
+            """,
+            (poc_id, parent_number),
+        ).fetchone()
+        if parent_revision is None:
+            raise ValueError("Current PoC revision not found.")
+        revision_source_reference = dict(
+            _json_load(parent_revision["source_reference_json"]) or {}
+        )
+        if source_reference and "aptt_context" in source_reference:
+            raise ValueError("The source_reference key 'aptt_context' is reserved by APTT.")
+        revision_source_reference.update(source_reference or {})
         revision = PoCRevisionRecord(
             revision_id=str(uuid4()), poc_id=poc_id,
             revision_number=parent_number + 1, parent_revision_number=parent_number,
             source_code=source_code, source_sha256=source_sha256(source_code),
             author=author, rationale=rationale,
-            source_reference=source_reference or {}, created_at=now,
+            source_reference=revision_source_reference, created_at=now,
         )
         _insert_revision(connection, revision)
         connection.execute(
