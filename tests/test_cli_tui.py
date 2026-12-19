@@ -3394,6 +3394,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "shell": "operational",
         "tui": "operational",
         "stages": "guided",
+        "use": "guided",
     }
     assert set(command_action.choices) == set(coverage)
     assert set(coverage.values()) <= {"guided", "partial", "operational"}
@@ -5346,10 +5347,8 @@ def test_textual_tool_editor_manages_named_presets(monkeypatch, tmp_path) -> Non
         monkeypatch.setenv("APTT_TOOL_PROFILES_FILE", str(tmp_path / "profiles.json"))
         app = OperatorWorkspaceApp(context_service=_ContextService())
         app.tool_registry = create_default_tool_registry()
-        async with app.run_test(size=(140, 55)) as pilot:
-            app.query_one("#nav-tools", Button).scroll_visible(animate=False)
-            await pilot.pause()
-            await pilot.click("#nav-tools")
+        async with app.run_test(size=(180, 90)) as pilot:
+            app._show_view("tools")
             await pilot.pause()
             app._select_tool("nmap")
             app._tool_profile_draft = {"profile": "syn_tcp", "timing": "T4"}
