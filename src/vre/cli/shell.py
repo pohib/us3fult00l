@@ -3680,7 +3680,7 @@ def run_shell(
             if _terminal_color_enabled():
                 print_formatted_text(ANSI(rendered), style=_STYLE, end="")
             else:
-                print(re.sub(r"\\x1b\\[[0-9;]*m", "", rendered), end="")
+                print(re.sub(r"\x1b\[[0-9;]*m", "", rendered), end="")
         if dispatch_exit is not None:
             raise dispatch_exit
         return result
@@ -3692,17 +3692,20 @@ def run_shell(
             return True
         except SystemExit as exc:
             if exc.code not in (None, 0):
-                print(
-                    f"\033[38;5;196mCommand exited with status {exc.code}\033[0m",
-                    file=sys.stderr,
-                )
+                message = f"Command exited with status {exc.code}"
+                if _terminal_color_enabled(sys.stderr):
+                    message = f"\033[38;5;196m{message}\033[0m"
+                print(message, file=sys.stderr)
                 return False
             return True
         except (KeyboardInterrupt, EOFError):
             print("\nCancelled; returning to APTT Shell.")
             return False
         except (OSError, ValueError) as exc:
-            print(f"\033[38;5;196m{exc}\033[0m", file=sys.stderr)
+            message = str(exc)
+            if _terminal_color_enabled(sys.stderr):
+                message = f"\033[38;5;196m{message}\033[0m"
+            print(message, file=sys.stderr)
             return False
 
     dispatch = shell_dispatch
