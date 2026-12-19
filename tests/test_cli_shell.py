@@ -2867,6 +2867,7 @@ def test_shell_root_help_uses_stage_open_instead_of_removed_use_command(
     shell_module.run_shell(_build_parser(), lambda _argv: None)
 
     output = capsys.readouterr().out
-    assert "stage open <stage_id>" in output
-    assert "use [stage_id" not in output
-    assert "config          Configure local language" in output
+    plain_output = re.sub(r"\x1b\[[0-9;]*m", "", output)
+    assert "stage open <stage_id>" in plain_output
+    assert "use [stage_id" not in plain_output
+    assert "config          Configure local language" in plain_output

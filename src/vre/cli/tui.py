@@ -373,7 +373,8 @@ _RU = {
         "Файл уже существует; выберите другой путь."
     ),
     "Analysis failed": "Ошибка анализа",
-    "Settings": "Настройки", "Container & Kubernetes": "Контейнеры и Kubernetes",
+    "Settings": "Настройки", "Workspace preferences": "Настройки рабочего пространства",
+    "Container & Kubernetes": "Контейнеры и Kubernetes",
     "Operator Dashboard": "Панель оператора",
     "Dashboard": "Обзор", "Projects": "Проекты", "Project": "Проект",
     "Engagements": "Кампании", "Status": "Статус", "active": "Активен",
@@ -2709,7 +2710,7 @@ class OperatorWorkspaceApp(App[None]):
                 yield Button(self._tr("Knowledge Base"), id="nav-kb")
                 yield Button(self._tr("Adapters"), id="nav-adapters")
                 yield Button(self._tr("Diagnostics"), id="nav-diagnostics")
-                yield Button(self._tr("Settings"), id="nav-settings")
+                yield Button(self._tr("Workspace preferences"), id="nav-settings")
                 yield Button(self._tr("Help & shortcuts"), id="nav-help")
             with Vertical(id="main"):
                 yield Static("Loading workspace…", id="context")
@@ -4247,7 +4248,7 @@ class OperatorWorkspaceApp(App[None]):
                     )
 
                 with Vertical(id="settings-view", classes="hidden"):
-                    yield Label(self._tr("Settings"), id="settings-title", classes="section-title")
+                    yield Label(self._tr("Workspace preferences"), id="settings-title", classes="section-title")
                     yield Label(self._tr("Workspace language"), id="language-label")
                     yield Static(
                         self._tr("Choose the language used by the interactive workspace."),
@@ -8267,7 +8268,7 @@ class OperatorWorkspaceApp(App[None]):
             "nav-assets": "Assets & Evidence", "nav-findings": "Findings",
             "nav-planner": "Core Planner", "nav-tasks": "Tasks",
             "nav-tools": "Tools", "nav-reports": "Reports & History",
-            "nav-settings": "Settings", "nav-recommendations": "Recommendations",
+            "nav-settings": "Workspace preferences", "nav-recommendations": "Recommendations",
             "nav-inventory": "Container & Kubernetes", "nav-timeline": "Timeline",
             "nav-kb": "Knowledge Base", "nav-adapters": "Adapters",
             "nav-diagnostics": "Diagnostics", "nav-help": "Help & shortcuts",
@@ -8354,7 +8355,7 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#stage-operation-label", Label).update(self._tr("Available operations"))
         self.query_one("#projects-title", Label).update(self._tr("Projects"))
         self.query_one("#engagements-title", Label).update(self._tr("Engagements"))
-        self.query_one("#settings-title", Label).update(self._tr("Settings"))
+        self.query_one("#settings-title", Label).update(self._tr("Workspace preferences"))
         self.query_one("#reports-title", Label).update(self._tr("Reports & History"))
         self.query_one("#timeline-title", Label).update(self._tr("Engagement Timeline"))
         self.query_one("#kb-title", Label).update(self._tr("Knowledge Base"))

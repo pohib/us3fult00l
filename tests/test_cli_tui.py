@@ -3923,7 +3923,16 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context(monkeypat
             app.action_show_stages()
             await pilot.pause()
             assert app.query_one("#stages-view").display
-            assert app.query_one("#assessment-stages-table", DataTable).row_count == 12
+            stage_table = app.query_one("#assessment-stages-table", DataTable)
+            assert stage_table.row_count == 12
+            assert stage_table.cursor_row == 1
+
+            # Selecting a row in Stage Hub updates the details and operation
+            # picker directly; no separate navigation command is required.
+            stage_table.move_cursor(row=2)
+            await pilot.press("enter")
+            await pilot.pause()
+            assert app.selected_assessment_stage_id == "vulnerability_research"
 
             app._select_assessment_stage("external_reconnaissance")
             assert not app.query_one("#stage-open-planner", Button).disabled
