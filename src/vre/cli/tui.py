@@ -657,8 +657,12 @@ _RU = {
     "Scope mode": "Режим области тестирования",
     "Assessment profile": "Профиль тестирования",
     "Exact argv": "Точные аргументы",
-    "APTT will not launch this process. Run the command independently, then import its stdout and optional stderr.": (
-        "APTT не запускает этот процесс. Выполните команду самостоятельно, затем импортируйте stdout и stderr."
+    (
+        "APTT will not launch this process. Run the command independently, "
+        "then import its stdout and optional stderr."
+    ): (
+        "APTT не запускает этот процесс. Выполните команду самостоятельно, "
+        "затем импортируйте stdout и stderr."
     ),
     "Manual command preview is ready; no process was started.": (
         "Команда подготовлена; процесс не запускался."
