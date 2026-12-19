@@ -5695,8 +5695,13 @@ def test_tui_poc_context_preview_keeps_explicit_cve_and_cwe_independent(
     async def scenario() -> None:
         async with app.run_test(size=(160, 60)) as pilot:
             app.action_show_poc()
+            await pilot.pause()
             app.query_one("#poc-cves", Input).value = "CVE-2026-1234"
+            button = app.query_one("#poc-context-preview", Button)
+            button.scroll_visible()
+            await pilot.pause()
             await pilot.click("#poc-context-preview")
+            await pilot.pause()
             assert app._poc_context_preview is not None
             assert app._poc_context_preview["cve"]["ids"] == ["CVE-2026-1234"]
             assert app._poc_context_preview["cwe"]["ids"] == []
