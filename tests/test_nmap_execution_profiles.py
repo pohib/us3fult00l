@@ -474,3 +474,25 @@ def test_nmap_execution_service_forwards_arp_discovery_and_host_timeout(monkeypa
         "tcp",
         extra_options={"arp_discovery": True, "host_timeout": "2m"},
     )
+
+
+
+def test_advanced_nmap_tuning_options_reach_the_execution_argv(monkeypatch) -> None:
+    _assert_profile_execution(
+        monkeypatch,
+        "top_tcp",
+        (
+            "-sT", "-T2", "--top-ports", "1000",
+            "--host-timeout", "2m", "--scan-delay", "250ms",
+            "--max-rate", "120", "-g", "53000",
+            "--data-length", "24", "--ttl", "64",
+        ),
+        "tcp",
+        extra_options={
+            "host_timeout": "2m",
+            "scan_delay": "250ms",
+            "max_rate": 120,
+            "source_port": 53000,
+            "additional_args": '["--data-length","24","--ttl","64"]',
+        },
+    )
