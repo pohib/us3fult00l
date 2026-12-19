@@ -7,6 +7,7 @@ import json
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
 
+from vre.application.tool_profiles import ToolOptionProfileStore
 from vre.tools.adapter import (
     ProcessResult,
     ToolAvailability,
@@ -30,12 +31,13 @@ class HttpxObservation:
 class HttpxAdapter:
     """Build bounded HTTPX commands and pin DNS targets to authorized IPs."""
 
-    def __init__(self, binary_name: str = "pd-httpx") -> None:
+    def __init__(self, binary_name: str = "pd-httpx", *, profile_store: ToolOptionProfileStore | None = None) -> None:
         self.binary_name = binary_name
         capability = create_default_tool_registry().get("httpx")
         if capability is None:
             raise RuntimeError("HTTPX capability is missing from the built-in registry.")
         self._capability = capability
+        self._profile_store = profile_store or ToolOptionProfileStore()
 
     @property
     def capability(self) -> ToolCapability:
@@ -112,9 +114,11 @@ class HttpxAdapter:
         self,
         *,
         target: str,
+        options: dict[str, object] | None = None,
         executable_path: str | None = None,
         resolved_targets: tuple[str, ...] | None = None,
     ) -> ToolCommand:
+        resolved = self._profile_store.resolve_options(self._capability, options or {})
         normalized, _, _ = self.normalize_target(target)
         parsed = urlsplit(normalized)
         try:
@@ -157,15 +161,27 @@ class HttpxAdapter:
             # JSONL stdin preserves Host and TLS SNI while pinning the dialed IP.
             input_args = ()
 
+        args = [
+            *input_args, "-json", "-silent", "-no-color", "-no-fallback-scheme",
+        ]
+        method = str(resolved.get("method", "GET"))
+        args.extend(("-x", method))
+        for key, flag in (
+            ("status_code", "-sc"), ("title", "-title"), ("webserver", "-server"),
+            ("content_type", "-ct"), ("technologies", "-td"), ("host_ip", "-ip"),
+        ):
+            if resolved.get(key, True):
+                args.append(flag)
+        args.extend((
+            "-timeout", str(resolved.get("timeout", 10)),
+            "-threads", str(resolved.get("threads", 1)),
+            "-rstr", "1048576", "-rsts", "1048576",
+            "-retries", str(resolved.get("retries", 0)),
+            "-rate-limit", str(resolved.get("rate_limit", 5)),
+        ))
         return ToolCommand(
             executable=executable_path or self.binary_name,
-            args=(
-                *input_args,
-                "-json", "-silent", "-no-color", "-no-fallback-scheme",
-                "-x", "GET", "-sc", "-title", "-server", "-ct", "-td", "-ip",
-                "-timeout", "10", "-threads", "1",
-                "-rstr", "1048576", "-rsts", "1048576", "-retries", "0",
-            ),
+            args=tuple(args),
             target=normalized,
             environment={
                 "HTTP_PROXY": "", "HTTPS_PROXY": "", "ALL_PROXY": "",
