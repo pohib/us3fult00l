@@ -4695,7 +4695,9 @@ class OperatorWorkspaceApp(App[None]):
 
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
         """Selecting a row changes the shared Project or Engagement context."""
-        if event.data_table.id == "project-table":
+        if event.data_table.id == "assessment-stages-table":
+            self._select_assessment_stage(str(event.row_key.value))
+        elif event.data_table.id == "project-table":
             self._select_project(str(event.row_key.value))
         elif event.data_table.id == "engagement-table":
             self._select_engagement(str(event.row_key.value))
@@ -4836,15 +4838,33 @@ class OperatorWorkspaceApp(App[None]):
                 ) if available else "—",
                 key=stage["stage_id"],
             )
-        if not any(item["stage_id"] == self.selected_assessment_stage_id
-                   for item in _ASSESSMENT_STAGES):
+        if not any(
+            item["stage_id"] == self.selected_assessment_stage_id
+            for item in _ASSESSMENT_STAGES
+        ):
             self.selected_assessment_stage_id = "external_reconnaissance"
+        selected_row = next(
+            index for index, item in enumerate(_ASSESSMENT_STAGES)
+            if item["stage_id"] == self.selected_assessment_stage_id
+        )
+        self.call_after_refresh(
+            lambda: table.move_cursor(row=selected_row)
+            if table.is_mounted and table.row_count > selected_row
+            else None
+        )
         self._render_assessment_stage()
 
     def _select_assessment_stage(self, stage_id: str) -> None:
         if not any(item["stage_id"] == stage_id for item in _ASSESSMENT_STAGES):
             return
         self.selected_assessment_stage_id = stage_id
+        table = self.query_one("#assessment-stages-table", DataTable)
+        selected_row = next(
+            index for index, item in enumerate(_ASSESSMENT_STAGES)
+            if item["stage_id"] == stage_id
+        )
+        if table.is_mounted and table.row_count > selected_row:
+            table.move_cursor(row=selected_row)
         self._render_assessment_stage()
         self._set_notice(
             f"{self._tr('Selected assessment stage')}: "

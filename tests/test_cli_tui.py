@@ -3411,7 +3411,6 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "shell": "operational",
         "tui": "operational",
         "stages": "guided",
-        "use": "guided",
         "manual": "guided",
     }
     assert set(command_action.choices) == set(coverage)

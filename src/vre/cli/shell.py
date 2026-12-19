@@ -167,7 +167,7 @@ def _command_tree(
     if include_builtins:
         for name in (
             "help", "clear", "exit", "quit", "back", "plan", "run", "activity",
-            "update", "self-update", "status", "watch", "guide",
+            "update", "self-update", "status", "watch", "guide", "config",
         ):
             result.setdefault(name, None)
         # Nested help lookups follow the same grammar as the CLI itself.
@@ -784,6 +784,51 @@ def _guided_workspace_settings(session, stage_id: str | None = None) -> None:
     )
 
 
+def _guided_workspace_config(session: PromptSession[str]) -> None:
+    """Edit local interactive-workspace preferences, not assessment policy."""
+    from vre.application.preferences import WorkspacePreferencesStore
+
+    store = WorkspacePreferencesStore()
+    try:
+        current = store.load_preferences()
+    except (OSError, ValueError) as exc:
+        _print_styled_text(f"CONFIG LOAD FAILED // {exc}\n")
+        return
+
+    print("CONFIG // LOCAL WORKSPACE PREFERENCES")
+    print(f"File: {store.path}")
+    print("These preferences affect this workstation's interactive CLI/TUI only.")
+    print("Language: en / ru · Theme: auto / dark / light · Output: detailed / compact")
+
+    def choose(label: str, key: str, allowed: tuple[str, ...]) -> str:
+        value = session.prompt([
+            ("class:prompt", f"{label} [{current[key]}] > ")
+        ]).strip().lower().replace("-", "_")
+        if not value:
+            return current[key]
+        if value not in allowed:
+            raise ValueError(f"{label} must be one of: {', '.join(allowed)}")
+        return value
+
+    try:
+        language = choose("Language", "language", ("en", "ru"))
+        theme = choose("Color theme", "theme", ("auto", "dark", "light"))
+        output_style = choose(
+            "Result density", "output_style", ("detailed", "compact")
+        )
+        store.save_preferences(
+            language=language, theme=theme, output_style=output_style
+        )
+    except (OSError, ValueError, TypeError) as exc:
+        _print_styled_text(f"CONFIG NOT SAVED // {exc}\n")
+        return
+    _print_styled_text(
+        "CONFIG SAVED // LOCAL WORKSPACE PREFERENCES\n"
+        f"Language: {language} · Theme: {theme} · Output: {output_style}\n"
+        "Assessment profile, Scope and Stealth Strategy are configured with settings.\n"
+    )
+
+
 def _list_stage_operations_plain(stage_id: str) -> None:
     """Show only the Core operations registered for a lifecycle stage."""
     from vre.core.operations import list_stage_operations
@@ -1101,6 +1146,7 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
     """Show the commands available in the active lifecycle-stage context."""
     commands = {
         "settings": "Configure assessment profile, operating mode, Scope and Stealth Strategy.",
+        "config": "Configure local language, theme and output density preferences.",
         "scope": "Inspect Scope policy, target boundaries, history and action decisions.",
         "tools": "Configure tool options/profiles, inspect status and preview effective arguments.",
         "operations configure": "Choose an operation and configure its Worker-backed tool profile.",
@@ -3800,7 +3846,7 @@ def run_shell(
         "watch": None, "help": None,
     })
     tree.setdefault("settings", {})
-    tree.setdefault("config", {})
+    tree.setdefault("config", None)
     command_names = set(tree)
     active_stage_id: str | None = None
     config_home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
@@ -3890,8 +3936,11 @@ def run_shell(
                 _guided_manual_operator_mode, stage_id, session, dispatch
             )
             continue
-        if command in {"settings", "config"}:
+        if command == "settings":
             run_shell_action(_guided_workspace_settings, session, active_stage_id)
+            continue
+        if command == "config":
+            run_shell_action(_guided_workspace_config, session)
             continue
         if command in {"stage", "stages"}:
             run_shell_action(dispatch, ["stages", "list"])
@@ -4152,8 +4201,7 @@ def run_shell(
                     print("  clear           Clear the terminal.")
                     print("  back            Return from a lifecycle stage to the global Shell.")
                     print(
-                        "  use [stage_id|stage|operation|tool|back]  "
-                        "Navigate the current stage, operation or tool context."
+                        "  stage open <stage_id>  Open any lifecycle stage directly."
                     )
                     print("  exit / quit     Close CLI Shell.")
                     print(
@@ -4171,7 +4219,7 @@ def run_shell(
                         "  settings        Configure profile, operating mode, Scope "
                         "and Stealth Strategy."
                     )
-                    print("  config          Alias for settings.")
+                    print("  config          Configure local language, theme and output density.")
                     print(
                         "Inside a lifecycle stage, use 'help' for stage commands "
                         "and 'back' to return here."
@@ -4189,7 +4237,7 @@ def run_shell(
                     "not as 'aptt update'.\n"
                 )
                 continue
-            if help_arguments and help_arguments[0] in {"settings", "config"}:
+            if help_arguments and help_arguments[0] == "settings":
                 _print_help_output(
                     "APTT CLI SHELL // settings\n"
                     "Configure the active standalone assessment or current campaign.\n"
@@ -4200,9 +4248,20 @@ def run_shell(
                     "Strategy parameters.\n"
                     "Changes are persisted in the shared PostgreSQL workspace and visible to "
                     "CLI Shell, TUI and regular CLI.\n"
-                    "Usage: settings (or config); no campaign wizard or UUID is required.\n"
+                    "Usage: settings; no campaign wizard or UUID is required.\n"
                 )
                 continue
+            if help_arguments and help_arguments[0] == "config":
+                _print_help_output(
+                    "APTT CLI SHELL // config\n"
+                    "Configure local interactive-workspace preferences: language, "
+                    "color theme and result density.\n"
+                    "These values are stored on this workstation and do not change "
+                    "an Engagement profile, Scope or Stealth Strategy.\n"
+                    "Usage: config\n"
+                )
+                continue
+
             if help_arguments and help_arguments[0] == "followups":
                 _print_help_output(
                     "APTT CLI SHELL // followups\n"

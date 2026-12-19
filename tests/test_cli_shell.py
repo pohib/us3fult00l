@@ -2780,3 +2780,93 @@ def test_shell_allows_color_for_tty_without_no_color(monkeypatch) -> None:
 
     monkeypatch.delenv("NO_COLOR", raising=False)
     assert _terminal_color_enabled(TTY()) is True
+
+
+def test_cli_shell_config_and_settings_are_distinct_commands(monkeypatch, tmp_path):
+    from vre.cli import shell as shell_module
+
+    commands = iter(["config", "settings", "exit"])
+    calls = []
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr(
+        shell_module, "_guided_workspace_config",
+        lambda _session: calls.append("config"),
+    )
+    monkeypatch.setattr(
+        shell_module, "_guided_workspace_settings",
+        lambda _session, _stage: calls.append("settings"),
+    )
+
+    shell_module.run_shell(_build_parser(), lambda _argv: None)
+
+    assert calls == ["config", "settings"]
+
+
+def test_guided_workspace_config_persists_local_preferences(monkeypatch, capsys):
+    from vre.cli import shell as shell_module
+
+    saved = {}
+
+    class FakeStore:
+        path = "/tmp/aptt/settings.json"
+
+        def load_preferences(self):
+            return {"language": "en", "theme": "auto", "output_style": "detailed"}
+
+        def save_preferences(self, **kwargs):
+            saved.update(kwargs)
+
+    class FakeSession:
+        def __init__(self):
+            self.answers = iter(["ru", "dark", "compact"])
+
+        def prompt(self, *_args, **_kwargs):
+            return next(self.answers)
+
+    monkeypatch.setattr(
+        "vre.application.preferences.WorkspacePreferencesStore", FakeStore
+    )
+    shell_module._guided_workspace_config(FakeSession())
+
+    output = capsys.readouterr().out
+    assert saved == {"language": "ru", "theme": "dark", "output_style": "compact"}
+    assert "LOCAL WORKSPACE PREFERENCES" in output
+    assert "configured with settings" in output
+
+
+def test_shell_root_help_uses_stage_open_instead_of_removed_use_command(
+    monkeypatch, tmp_path, capsys
+):
+    from vre.cli import shell as shell_module
+
+    commands = iter(["help", "exit"])
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+
+    shell_module.run_shell(_build_parser(), lambda _argv: None)
+
+    output = capsys.readouterr().out
+    assert "stage open <stage_id>" in output
+    assert "use [stage_id" not in output
+    assert "config          Configure local language" in output
