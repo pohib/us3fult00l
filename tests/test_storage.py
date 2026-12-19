@@ -1178,7 +1178,7 @@ def test_unscoped_engagement_records_scope_decision_without_policy() -> None:
     assert persisted[0]["decision"].scope_mode == "unscoped"
 
 
-def test_scoped_engagement_without_policy_fails_closed() -> None:
+def test_scoped_engagement_without_policy_records_advisory_decision() -> None:
     project = create_project("Missing Scope policy")
     engagement = create_engagement(project.project_id, "Still scoped")
     request = ScopeRequest(
@@ -1188,8 +1188,15 @@ def test_scoped_engagement_without_policy_fails_closed() -> None:
         third_party=False,
     )
 
-    with pytest.raises(ValueError, match="refusing to fail open"):
-        record_scope_decision(request, created_by="operator")
+    decision = record_scope_decision(request, created_by="operator")
+
+    assert decision.allowed is False
+    assert decision.scope_mode == "scoped"
+    assert decision.policy_version is None
+    assert "does not block operator-selected execution" in decision.reason
+    persisted = list_scope_decisions(engagement.engagement_id)
+    assert len(persisted) == 1
+    assert persisted[0]["decision"].decision_id == decision.decision_id
 
 
 
