@@ -309,14 +309,14 @@ def test_httpx_applies_saved_origin_probe_profile(tmp_path) -> None:
     assert capability is not None
     store = ToolOptionProfileStore(tmp_path / "profiles.json")
     store.save_profile(capability, {
-        "status_code": False, "title": False, "webserver": True,
+        "title": False, "webserver": True,
         "content_type": False, "technologies": True, "host_ip": True,
         "method": "HEAD", "timeout": 20, "threads": 3,
         "retries": 2, "rate_limit": 15,
     })
     command = HttpxAdapter(profile_store=store).build_command(target="https://192.0.2.20")
     assert command.args[command.args.index("-x") + 1] == "HEAD"
-    assert "-sc" not in command.args and "-title" not in command.args
+    assert "-sc" in command.args and "-title" not in command.args
     assert "-server" in command.args and "-td" in command.args
     assert command.args[command.args.index("-timeout") + 1] == "20"
     assert command.args[command.args.index("-threads") + 1] == "3"
