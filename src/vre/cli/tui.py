@@ -228,7 +228,7 @@ _RU = {
         "3. Choose its starting lifecycle phase and operating profile. "
         "4. Configure Scope and evidence. 5. Open Core Planner, choose an operation "
         "and phase, inspect prerequisites, then preview and save the plan. "
-        "6. Hand off a ready plan to Tasks. 7. Start/approve the Task in Task Manager "
+        "6. Hand off a saved plan to Tasks. 7. Start/approve the Task in Task Manager "
         "or run the Worker separately."
     ): (
         "1. Выберите или создайте проект. 2. Создайте кампанию (Engagement). "
@@ -688,7 +688,7 @@ _RU = {
     "Preview a manual command first.": "Сначала подготовьте команду для ручного запуска.",
     "Saved plan history": "История сохранённых планов",
     "Refresh history": "Обновить историю", "Task handoff": "Передача в менеджер задач",
-    "Create Task from ready plan": "Создать задачу из готового плана",
+    "Create Task from saved plan": "Создать задачу из готового плана",
     "Task target": "Цель задачи", "Created by": "Кем создано",
     "Task priority": "Приоритет задачи",
     "Low priority": "Низкий", "Normal priority": "Обычный",
@@ -2678,7 +2678,7 @@ class OperatorWorkspaceApp(App[None]):
                             "3. Choose its starting lifecycle phase and operating profile. "
                             "4. Configure Scope and evidence. 5. Open Core Planner, choose an "
                             "operation and phase, inspect prerequisites, then preview and save "
-                            "the plan. 6. Hand off a ready plan to Tasks. 7. Start/approve the "
+                            "the plan. 6. Hand off a saved plan to Tasks. 7. Start/approve the "
                             "Task in Task Manager or run the Worker separately."
                         ),
                         id="dashboard-workflow-guide",
@@ -3808,7 +3808,7 @@ class OperatorWorkspaceApp(App[None]):
                             ],
                             value="50", allow_blank=False, id="planner-priority",
                         )
-                    yield Button(self._tr("Create Task from ready plan"), id="planner-handoff",
+                    yield Button(self._tr("Create Task from saved plan"), id="planner-handoff",
                         variant="warning")
                     yield Static("", id="planner-handoff-guide")
                     yield Static("", id="planner-task-results")
@@ -8153,7 +8153,7 @@ class OperatorWorkspaceApp(App[None]):
             "nav-diagnostics": "Diagnostics", "nav-help": "Help & shortcuts",
             "planner-preview": "Preview plan", "planner-save": "Save plan",
             "planner-history-refresh": "Refresh history",
-            "planner-handoff": "Create Task from ready plan",
+            "planner-handoff": "Create Task from saved plan",
             "planner-review-save": "Record artifact review",
             "tools-search-button": "Search",
             "tools-option-apply": "Apply option to profile draft",
