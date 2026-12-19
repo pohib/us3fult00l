@@ -47,7 +47,7 @@ def _validate_additional_args(value: object) -> tuple[str, ...]:
             not isinstance(item, str)
             or not item
             or len(item) > 1024
-            or any(ord(char) < 32 or ord(char) == 127 for char in item)
+            or any(char.isspace() or ord(char) == 127 for char in item)
             for item in args
         )
         or sum(len(item) for item in args) > 8192
