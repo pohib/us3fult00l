@@ -758,8 +758,6 @@ def test_cli_manages_persisted_scope_policies_and_decisions(
 ) -> None:
     from datetime import UTC, datetime, timedelta
 
-    import pytest
-
     from vre.main import run
     from vre.storage import create_engagement, create_project
 
