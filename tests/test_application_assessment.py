@@ -105,3 +105,63 @@ def test_import_scan_report_file_reads_bounded_utf8_input(tmp_path, monkeypatch)
             "enrich": False,
         },
     )]
+
+
+
+def test_manual_import_persists_stdout_stderr_and_asset_finding_evidence(monkeypatch):
+    from datetime import UTC, datetime
+
+    import vre.storage
+
+    engagement_id = str(uuid4())
+    engagement = SimpleNamespace(status="active")
+    finding = SimpleNamespace(last_report_id=27, finding_id=str(uuid4()))
+    asset = SimpleNamespace(asset_id=str(uuid4()))
+    observation = SimpleNamespace(
+        source_ref="report:27",
+        observation_id=str(uuid4()),
+        observed_at=datetime.now(UTC),
+    )
+    evidence_calls = []
+    monkeypatch.setattr(assessment, "get_engagement", lambda _id: engagement)
+    monkeypatch.setattr(assessment, "parse_scan", lambda _request: _parsed_scan())
+    monkeypatch.setattr(assessment, "generate_follow_up_recommendations", lambda *args: [])
+    monkeypatch.setattr(assessment, "get_recommendation_statuses", lambda *_args: {})
+    monkeypatch.setattr(assessment, "save_report", lambda _report: 27)
+    monkeypatch.setattr(vre.storage, "get_engagement_findings", lambda _id: [finding])
+    monkeypatch.setattr(vre.storage, "list_assets", lambda _id: [{"asset": asset}])
+    monkeypatch.setattr(
+        vre.storage, "list_asset_observations", lambda *_args: [observation]
+    )
+    monkeypatch.setattr(
+        vre.storage,
+        "append_evidence_record",
+        lambda engagement_id, **kwargs: evidence_calls.append(
+            (engagement_id, kwargs)
+        ),
+    )
+
+    report_id, report = assessment.import_scan_report(
+        "<nmaprun />",
+        input_format="nmap_xml",
+        engagement_id=engagement_id,
+        stderr_text="WARNING: Host seems down",
+        record_evidence=True,
+        actor="manual-operator",
+    )
+
+    assert report_id == 27
+    assert "Operator-supplied stderr" in report.warnings[-1]
+    assert "Host seems down" in report.warnings[-1]
+    assert [call[1]["subject_kind"] for call in evidence_calls] == [
+        "finding", "asset",
+    ]
+    assert all(call[1]["source_ref"] == "report:27" for call in evidence_calls)
+    assert all(call[1]["actor"] == "manual-operator" for call in evidence_calls)
+
+
+def test_manual_import_requires_saved_engagement_for_evidence(monkeypatch):
+    with pytest.raises(ValueError, match="Evidence recording requires"):
+        assessment.import_scan_report(
+            "<nmaprun />", record_evidence=True, engagement_id=None
+        )
