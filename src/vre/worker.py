@@ -1062,14 +1062,20 @@ class TaskWorker:
         third_party = prior["request"].third_party
 
         gate = PersistentScopeExecutionGate(actor=self.config.worker_id)
-        limits = (
-            ExecutionLimits(timeout_seconds=300)
-            if profile in {"top_udp", "common_udp", "tcp_udp"}
-            else ExecutionLimits(
-                timeout_seconds=3600, max_output_bytes=64_000_000
-            )
-            if profile == "full_tcp"
-            else None
+        profile_timeouts = {
+            "quick_tcp": 180,
+            "top_tcp": 300,
+            "syn_tcp": 300,
+            "os_detection": 600,
+            "nse": 600,
+            "top_udp": 600,
+            "common_udp": 900,
+            "tcp_udp": 900,
+            "full_tcp": 3600,
+        }
+        limits = ExecutionLimits(
+            timeout_seconds=profile_timeouts[profile],
+            max_output_bytes=64_000_000 if profile == "full_tcp" else 4_000_000,
         )
         service = NmapExecutionService(
             actor=self.config.worker_id,

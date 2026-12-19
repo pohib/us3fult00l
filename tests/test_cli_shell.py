@@ -873,7 +873,11 @@ def test_stage_activity_shows_stage_plans_and_shared_engagement_records(
     )
     activity_task = SimpleNamespace(
         task_id="task-1",
-        input={"aptt_core_operation": {"operation_id": "network.service_inventory"}},
+        input={
+            "aptt_core_operation": {
+                "operation_id": "network.service_inventory"
+            }
+        },
         target="192.0.2.10",
         tool_id="nmap",
         status="queued",
@@ -2300,7 +2304,9 @@ def test_task_watch_uses_live_operation_status_without_existing_tasks(
     monkeypatch.setattr(
         "vre.application.context.WorkspaceContextService.restore",
         lambda _self: SimpleNamespace(
-            engagement=SimpleNamespace(engagement_id="engagement-1")
+            engagement=SimpleNamespace(
+                engagement_id="engagement-1"
+            )
         ),
     )
     monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [])
@@ -2428,7 +2434,7 @@ def test_task_open_shows_details_attempt_history_and_partial_artifacts(
         lambda *_args, **_kwargs: [
             {
                 "artifact_id": "stdout-artifact",
-                "name": "nmap-partial.stdout.txt",
+                "name": "nmap-task-attempt-2.partial.stdout.txt",
                 "media_type": "text/plain",
                 "size_bytes": 64,
                 "attempt": 2,
@@ -2436,7 +2442,7 @@ def test_task_open_shows_details_attempt_history_and_partial_artifacts(
             },
             {
                 "artifact_id": "stderr-artifact",
-                "name": "nmap-partial.stderr.txt",
+                "name": "nmap-task-attempt-2.partial.stderr.txt",
                 "media_type": "text/plain",
                 "size_bytes": 52,
                 "attempt": 2,
@@ -2447,8 +2453,12 @@ def test_task_open_shows_details_attempt_history_and_partial_artifacts(
     monkeypatch.setattr(
         "vre.storage.get_task_artifact",
         lambda _task_id, artifact_id: {
-            "content": b"WARNING: Host seems down; verify reachability."
-        } if artifact_id == "stderr-artifact" else None,
+            "content": (
+                b"<nmaprun><host><status state='up'/></host>"
+                if artifact_id == "stdout-artifact"
+                else b"WARNING: Host seems down; verify reachability."
+            )
+        } if artifact_id in {"stdout-artifact", "stderr-artifact"} else None,
     )
 
     _guided_task_action("open", None, lambda _args: None)
@@ -2458,9 +2468,11 @@ def test_task_open_shows_details_attempt_history_and_partial_artifacts(
     assert "Attempt: 2" in output
     assert "TASK HISTORY" in output
     assert "Process exceeded 60 seconds." in output
-    assert "nmap-partial.stdout.txt" in output
-    assert "nmap-partial.stderr.txt" in output
+    assert "nmap-task-attempt-2.partial.stdout.txt" in output
+    assert "nmap-task-attempt-2.partial.stderr.txt" in output
     assert "discovery response filtering" in output
+    assert "PARTIAL OUTPUT // CURRENT ATTEMPT" in output
+    assert "<nmaprun>" in output
     assert "No normalized result was produced" in output
 
 
@@ -2597,74 +2609,66 @@ def test_operation_configuration_routes_to_the_selected_tool(monkeypatch):
 
 
 
-def test_shell_use_selects_stage_then_operation_with_arrow_key_menus(
-    monkeypatch, tmp_path
-):
-    from prompt_toolkit import shortcuts
+def test_shell_completion_exposes_live_task_ids(monkeypatch):
+    from types import SimpleNamespace
 
-    from vre.cli import shell as shell_module
-    from vre.core import operations
+    from prompt_toolkit.completion import CompleteEvent
+    from prompt_toolkit.document import Document
 
-    commands = iter(["use", "back", "exit"])
+    from vre.cli.shell import _TaskAwareCompleter
 
-    class FakeSession:
-        def __init__(self, **_kwargs):
-            pass
-
-        def prompt(self, *_args, **_kwargs):
-            return next(commands)
-
-    operation = {
-        "operation_id": "network.service_inventory",
-        "title": "Network service inventory",
-    }
+    task = SimpleNamespace(
+        task_id="2b044ce0-0738-44eb-8469-13c39a1ebdc2",
+        target="192.168.1.103",
+        tool_id="nmap",
+        status=SimpleNamespace(value="failed"),
+        input={"aptt_core_operation": {"operation_id": "network.service_inventory"}},
+    )
     monkeypatch.setattr(
-        operations, "list_stage_operations", lambda _stage_id: [operation]
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(
+            engagement=SimpleNamespace(engagement_id="engagement-1")
+        ),
     )
-    selected = iter(["external_reconnaissance", "network.service_inventory"])
-
-    def fake_radiolist_dialog(**kwargs):
-        values = kwargs["values"]
-        assert values
-        return type("Dialog", (), {"run": lambda self: next(selected)})()
-
-    monkeypatch.setattr(shortcuts, "radiolist_dialog", fake_radiolist_dialog)
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
-    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
-    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
-    dispatched = []
-
-    shell_module.run_shell(
-        _build_parser(),
-        lambda arguments: dispatched.append(list(arguments or [])),
+    monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [task])
+    monkeypatch.setattr(
+        "vre.core.operations.list_stage_operations",
+        lambda _stage: [{"operation_id": "network.service_inventory"}],
     )
+    completer = _TaskAwareCompleter({}, lambda: "external_reconnaissance")
+    completions = list(
+        completer.get_completions(
+            Document("task show 2b"), CompleteEvent()
+        )
+    )
+    assert any(item.text == task.task_id for item in completions)
+    assert any("192.168.1.103" in str(item.display) for item in completions)
 
-    assert dispatched == [
-        ["stages", "open", "external_reconnaissance"],
-        ["tools", "configure", "nmap"],
-    ]
 
+def test_shell_task_list_displays_short_ids(monkeypatch, capsys):
+    from types import SimpleNamespace
 
-def test_use_command_exposes_every_stage_and_direct_cli_entry() -> None:
-    from vre.main import run
+    from vre.cli.shell import _guided_task_action
 
-    tree = _command_tree(_build_parser())
-    assert set(_ASSESSMENT_STAGE_IDS := (
-        "engagement_setup", "external_reconnaissance", "vulnerability_research",
-        "poc_engineering", "initial_access", "internal_reconnaissance",
-        "privilege_escalation_research", "persistence_research",
-        "post_exploitation_research", "lateral_movement_pivot_research",
-        "cleanup_recovery", "reporting",
-    )) <= set(tree["use"])
-
-    # One-shot use shares the exact stage-opening path and accepts no UUID flags.
-    import pytest
-
-    with pytest.raises(SystemExit) as exc:
-        run(["use", "not-a-stage"])
-    assert exc.value.code == 2
-
+    task = SimpleNamespace(
+        task_id="2b044ce0-0738-44eb-8469-13c39a1ebdc2",
+        target="192.168.1.103",
+        tool_id="nmap",
+        task_type="core_operation",
+        status=SimpleNamespace(value="failed"),
+        input={},
+    )
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(
+            engagement=SimpleNamespace(engagement_id="engagement-1")
+        ),
+    )
+    monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [task])
+    _guided_task_action("list", None, lambda _args: None)
+    output = capsys.readouterr().out
+    assert "2b044ce0" in output
+    assert "task show <id-prefix>" in output
 
 
 def test_shell_manual_entry_selects_stage_and_enters_read_only_guidance(

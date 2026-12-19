@@ -2139,14 +2139,15 @@ def test_reported_nmap_timeout_for_192_168_1_103_keeps_partial_artifacts(monkeyp
         stdout=b"<nmaprun><host><status state='up'/></host>",
         stderr=b"WARNING: scan did not complete before timeout",
         started_at=now,
-        finished_at=now + timedelta(seconds=60),
-        duration_seconds=60,
+        finished_at=now + timedelta(seconds=180),
+        duration_seconds=180,
         timed_out=True,
     )
 
     async def timeout_after_sixty_seconds(self, **kwargs):
+        assert self._limits.timeout_seconds == 180
         raise ExecutionTimedOut(
-            "Process exceeded 60 seconds.",
+            "Process exceeded 180 seconds.",
             partial_result=partial,
         )
 

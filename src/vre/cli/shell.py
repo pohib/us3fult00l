@@ -19,7 +19,7 @@ from typing import Any
 from uuid import uuid4
 
 from prompt_toolkit import PromptSession, print_formatted_text
-from prompt_toolkit.completion import NestedCompleter
+from prompt_toolkit.completion import Completer, Completion, NestedCompleter
 from prompt_toolkit.formatted_text import ANSI
 from prompt_toolkit.history import FileHistory
 from prompt_toolkit.styles import Style
@@ -181,6 +181,69 @@ def _command_tree(
         if isinstance(operations_tree, dict):
             operations_tree.update({"status": None, "watch": None})
     return result
+
+
+
+class _TaskAwareCompleter(Completer):
+    """Combine the regular command grammar with live, workspace-aware Task IDs."""
+
+    _TASK_ACTIONS = {
+        "show", "open", "results", "events", "artifacts", "export",
+        "start", "approve", "cancel", "retry", "review", "refresh",
+    }
+
+    def __init__(self, command_tree: dict[str, object], stage_id_provider) -> None:
+        self._static = NestedCompleter.from_nested_dict(command_tree)
+        self._stage_id_provider = stage_id_provider
+
+    def get_completions(self, document, complete_event):
+        yield from self._static.get_completions(document, complete_event)
+        match = re.search(
+            r"(?:^|\s)(?:task|tasks)\s+([a-z_-]+)\s+([^\s]*)$",
+            document.text_before_cursor,
+            re.IGNORECASE,
+        )
+        if match is None or match.group(1).casefold() not in self._TASK_ACTIONS:
+            return
+        prefix = match.group(2).casefold()
+        try:
+            from vre.application.context import WorkspaceContextService
+            from vre.storage import list_tasks
+
+            engagement = WorkspaceContextService().restore().engagement
+            if engagement is None:
+                return
+            tasks = list_tasks(str(engagement.engagement_id), limit=500)
+            stage_id = self._stage_id_provider()
+            if stage_id:
+                from vre.core.operations import list_stage_operations
+
+                operation_ids = {
+                    str(item["operation_id"])
+                    for item in list_stage_operations(stage_id)
+                }
+                if operation_ids:
+                    tasks = [
+                        item for item in tasks
+                        if isinstance(item.input, dict)
+                        and isinstance(item.input.get("aptt_core_operation"), dict)
+                        and str(
+                            item.input["aptt_core_operation"].get("operation_id", "")
+                        ) in operation_ids
+                    ]
+        except Exception:
+            return
+        for task in tasks:
+            task_id = str(task.task_id)
+            if prefix and not task_id.casefold().startswith(prefix):
+                continue
+            status = str(getattr(task.status, "value", task.status))
+            display = f"{task_id[:8]} · {task.target} · {task.tool_id} · {status}"
+            yield Completion(
+                task_id,
+                start_position=-len(match.group(2)),
+                display=display,
+            )
 
 
 def _workspace_prompt_label() -> str:
@@ -2978,9 +3041,9 @@ def _guided_task_action(
 
     if action == "list":
         _print_styled_text("TASK MANAGER // ACTIVE WORKSPACE\n")
-        print("Use 'task results <number>' to inspect findings; raw artifact export is optional.")
+        print("Use 'task show <id-prefix>' or Tab completion to inspect a Task.")
         for index, task in enumerate(tasks, start=1):
-            print(f"  {index}. {label_of(task)}")
+            print(f"  {index}. {str(task.task_id)[:8]} · {label_of(task)}")
         return
     if action == "review":
         from vre.core.operations import list_core_operations
@@ -3207,13 +3270,22 @@ def _guided_task_action(
                 print(f"  Last heartbeat: {task.heartbeat_at}")
             artifacts = list_task_artifacts(task_id)
             stderr_parts = []
+            partial_previews = []
             for artifact in artifacts:
-                if not str(artifact.get("name", "")).endswith(".stderr.txt"):
+                if artifact.get("attempt") != task.attempt:
+                    continue
+                artifact_name = str(artifact.get("name", ""))
+                if not artifact_name.endswith((".stderr.txt", ".stdout.txt")):
                     continue
                 stored = get_task_artifact(task_id, str(artifact.get("artifact_id", "")))
                 content = stored.get("content") if stored else None
-                if isinstance(content, bytes):
-                    stderr_parts.append(content.decode("utf-8", errors="replace"))
+                if not isinstance(content, (bytes, bytearray, memoryview)):
+                    continue
+                decoded = bytes(content).decode("utf-8", errors="replace")
+                if artifact_name.endswith(".stderr.txt"):
+                    stderr_parts.append(decoded)
+                if ".partial." in artifact_name:
+                    partial_previews.append((artifact_name, decoded))
             stderr_text = "\n".join(stderr_parts)
             if task.error:
                 print(f"  Error: {task.error}")
@@ -3224,6 +3296,13 @@ def _guided_task_action(
                     task.tool_id, task.error, stderr=stderr_text
                 ):
                     print(f"  {recommendation}")
+            if partial_previews:
+                print("PARTIAL OUTPUT // CURRENT ATTEMPT")
+                for artifact_name, preview in partial_previews:
+                    print(f"  {artifact_name}")
+                    print(preview[:6000] if preview else "  [empty]")
+                    if len(preview) > 6000:
+                        print("  [preview truncated at 6000 characters]")
             print(f"  Artifacts: {len(artifacts)}")
             if task.result or status_of(task) != "failed":
                 _print_task_results(task, engagement_id)
@@ -3711,22 +3790,6 @@ def run_shell(
     dispatch = shell_dispatch
     tree = _command_tree(parser)
     tree.setdefault("manual", {}).setdefault("submit", None)
-    use_tree = tree.setdefault("use", {})
-    stage_completions = {stage_id: None for stage_id in _ASSESSMENT_STAGE_IDS}
-    operation_completions = {
-        str(item["operation_id"]): None for item in list_core_operations()
-    }
-    tool_completions = {
-        item.tool_id: None for item in create_default_tool_registry().list()
-    }
-    if isinstance(use_tree, dict):
-        use_tree.update({
-            "stage": stage_completions,
-            "operation": operation_completions,
-            "tool": tool_completions,
-            "back": None,
-            **stage_completions,
-        })
     tree.setdefault("followups", {})
     tree.setdefault("results", {})
     tree.setdefault("operations", {})
@@ -3747,7 +3810,7 @@ def run_shell(
     history_file.parent.mkdir(parents=True, exist_ok=True)
     session: PromptSession[str] = PromptSession(
         history=FileHistory(str(history_file)),
-        completer=NestedCompleter.from_nested_dict(tree),
+        completer=_TaskAwareCompleter(tree, lambda: active_stage_id),
         lexer=_CommandLexer(tree),
         style=_STYLE if _terminal_color_enabled() else Style.from_dict({}),
         complete_while_typing=True,
@@ -3829,107 +3892,13 @@ def run_shell(
                 _guided_manual_operator_mode, stage_id, session, dispatch
             )
             continue
-        if command == "use" or command.startswith("use "):
-            use_arguments = shlex.split(command)[1:]
-            if use_arguments[:1] == ["back"]:
-                if active_stage_id is None:
-                    print("Already at the global APTT Shell.")
-                else:
-                    previous_stage = active_stage_id
-                    active_stage_id = None
-                    print(
-                        f"Left stage '{previous_stage}'. The selected workspace is preserved."
-                    )
-                continue
-            if use_arguments[:1] == ["tool"]:
-                if len(use_arguments) == 1:
-                    run_shell_action(dispatch, ["tools", "list"])
-                elif len(use_arguments) == 2:
-                    run_shell_action(dispatch, ["tools", "configure", use_arguments[1]])
-                else:
-                    print("Usage: use tool [tool_id]")
-                continue
-            if use_arguments[:1] == ["operation"]:
-                if active_stage_id is None:
-                    print("Open a stage first, or run 'use stage' to select one.")
-                else:
-                    selector = use_arguments[1] if len(use_arguments) > 1 else None
-                    run_shell_action(
-                        _configure_stage_operation,
-                        active_stage_id,
-                        selector,
-                        session,
-                        dispatch,
-                    )
-                continue
-            selector = None
-            if use_arguments[:1] in (["stage"], ["stages"]):
-                if len(use_arguments) > 2:
-                    print("Usage: use stage [stage_id]")
-                    continue
-                selector = use_arguments[1] if len(use_arguments) == 2 else None
-            elif use_arguments:
-                if len(use_arguments) != 1:
-                    print(
-                        "Usage: use [stage_id|stage [stage_id]|operation [selector]|"
-                        "tool [tool_id]|back]"
-                    )
-                    continue
-                selector = use_arguments[0]
-            elif active_stage_id is not None:
-                run_shell_action(
-                    _configure_stage_operation, active_stage_id, None, session, dispatch
-                )
-                continue
-            selected_stages = list(_ASSESSMENT_STAGE_IDS)
-            if selector:
-                matches = [
-                    stage_id for stage_id in selected_stages
-                    if stage_id.casefold() == selector.casefold()
-                    or stage_id.casefold().startswith(selector.casefold())
-                ]
-                if len(matches) == 1:
-                    selected_stage = matches[0]
-                elif not matches:
-                    print(f"No assessment stage matches '{selector}'.")
-                    continue
-                else:
-                    selected_stage = None
-                    selected_stages = matches
-            else:
-                selected_stage = None
-            if selected_stage is None:
-                from prompt_toolkit.shortcuts import radiolist_dialog
-
-                values = [
-                    (stage_id, stage_id.replace("_", " ").title())
-                    for stage_id in selected_stages
-                ]
-                selected_stage = radiolist_dialog(
-                    title="APTT STAGE CONTEXT",
-                    text="Select a lifecycle stage. Use arrow keys and Enter to open it.",
-                    values=values,
-                    default=values[0][0],
-                ).run()
-            if selected_stage is None:
-                continue
-            if run_shell_action(dispatch, ["stages", "open", selected_stage]):
-                active_stage_id = selected_stage
-                run_shell_action(
-                    _configure_stage_operation,
-                    active_stage_id,
-                    None,
-                    session,
-                    dispatch,
-                )
-            continue
         if command in {"settings", "config"}:
             run_shell_action(_guided_workspace_settings, session, active_stage_id)
             continue
         if command in {"stage", "stages"}:
             run_shell_action(dispatch, ["stages", "list"])
             continue
-        if command == "task" or command.startswith("task "):
+        if command in {"task", "tasks"} or command.startswith(("task ", "tasks ")):
             task_arguments = shlex.split(command)[1:]
             help_switches = {"-h", "--help"}
             if task_arguments and (
@@ -4213,17 +4182,6 @@ def run_shell(
             continue
         if command.startswith("help "):
             help_arguments = shlex.split(command)[1:]
-            if help_arguments and help_arguments[0] == "use":
-                _print_help_output(
-                    "APTT CLI SHELL // use\n"
-                    "Usage: use [stage_id|stage [stage_id]|operation [selector]|"
-                    "tool [tool_id]|back]\n"
-                    "With no argument, use opens an arrow-key stage selector; inside "
-                    "a stage it opens the operation selector.\n"
-                    "Use 'use tool' to list available tools, 'use tool nmap' to "
-                    "configure one, and 'use back' to return to the global prompt."
-                )
-                continue
             if help_arguments and help_arguments[0] in {"update", "self-update"}:
                 _print_help_output(
                     "APTT CLI SHELL // update\n"
