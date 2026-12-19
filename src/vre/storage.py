@@ -407,11 +407,25 @@ def record_scope_decision(
             decision = evaluate_unscoped_scope(request)
         else:
             if policy_row is None:
-                raise ValueError(
-                    "Scoped engagement has no saved Scope policy; refusing to fail open."
+                decision = ScopeDecision(
+                    allowed=False,
+                    engagement_id=request.engagement_id,
+                    policy_version=None,
+                    scope_mode="scoped",
+                    target=request.target,
+                    action=request.action,
+                    matched_rule=None,
+                    reason=(
+                        "No Scope policy is configured; this advisory decision does not "
+                        "block operator-selected execution."
+                    ),
+                    decided_at=datetime.now(UTC),
                 )
-            policy = ScopePolicy.model_validate(_json_load(policy_row["scope_policy_json"]))
-            decision = evaluate_scope(policy, request)
+            else:
+                policy = ScopePolicy.model_validate(
+                    _json_load(policy_row["scope_policy_json"])
+                )
+                decision = evaluate_scope(policy, request)
         connection.execute(
             """
             INSERT INTO scope_decisions (
