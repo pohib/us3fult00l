@@ -1002,7 +1002,7 @@ def build_campaign_operation_candidates(
         counts[status] = counts.get(status, 0) + 1
     ready = [
         item["operation_id"] for item in candidates
-        if item["status"] not in {"needs_prerequisites", "incompatible_entry_point"}
+        if item["status"] == "ready_for_analysis"
     ]
     return {
         "engagement_id": engagement.get("engagement_id"),
