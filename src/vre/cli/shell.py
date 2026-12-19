@@ -31,6 +31,8 @@ from vre.application.operation_execution import (
     describe_stealth_strategy,
     format_operation_execution_preview,
 )
+from vre.core.operations import list_core_operations
+from vre.tools.registry import create_default_tool_registry
 
 UPDATE_REQUEST_EXIT = 42
 _ASSESSMENT_STAGE_IDS = (
@@ -2003,7 +2005,10 @@ def _guided_stage_followups(
         candidate_stage = phase_to_stage.get(candidate_phase, candidate_phase)
         if stage_id is not None and candidate_stage != stage_id:
             continue
-        if item.get("status") not in {"ready_for_analysis", "needs_prerequisites"}:
+        if item.get("status") not in {
+            "ready_for_analysis", "needs_prerequisites", "profile_incompatible",
+            "impact_profile_mismatch",
+        }:
             continue
         candidates.append((item, operation, candidate_stage))
 
@@ -3687,9 +3692,22 @@ def run_shell(
     dispatch = shell_dispatch
     tree = _command_tree(parser)
     tree.setdefault("manual", {}).setdefault("submit", None)
-    tree.setdefault("use", {}).update({
-        "stage": None, "operation": None, "tool": None, "back": None,
-    })
+    use_tree = tree.setdefault("use", {})
+    stage_completions = {stage_id: None for stage_id in _ASSESSMENT_STAGE_IDS}
+    operation_completions = {
+        str(item["operation_id"]): None for item in list_core_operations()
+    }
+    tool_completions = {
+        item.tool_id: None for item in create_default_tool_registry().list()
+    }
+    if isinstance(use_tree, dict):
+        use_tree.update({
+            "stage": stage_completions,
+            "operation": operation_completions,
+            "tool": tool_completions,
+            "back": None,
+            **stage_completions,
+        })
     tree.setdefault("followups", {})
     tree.setdefault("results", {})
     tree.setdefault("operations", {})
@@ -4147,6 +4165,10 @@ def run_shell(
                     print("  help [command]  Show CLI or focused command help.")
                     print("  clear           Clear the terminal.")
                     print("  back            Return from a lifecycle stage to the global Shell.")
+                    print(
+                        "  use [stage_id|stage|operation|tool|back]  "
+                        "Navigate the current stage, operation or tool context."
+                    )
                     print("  exit / quit     Close CLI Shell.")
                     print(
                         "  update          Run scripts/update.sh, refresh the installed "
@@ -4172,6 +4194,17 @@ def run_shell(
             continue
         if command.startswith("help "):
             help_arguments = shlex.split(command)[1:]
+            if help_arguments and help_arguments[0] == "use":
+                _print_help_output(
+                    "APTT CLI SHELL // use\n"
+                    "Usage: use [stage_id|stage [stage_id]|operation [selector]|"
+                    "tool [tool_id]|back]\n"
+                    "With no argument, use opens an arrow-key stage selector; inside "
+                    "a stage it opens the operation selector.\n"
+                    "Use 'use tool' to list available tools, 'use tool nmap' to "
+                    "configure one, and 'use back' to return to the global prompt."
+                )
+                continue
             if help_arguments and help_arguments[0] in {"update", "self-update"}:
                 _print_help_output(
                     "APTT CLI SHELL // update\n"

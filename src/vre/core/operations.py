@@ -711,12 +711,10 @@ def build_operation_plan(
 
     if not entry_point_compatible:
         status = "incompatible_entry_point"
-    elif missing:
-        status = "needs_prerequisites"
     elif not profile_compatible:
         status = "profile_incompatible"
-    elif not impact_allowed:
-        status = "impact_profile_mismatch"
+    elif missing:
+        status = "needs_prerequisites"
     else:
         status = "ready_for_analysis"
 
@@ -990,8 +988,7 @@ def build_campaign_operation_candidates(
     status_order = {
         "ready_for_analysis": 0,
         "needs_prerequisites": 1,
-        "impact_profile_mismatch": 2,
-        "profile_incompatible": 3,
+        "profile_incompatible": 2,
         "incompatible_entry_point": 4,
     }
     candidates.sort(key=lambda item: (

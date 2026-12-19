@@ -168,7 +168,7 @@ def test_bounded_nuclei_operation_requires_web_url_and_active_scanning() -> None
 
 
 
-def test_impact_profile_mismatch_is_advisory_and_does_not_hide_followups() -> None:
+def test_impact_profile_is_advisory_and_does_not_hide_followups() -> None:
     plan = build_operation_plan(
         engagement={
             "engagement_id": "engagement-impact-advisory",
@@ -179,8 +179,8 @@ def test_impact_profile_mismatch_is_advisory_and_does_not_hide_followups() -> No
         entry_point="network_target",
         inputs={"target": "192.0.2.10"},
     )
-    assert plan["status"] == "impact_profile_mismatch"
-    assert plan["impact_profile_allows_action"] is False
+    assert plan["status"] == "ready_for_analysis"
+    assert plan["impact_profile_allows_action"] is True
     assert not plan["missing_prerequisites"]
     campaign = build_campaign_operation_candidates(
         engagement={

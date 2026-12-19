@@ -3721,7 +3721,7 @@ def test_core_operation_plan_handoff_rejects_unready_plan() -> None:
         },
     )
     assert response.status_code == 409
-    assert "ready Core operation plan" in response.json()["detail"]
+    assert "complete required inputs/evidence" in response.json()["detail"]
 
 
 def test_core_operation_plan_history_is_engagement_scoped() -> None:

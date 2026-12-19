@@ -836,8 +836,8 @@ _RU = {
     "ready_for_analysis": "Готова к анализу",
     "needs_prerequisites": "Не хватает предпосылок",
     "incompatible_entry_point": "Несовместимая начальная точка",
-    "profile_incompatible": "Несовместимый профиль тестирования",
-    "impact_profile_blocked": "Заблокировано профилем воздействия",
+    "profile_incompatible": "Профиль оценки отличается от рекомендуемого для операции (не блокирует)",
+    "impact_profile_blocked": "Профиль воздействия — информационная пометка, не ограничение",
     "external_reconnaissance": "Внешняя разведка",
     "vulnerability_research": "Исследование уязвимостей",
     "internal_reconnaissance": "Внутренняя разведка",
@@ -2247,6 +2247,7 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_task_id: str | None = None
         self.pending_operation_plan: dict[str, Any] | None = None
         self.pending_operation_request: dict[str, Any] = {}
+        self._planner_preview_text = ""
         self._manual_import_context: dict[str, Any] | None = None
         self._configured_operation_id: str | None = None
         self._discovery_entry_points: dict[str, tuple[str, ...]] = {}
@@ -5188,8 +5189,11 @@ class OperatorWorkspaceApp(App[None]):
         if operation_changed:
             self.pending_operation_plan = None
             self.query_one("#planner-save", Button).disabled = True
+            self._planner_preview_text = self._tr(
+                "Complete the required inputs, then preview the plan."
+            )
             self.query_one("#planner-preview-details", Static).update(
-                self._tr("Complete the required inputs, then preview the plan.")
+                self._planner_preview_text
             )
 
     def _discover_planner_operations(self) -> None:
@@ -5231,11 +5235,12 @@ class OperatorWorkspaceApp(App[None]):
         if not compatible:
             self.pending_operation_plan = None
             self.query_one("#planner-save", Button).disabled = True
+            self._planner_preview_text = self._tr(
+                "No compatible Core operations were found for this entry point "
+                "and assessment profile."
+            )
             self.query_one("#planner-preview-details", Static).update(
-                self._tr(
-                    "No compatible Core operations were found for this entry point "
-                    "and assessment profile."
-                )
+                self._planner_preview_text
             )
             self._set_notice(self._tr("No compatible discovery operations found."))
             return
@@ -5249,15 +5254,16 @@ class OperatorWorkspaceApp(App[None]):
         if matched_entry_points:
             self.query_one("#planner-entry-point", Select).value = matched_entry_points[0]
         incompatible_count = len(discovery["candidates"]) - len(compatible)
+        self._planner_preview_text = "\n".join([
+            f"{self._tr('Discovery candidates')}: {len(compatible)}",
+            f"{self._tr('Profile-incompatible candidates')}: {incompatible_count}",
+            self._tr(
+                "Select an operation, provide its inputs, and preview the plan. "
+                "Discovery does not create Tasks or execute tools."
+            ),
+        ])
         self.query_one("#planner-preview-details", Static).update(
-            "\n".join([
-                f"{self._tr('Discovery candidates')}: {len(compatible)}",
-                f"{self._tr('Profile-incompatible candidates')}: {incompatible_count}",
-                self._tr(
-                    "Select an operation, provide its inputs, and preview the plan. "
-                    "Discovery does not create Tasks or execute tools."
-                ),
-            ])
+            self._planner_preview_text
         )
         self._set_notice(self._tr("Assessment discovery candidates loaded into Core Planner."))
 
@@ -5266,8 +5272,11 @@ class OperatorWorkspaceApp(App[None]):
             self._refresh_planner_evidence_sources()
             self.query_one("#planner-history-table", DataTable).clear()
             self.query_one("#planner-plan-select", Select).set_options([])
+            self._planner_preview_text = self._tr(
+                "Select an active Engagement before planning."
+            )
             self.query_one("#planner-preview-details", Static).update(
-                self._tr("Select an active Engagement before planning.")
+                self._planner_preview_text
             )
             return
         self._refresh_planner_operation_options()
@@ -5380,7 +5389,10 @@ class OperatorWorkspaceApp(App[None]):
             lines.append(self._tr(
                 "Refresh is advisory: it does not save plans, create Tasks, or execute tools."
             ))
-            self.query_one("#planner-preview-details", Static).update("\n".join(lines))
+            self._planner_preview_text = "\n".join(lines)
+            self.query_one("#planner-preview-details", Static).update(
+                self._planner_preview_text
+            )
             self._set_notice(self._tr("Campaign operation candidates refreshed."))
         except (OSError, RuntimeError, ValueError, TypeError) as exc:
             self._set_notice(f"{self._tr('Campaign refresh failed')}: {exc}")
@@ -5444,9 +5456,13 @@ class OperatorWorkspaceApp(App[None]):
                 "then import its stdout and optional stderr."
             ),
         ]
-        details = self.query_one("#planner-preview-details", Static)
-        existing = str(details.renderable or "").strip()
-        details.update("\n".join([existing, *lines]) if existing else "\n".join(lines))
+        existing = self._planner_preview_text.strip()
+        self._planner_preview_text = (
+            "\n".join([existing, *lines]) if existing else "\n".join(lines)
+        )
+        self.query_one("#planner-preview-details", Static).update(
+            self._planner_preview_text
+        )
         self._manual_import_context = {
             "operation_id": operation_id,
             "tool_id": tool_id,
@@ -5719,7 +5735,10 @@ class OperatorWorkspaceApp(App[None]):
                     f"{self._tr('Next possible operation')}: {candidate.get('title')} "
                     f"({candidate.get('status_after_selected_result')})"
                 )
-            self.query_one("#planner-preview-details", Static).update("\n".join(lines))
+            self._planner_preview_text = "\n".join(lines)
+            self.query_one("#planner-preview-details", Static).update(
+                self._planner_preview_text
+            )
             self.query_one("#planner-save", Button).disabled = False
             if save:
                 stored = self.operation_plan_saver(
