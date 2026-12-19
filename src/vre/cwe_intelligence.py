@@ -708,7 +708,7 @@ _RULES = (
         (
             "the affected storage resource and its intended access classification",
             "the effective anonymous/public permissions after policy inheritance",
-            "a controlled write test or policy evidence proving unauthorized write access",
+            "a controlled read/write test or policy evidence proving unauthorized access",
         ),
         "Inspect the effective resource policy and inherited identity grants. Confirm "
         "the intended audience before classifying public access as a weakness; use a "
