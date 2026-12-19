@@ -2167,6 +2167,10 @@ def run_interactive_workspace(
                     continue
                 write(f"Task recorded: {task.task_id}")
                 write(f"Initial status: {task.status.value}")
+                write(
+                    f"Scope decision: {task.scope_decision_id or 'not recorded'} "
+                    "(advisory; it does not prevent operator-selected execution)."
+                )
                 if task.status is TaskStatus.BLOCKED:
                     write("The task is blocked by the persisted Scope or impact decision.")
                 elif task.status is TaskStatus.AWAITING_OPERATOR:
