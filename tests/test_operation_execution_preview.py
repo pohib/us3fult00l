@@ -90,10 +90,13 @@ def test_all_worker_previews_use_the_injected_saved_profile_store(tmp_path):
     store = ToolOptionProfileStore(tmp_path / "profiles.json")
     registry = create_default_tool_registry()
     settings = {
-        "subfinder": {"recursive": True, "threads": 20},
-        "dnsx": {"a_records": True, "aaaa_records": False, "rate_limit": 30},
-        "httpx": {"method": "HEAD", "threads": 3, "status_code": False},
-        "nuclei": {"severity": "high,critical", "concurrency": 4},
+        "subfinder": {"recursive": True, "threads": 20, "additional_args": '["-exclude-ip"]'},
+        "dnsx": {"a_records": True, "aaaa_records": False, "rate_limit": 30,
+                 "additional_args": '["-resp-only"]'},
+        "httpx": {"method": "HEAD", "threads": 3, "status_code": False,
+                  "additional_args": '["-match-code","200"]'},
+        "nuclei": {"severity": "high,critical", "concurrency": 4,
+                   "additional_args": '["-omit-raw"]'},
     }
     for tool_id, values in settings.items():
         capability = registry.get(tool_id)
