@@ -104,6 +104,46 @@ class ToolOptionProfileStore:
                             "s": 1, "m": 60, "h": 3600,
                         }[unit]
                         valid = seconds <= 365 * 24 * 60 * 60
+                if valid and capability.tool_id == "nmap" and key == "scan_delay":
+                    duration = re.fullmatch(r"([1-9][0-9]*)(ms|s|m|h)", value)
+                    if duration is None:
+                        valid = False
+                    else:
+                        amount, unit = int(duration.group(1)), duration.group(2)
+                        seconds = amount / 1000 if unit == "ms" else amount * {
+                            "s": 1, "m": 60, "h": 3600,
+                        }[unit]
+                        valid = seconds <= 365 * 24 * 60 * 60
+                if valid and capability.tool_id == "nmap" and key == "additional_args":
+                    try:
+                        tokens = json.loads(value)
+                    except json.JSONDecodeError:
+                        tokens = None
+                    forbidden = {
+                        "--", "-iL", "-iR", "--exclude", "--excludefile",
+                        "--resume", "--datadir", "--append-output",
+                    }
+                    valid = (
+                        isinstance(tokens, list)
+                        and len(tokens) <= 64
+                        and sum(len(item) for item in tokens if isinstance(item, str)) <= 8192
+                        and all(
+                            isinstance(item, str)
+                            and bool(item)
+                            and len(item) <= 1024
+                            and not any(ord(char) < 32 or ord(char) == 127 for char in item)
+                            and item not in forbidden
+                            and not item.startswith(("-o", "--output"))
+                            for item in tokens
+                        )
+                    )
+                    if valid:
+                        valid = all(
+                            item.startswith("-")
+                            or (index > 0 and tokens[index - 1].startswith("-")
+                                and "=" not in tokens[index - 1])
+                            for index, item in enumerate(tokens)
+                        )
             if not valid and option.value_type == "integer" and isinstance(value, str):
                 # CLI input is textual; normalize bounded integer values before
                 # validating and persisting the schema-backed profile.
