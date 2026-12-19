@@ -55,6 +55,43 @@ def test_unknown_entry_point_is_explicit_and_does_not_fall_back_to_wildcards() -
     assert plan["candidates"] == []
 
 
+@pytest.mark.parametrize(
+    ("entry_point_type", "domain"),
+    [
+        ("mobile_application", "mobile"),
+        ("wifi", "wireless"),
+        ("bluetooth", "wireless"),
+        ("windows_host", "endpoint"),
+        ("cloud_account", "cloud"),
+        ("container_image", "containers"),
+        ("database_instance", "database"),
+        ("firmware_image", "iot_firmware"),
+        ("network_appliance", "network_appliance"),
+        ("manual_evidence", "manual"),
+    ],
+)
+def test_discovery_recognizes_cross_domain_entry_points_without_inventing_operations(
+    entry_point_type: str, domain: str
+) -> None:
+    plan = build_assessment_discovery_plan(entry_point_type=entry_point_type)
+
+    assert plan["status"] == "recognized_no_operations"
+    assert plan["entry_point_recognized"] is True
+    assert plan["entry_point_domain"] == domain
+    assert plan["candidates"] == []
+    assert plan["automatic_execution"] is False
+    assert any("no matching domain-specific Core operation" in item
+               for item in plan["limitations"])
+
+
+def test_manual_entry_point_is_a_valid_read_only_discovery_start() -> None:
+    plan = build_assessment_discovery_plan(entry_point_type="manual")
+
+    assert plan["status"] == "recognized_no_operations"
+    assert plan["entry_point_domain"] == "manual"
+    assert plan["entry_point_recognized"] is True
+
+
 def test_profile_incompatible_candidates_remain_visible_but_not_eligible() -> None:
     plan = build_assessment_discovery_plan(
         entry_point_type="k8s_cluster",
