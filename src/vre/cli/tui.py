@@ -2218,6 +2218,7 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_task_id: str | None = None
         self.pending_operation_plan: dict[str, Any] | None = None
         self.pending_operation_request: dict[str, Any] = {}
+        self._manual_import_context: dict[str, Any] | None = None
         self._configured_operation_id: str | None = None
         self._discovery_entry_points: dict[str, tuple[str, ...]] = {}
         self.selected_assessment_stage_id = "external_reconnaissance"
@@ -2773,6 +2774,8 @@ class OperatorWorkspaceApp(App[None]):
                         id="analyze-file",
                     )
                     yield TextArea(id="analyze-paste", soft_wrap=True)
+                    yield Label(self._tr("Operator stderr (optional)"))
+                    yield TextArea(id="analyze-stderr", soft_wrap=True)
                     yield Select(
                         [
                             (x.replace("_", " ").upper(), x)
@@ -3720,6 +3723,16 @@ class OperatorWorkspaceApp(App[None]):
                         yield Button(self._tr("Save plan"), id="planner-save",
                             variant="success", disabled=True)
                         yield Button(self._tr("Refresh history"), id="planner-history-refresh")
+                    with Horizontal():
+                        yield Button(
+                            self._tr("Preview manual command"),
+                            id="planner-manual-preview",
+                        )
+                        yield Button(
+                            self._tr("Import operator output"),
+                            id="planner-manual-import",
+                            disabled=True,
+                        )
                     yield Static("", id="planner-preview-details")
                     yield Label(self._tr("Saved plan history"), id="planner-history-title",
                         classes="section-title")
@@ -5342,6 +5355,92 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice(self._tr("Campaign operation candidates refreshed."))
         except (OSError, RuntimeError, ValueError, TypeError) as exc:
             self._set_notice(f"{self._tr('Campaign refresh failed')}: {exc}")
+
+    def _preview_manual_command(self) -> None:
+        request = self.pending_operation_request
+        plan = self.pending_operation_plan
+        if not request or plan is None:
+            self._set_notice(
+                self._tr("Preview an operation plan before preparing a manual command.")
+            )
+            return
+        from vre.application.operation_execution import (
+            WORKER_TOOL_BY_OPERATION,
+            describe_stealth_strategy,
+            operation_execution_preview,
+        )
+
+        operation_id = str(request.get("operation_id", ""))
+        tool_id = WORKER_TOOL_BY_OPERATION.get(operation_id)
+        if tool_id is None:
+            self._set_notice(
+                self._tr("This Core-only operation has no external command to execute.")
+            )
+            return
+        inputs = request.get("inputs", {})
+        target = next(
+            (
+                str(inputs[key])
+                for key in ("target", "domain", "root_domain", "base_url", "url")
+                if inputs.get(key)
+            ),
+            None,
+        )
+        try:
+            preview = operation_execution_preview(tool_id, target=target)
+        except (OSError, RuntimeError, TypeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Manual command preview failed')}: {exc}")
+            return
+        engagement = self.active_engagement
+        stealth = describe_stealth_strategy(
+            getattr(engagement, "stealth_strategy", None)
+        )
+        lines = [
+            self._tr("READ-ONLY MANUAL COMMAND"),
+            f"{self._tr('Operation')}: {operation_id}",
+            f"{self._tr('Tool')}: {preview['tool_id']} · {preview['adapter']}",
+            f"{self._tr('Profile')}: {preview['profile']}",
+            f"{self._tr('Target')}: {preview['target']}",
+            f"{self._tr('Scope mode')}: {getattr(engagement, 'scope_mode', 'unknown')}",
+            f"{self._tr('Assessment profile')}: {plan.get('assessment_profile', 'unknown')}",
+            f"{self._tr('Stealth Strategy')}: {stealth or self._tr('not configured')}",
+            f"{self._tr('Exact argv')}: {preview['command']}",
+            self._tr(
+                "APTT will not launch this process. Run the command independently, "
+                "then import its stdout and optional stderr."
+            ),
+        ]
+        details = self.query_one("#planner-preview-details", Static)
+        existing = str(details.renderable or "").strip()
+        details.update("\n".join([existing, *lines]) if existing else "\n".join(lines))
+        self._manual_import_context = {
+            "operation_id": operation_id,
+            "tool_id": tool_id,
+            "target": target,
+            "engagement_id": str(engagement.engagement_id) if engagement else None,
+            "command": preview["command"],
+        }
+        self.query_one("#planner-manual-import", Button).disabled = False
+        self._set_notice(self._tr("Manual command preview is ready; no process was started."))
+
+    def _open_manual_import(self) -> None:
+        context = self._manual_import_context
+        if context is None:
+            self._set_notice(self._tr("Preview a manual command first."))
+            return
+        self._show_view("analyze")
+        self.query_one("#analyze-format", Select).value = (
+            "nmap_xml" if context["tool_id"] == "nmap" else "auto"
+        )
+        self.query_one("#analyze-description", Static).update(
+            f"{self._tr('Manual operator import')} · {context['operation_id']} · "
+            f"{context['target'] or '<target>'}. "
+            f"{self._tr('Paste stdout or select its file; stderr is optional.')}"
+        )
+        self.query_one("#analyze-stderr", TextArea).text = ""
+        self._set_notice(
+            self._tr("Ready to import operator-supplied output; no tool will be launched.")
+        )
 
     def _refresh_planner_history(self) -> None:
         table = self.query_one("#planner-history-table", DataTable)
@@ -8790,6 +8889,10 @@ class OperatorWorkspaceApp(App[None]):
             self._preview_operation_plan()
         elif button_id == "planner-save":
             self._preview_operation_plan(save=True)
+        elif button_id == "planner-manual-preview":
+            self._preview_manual_command()
+        elif button_id == "planner-manual-import":
+            self._open_manual_import()
         elif button_id == "planner-history-refresh":
             self._refresh_planner_history()
         elif button_id == "planner-handoff":
@@ -11371,14 +11474,25 @@ class OperatorWorkspaceApp(App[None]):
                 raise FileExistsError(destination)
             engagement_id = self._active_engagement_id()
             store = self.query_one("#analyze-store", Select).value == "true"
-            report_id, report = self.report_analyzer(
-                raw_text,
-                input_format=str(self.query_one("#analyze-format", Select).value),
-                source_name=source_name,
-                engagement_id=engagement_id,
-                enrich=self.query_one("#analyze-enrich", Select).value == "true",
-                store=store,
-            )
+            stderr_text = self.query_one("#analyze-stderr", TextArea).text
+            if len(stderr_text) > MAX_SCAN_INPUT_CHARS:
+                raise ValueError(
+                    f"stderr exceeds the {MAX_SCAN_INPUT_CHARS:,}-character limit"
+                )
+            analyzer_kwargs = {
+                "input_format": str(self.query_one("#analyze-format", Select).value),
+                "source_name": source_name,
+                "engagement_id": engagement_id,
+                "enrich": self.query_one("#analyze-enrich", Select).value == "true",
+                "store": store,
+            }
+            if stderr_text or self._manual_import_context is not None:
+                analyzer_kwargs.update(
+                    stderr_text=stderr_text or None,
+                    record_evidence=self._manual_import_context is not None,
+                    actor="manual-operator",
+                )
+            report_id, report = self.report_analyzer(raw_text, **analyzer_kwargs)
             if self.query_one("#analyze-output-format", Select).value == "json":
                 rendered = json.dumps(
                     report.model_dump(mode="json"), ensure_ascii=False, indent=2, default=str
@@ -11406,6 +11520,12 @@ class OperatorWorkspaceApp(App[None]):
                 summary += " · not saved to local history"
             if destination is not None:
                 summary += f" · JSON written to {destination}"
+            if self._manual_import_context is not None:
+                summary += (
+                    " · manual output imported; evidence records saved for observed assets/findings"
+                )
+                self._manual_import_context = None
+                self.query_one("#planner-manual-import", Button).disabled = True
             self.query_one("#analyze-result", Static).update(f"{summary}\n\n{rendered}")
             if store:
                 self._refresh_reports()
