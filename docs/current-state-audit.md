@@ -56,7 +56,7 @@ The source-level CLI inventory currently counts **25 top-level command families 
 
 ### Remaining Stage 1 exit gates before transitioning to M7
 
-Stage 1 implementation is close, but it is **not yet declared complete**. Three qualification gates remain:
+Stage 1 implementation is close, but it is **not yet declared complete**. Two external qualification gates remain:
 
 1. **Physical-terminal qualification:** manually test CLI Shell and Textual TUI on supported Windows and Kali terminals, including keyboard-only navigation, narrow layouts, completion/history, color/NO_COLOR, Task selection and manual import. Hosted CI does not prove these device/terminal checks.
 2. **Clean-deployment workflow:** run at least one real Worker-backed scan and one read-only manual-import workflow in a clean local PostgreSQL deployment. Verify persisted Task attempts, partial artifacts, normalized observations, Evidence and Planner follow-ups. The 192.168.1.103 case is an automated deterministic regression, not a claim that the user's live host was scanned during this audit.
@@ -83,7 +83,7 @@ The CLI Shell and TUI expose a manual workflow over the existing Core Planner an
 
 The strategic roadmap order remains **Stage 1 CLI/TUI UX qualification → M7 → remaining required M0–M6 work in dependency-aware order → standalone platform completion → deferred GUI → optional M8**.
 
-- Stage 1 has two remaining external qualification gates listed above; current HEAD CI has passed. After they pass, the project can transition to M7 without waiting for GUI work or for all twelve lifecycle stages to become fully implemented.
+- Stage 1 has two remaining external qualification gates listed above. CI must also pass on the current HEAD after every subsequent change; the last confirmed successful full run is `50477399432` on its then-current commit. The current HEAD run `50489311865` is still in progress at this audit snapshot. After CI and the two external gates pass, the project can transition to M7 without waiting for GUI work or for all twelve lifecycle stages to become fully implemented.
 - M7 itself is a large engineering milestone, not a small follow-up. At this audit snapshot its roadmap section contains **29 checked and 80 unchecked acceptance items**. The first M7 implementation foundations exist, but broad CWE intelligence, evidence-driven multi-domain hypotheses, unified CVE/CWE PoC lifecycle, diagnostic/exploit PoC generation and validation, and complete guided follow-up/resume remain open.
 - Current M7 feedback foundations must not be described as full M7 completion: candidate refresh is not the same as complete, evidence-backed follow-up Task queueing, deterministic branching and resume.
 - Do not use the historical README readiness percentage as a fresh estimate. Recalculate it only from the weighted roadmap criteria after the Stage 1 exit gates and milestone reconciliation are updated.
