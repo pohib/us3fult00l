@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 from vre.api.schemas import AnalyzeRequest
@@ -20,6 +21,9 @@ def import_scan_report(
     engagement_id: str | None = None,
     enrich: bool = False,
     store: bool = True,
+    stderr_text: str | None = None,
+    record_evidence: bool = False,
+    actor: str = "aptt-manual-operator",
 ) -> tuple[int | None, ResearchReport]:
     """Parse scanner output, retain provenance, and persist it as a report.
 
@@ -29,6 +33,14 @@ def import_scan_report(
     if len(raw_text) > MAX_SCAN_INPUT_CHARS:
         raise ValueError(
             f"input exceeds the {MAX_SCAN_INPUT_CHARS:,}-character limit"
+        )
+    if stderr_text is not None and len(stderr_text) > MAX_SCAN_INPUT_CHARS:
+        raise ValueError(
+            f"stderr exceeds the {MAX_SCAN_INPUT_CHARS:,}-character limit"
+        )
+    if record_evidence and (not store or engagement_id is None):
+        raise ValueError(
+            "Evidence recording requires a saved report attached to an active Engagement."
         )
     if engagement_id is not None:
         engagement = get_engagement(engagement_id)
@@ -96,7 +108,65 @@ def import_scan_report(
         )),
         recommendations=recommendations,
     )
+    stderr_sha256 = None
+    if stderr_text:
+        stderr_sha256 = hashlib.sha256(stderr_text.encode("utf-8")).hexdigest()
+        report.warnings.append(
+            f"Operator-supplied stderr (sha256={stderr_sha256}):\\n{stderr_text}"
+        )
     report_id = save_report(report) if store else None
+    if record_evidence and report_id is not None and engagement_id is not None:
+        from vre.storage import (
+            append_evidence_record,
+            get_engagement_findings,
+            list_asset_observations,
+            list_assets,
+        )
+
+        source_ref = f"report:{report_id}"
+        evidence_context = {
+            "parser": report.parser,
+            "report_id": report_id,
+            "source_sha256": report.source_sha256,
+            "stderr_sha256": stderr_sha256,
+        }
+        for record in get_engagement_findings(engagement_id):
+            if record.last_report_id != report_id:
+                continue
+            append_evidence_record(
+                engagement_id,
+                subject_kind="finding",
+                subject_id=record.finding_id,
+                evidence_kind="observation",
+                outcome="observed",
+                source="manual_scanner_import",
+                actor=actor,
+                source_ref=source_ref,
+                observed_at=report.generated_at,
+                context=evidence_context,
+            )
+        for item in list_assets(engagement_id):
+            asset = item["asset"]
+            for observation in list_asset_observations(
+                asset.asset_id, engagement_id
+            ):
+                if observation.source_ref != source_ref:
+                    continue
+                append_evidence_record(
+                    engagement_id,
+                    subject_kind="asset",
+                    subject_id=asset.asset_id,
+                    evidence_kind="observation",
+                    outcome="observed",
+                    source="manual_scanner_import",
+                    actor=actor,
+                    source_ref=source_ref,
+                    observed_at=observation.observed_at,
+                    context={
+                        **evidence_context,
+                        "asset_observation_id": observation.observation_id,
+                    },
+                )
     return report_id, report
 
 
