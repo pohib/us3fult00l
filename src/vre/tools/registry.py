@@ -262,6 +262,37 @@ BUILTIN_TOOL_CAPABILITIES = (
                 impact="active",
             ),
             ToolOption(
+                key="scan_delay", flag="--scan-delay",
+                description=(
+                    "Set the minimum delay between probes, e.g. 100ms, 1s, or 2m."
+                ),
+                value_type="string", default=None,
+                pattern=r"^[1-9][0-9]*(?:ms|s|m|h)$",
+                impact="active",
+            ),
+            ToolOption(
+                key="max_rate", flag="--max-rate",
+                description="Cap the packet rate in packets per second.",
+                value_type="integer", default=None, minimum=1, maximum=1000000,
+                impact="active",
+            ),
+            ToolOption(
+                key="source_port", flag="-g",
+                description="Use the specified source port for Nmap probes.",
+                value_type="integer", default=None, minimum=1, maximum=65535,
+                impact="active",
+            ),
+            ToolOption(
+                key="additional_args", flag="(argv)",
+                description=(
+                    "Additional Nmap arguments as a JSON string array. Arguments are "
+                    "passed directly without a shell; target and output-control arguments "
+                    "remain managed by APTT."
+                ),
+                value_type="string", default=None,
+                impact="active",
+            ),
+            ToolOption(
                 key="profile", flag="",
                 description=(
                     "Built-in Nmap scan preset used when an operation does not "
