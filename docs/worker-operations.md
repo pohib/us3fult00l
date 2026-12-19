@@ -58,8 +58,9 @@ The Worker claims only the five explicitly supported tool IDs: `nmap`, `subfinde
 - `action=active_scanning`; `tool_id=nmap`.
 - Supported profiles: `quick_tcp` (default), `top_tcp`, `syn_tcp`, `full_tcp`, `os_detection`, `nse`, `top_udp`, `common_udp`, and `tcp_udp`.
 - Targets may be one IP address, CIDR network, or DNS hostname. CIDR ranges must be fully contained in Scope. Hostnames are resolved during preflight, and resolved addresses are pinned to the execution request; every address must independently pass Scope checks. Resolution details are retained as a Task artifact.
-- Optional task inputs include a validated port/range selection, timing template (T0–T5), retry limit (0–10), and the `enrich` switch. NSE uses the bounded `default,safe` script set unless an explicitly supported task input overrides it.
+- Optional task inputs include a validated port/range selection, timing template (T0–T5), retry limit (0–10), ARP discovery, host timeout, scan delay, packet-rate cap, source port, JSON-array additional argv tokens, and the `enrich` switch. These options are shared with the CLI preview and TUI tool editor; the exact effective argv is constructed by the same adapter used by Worker execution. Additional argv tokens are passed directly (no shell expansion), and cannot add positional targets or replace APTT-managed output arguments. NSE uses the `default,safe` script set unless an explicitly supported task input overrides it.
 - UDP profiles have a bounded 300-second process timeout; full TCP has a bounded 3600-second timeout. The Worker does not treat an open port, DNS answer, or version match as a confirmed vulnerability or Attack Graph edge.
+- Timeout, cancellation, non-zero exit, and parse failures retain available partial stdout/stderr and attempt-scoped artifacts before the Task is marked failed. Open the Task in CLI Shell or TUI to see diagnostics derived from both the Task error and retained Nmap stderr; recommendations identify likely reachability, DNS, privilege, or option issues without globally increasing timeouts or rewriting the selected profile.
 
 **Subfinder**
 
