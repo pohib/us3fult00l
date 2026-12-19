@@ -1200,6 +1200,27 @@ def test_scoped_engagement_without_policy_records_advisory_decision() -> None:
 
 
 
+def test_task_creation_does_not_block_on_out_of_scope_advisory_decision() -> None:
+    project = create_project("Advisory Scope task creation")
+    engagement = create_engagement(project.project_id, "Operator-selected scan")
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="nmap_scan",
+        target="198.51.100.55",
+        action=ScopeAction.ACTIVE_SCANNING,
+        tool_id="nmap",
+        idempotency_key="advisory-scope-task",
+        created_by="operator",
+    )
+
+    decisions = list_scope_decisions(
+        engagement.engagement_id, task_id=task.task_id
+    )
+    assert len(decisions) == 1
+    assert decisions[0]["decision"].allowed is False
+    assert task.status.value == "awaiting_operator"
+
+
 def test_scope_decision_does_not_turn_impact_profile_into_action_gate() -> None:
     project = create_project("Impact profile enforcement")
     engagement = create_engagement(project.project_id, "Passive-only assessment")
