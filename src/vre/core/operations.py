@@ -1025,10 +1025,11 @@ def build_campaign_operation_candidates(
     for item in candidates:
         status = str(item["status"])
         counts[status] = counts.get(status, 0) + 1
-    ready = [
-        item["operation_id"] for item in candidates
+    ready = sorted({
+        str(item["operation_id"])
+        for item in candidates
         if item["status"] == "ready_for_analysis"
-    ]
+    })
     return {
         "engagement_id": engagement.get("engagement_id"),
         "entry_point": "campaign_evidence_refresh",

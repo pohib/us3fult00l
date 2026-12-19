@@ -242,7 +242,7 @@ def test_campaign_planner_preserves_multiple_target_contexts_per_operation() -> 
         if item["operation_id"] == "network.service_inventory"
     ]
     assert len(candidates) == 2
-    assert {item["context_key"] for item in candidates}.__len__() == 2
+    assert len({item["context_key"] for item in candidates}) == 2
     assert all(item["status"] == "ready_for_analysis" for item in candidates)
     assert campaign["ready_operations"].count("network.service_inventory") == 1
 
