@@ -6,7 +6,12 @@ import hashlib
 from pathlib import Path
 
 from vre.api.schemas import AnalyzeRequest
-from vre.core.models import MAX_SCAN_INPUT_CHARS, ResearchReport, ServiceResearch
+from vre.core.models import (
+    MAX_SCAN_INPUT_CHARS,
+    ParseResult,
+    ResearchReport,
+    ServiceResearch,
+)
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.parser import parse_scan
 from vre.research import research_components, research_cves, research_services
@@ -49,13 +54,27 @@ def import_scan_report(
         if engagement.status != "active":
             raise ValueError("cannot analyze into a non-active engagement")
 
-    parsed = parse_scan(
-        AnalyzeRequest(
-            raw_text=raw_text,
-            format=input_format,
-            source_name=source_name,
+    if raw_text.strip():
+        parsed = parse_scan(
+            AnalyzeRequest(
+                raw_text=raw_text,
+                format=input_format,
+                source_name=source_name,
+            )
         )
-    )
+    elif stderr_text and stderr_text.strip():
+        parsed = ParseResult(
+            parser="manual_stderr",
+            source_name=source_name,
+            source_sha256=hashlib.sha256(raw_text.encode("utf-8")).hexdigest(),
+            source_content=raw_text,
+            services=[],
+            warnings=[
+                "No stdout was supplied; this report retains stderr-only diagnostics."
+            ],
+        )
+    else:
+        raise ValueError("Provide scanner stdout or stderr before importing a report.")
     cve_ids = [cve for finding in parsed.findings for cve in finding.cve_ids]
     if enrich:
         vulnerabilities, research_warnings, cve_sources = research_cves(cve_ids)
