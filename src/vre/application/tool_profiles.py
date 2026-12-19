@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from vre.tools.nmap_argv import validate_nmap_additional_args
 from vre.tools.registry import ToolCapability
 
 _SCHEMA_VERSION = 2
@@ -116,34 +117,11 @@ class ToolOptionProfileStore:
                         valid = seconds <= 365 * 24 * 60 * 60
                 if valid and capability.tool_id == "nmap" and key == "additional_args":
                     try:
-                        tokens = json.loads(value)
-                    except json.JSONDecodeError:
-                        tokens = None
-                    forbidden = {
-                        "--", "-iL", "-iR", "--exclude", "--excludefile",
-                        "--resume", "--datadir", "--append-output",
-                    }
-                    valid = (
-                        isinstance(tokens, list)
-                        and len(tokens) <= 64
-                        and sum(len(item) for item in tokens if isinstance(item, str)) <= 8192
-                        and all(
-                            isinstance(item, str)
-                            and bool(item)
-                            and len(item) <= 1024
-                            and not any(char.isspace() or ord(char) == 127 for char in item)
-                            and item not in forbidden
-                            and not item.startswith(("-o", "--output"))
-                            for item in tokens
-                        )
-                    )
-                    if valid:
-                        valid = all(
-                            item.startswith("-")
-                            or (index > 0 and tokens[index - 1].startswith("-")
-                                and "=" not in tokens[index - 1])
-                            for index, item in enumerate(tokens)
-                        )
+                        validate_nmap_additional_args(value)
+                    except ValueError as exc:
+                        raise ValueError(
+                            f"Invalid value for additional_args: {exc}"
+                        ) from exc
             if not valid and option.value_type == "integer" and isinstance(value, str):
                 # CLI input is textual; normalize bounded integer values before
                 # validating and persisting the schema-backed profile.
