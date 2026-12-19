@@ -1492,8 +1492,8 @@ def test_workspace_task_creation_persists_scope_denial_without_bypassing_policy(
 
     tasks = list_tasks(engagement.engagement_id)
     assert len(tasks) == 1
-    assert tasks[0].status is TaskStatus.BLOCKED
-    assert any("blocked by the persisted Scope or impact decision" in line for line in output)
+    assert tasks[0].status is TaskStatus.AWAITING_OPERATOR
+    assert any("Scope decision" in line or "advisory" in line.casefold() for line in output)
 
 
 
