@@ -316,10 +316,21 @@ This audit supersedes the stale 2026-12-18 gap list above. The implementation an
 
 ### Remaining Stage 1 qualification
 
-1. Current HEAD CI run [50477399432](https://github.com/pohib/us3fult00l/actions/runs/50477399432) passed Quality, PostgreSQL schema, Windows installer, fuzz smoke and container-build jobs. Continue to require CI on every subsequent change.
+1. Current HEAD CI run [50496625406](https://github.com/pohib/us3fult00l/actions/runs/50496625406) passed Quality (including the full test suite and Ruff), PostgreSQL schema, Windows installer, fuzz smoke and container-build jobs. GUI packaging and preview jobs were skipped as intended. Continue to require CI on every subsequent change.
 2. Perform manual terminal qualification on supported Windows and Kali installations: keyboard-only navigation, narrow-terminal layout, command completion/history, color/NO_COLOR, task selection and manual import. CI and source-level tests do not substitute for physical-terminal checks.
 3. Exercise at least one real Worker-backed scan and one manual-import flow in a clean local PostgreSQL deployment, then inspect the persisted Task attempts, partial artifacts, normalized observations, Evidence and Planner follow-ups. The 192.168.1.103 regression is an automated deterministic reproduction, not a claim that the user's live host was scanned in this audit.
 
 The GUI is deliberately excluded from this workstream. No new GUI screens, controls or GUI-only business logic are part of Stage 1; GUI development resumes only after the standalone APTT product is complete.
 
 The 12 lifecycle stages are all independently discoverable, but lifecycle maturity remains separate from operator UX: the current Core registry has 23 operations across 11 stages and five Worker-backed integrations (Nmap, Subfinder, HTTPX, dnsx and Nuclei). Other registered operations are evidence-driven Core workflows and must not be presented as executable scanners. See [current-state-audit.md](current-state-audit.md) for the complete lifecycle maturity and Milestone 7 boundary.
+
+
+### Tool-profile parity note
+
+The shared profile store and generic editor infrastructure exist, but native
+option schemas and runtime option propagation are not yet at parity across all
+five Worker adapters. Nmap has the broadest schema and exact argv preview.
+Subfinder, HTTPX, dnsx, and Nuclei still rely on adapter defaults in their
+current command builders; do not describe them as having equivalent
+operator-configurable profiles until saved options are consumed by both
+preview and Worker execution and covered by adapter/service tests.
