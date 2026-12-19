@@ -3800,7 +3800,10 @@ class OperatorWorkspaceApp(App[None]):
                             (self._tr(str(item["title"])), item["operation_id"])
                             for item in self.operation_loader()
                         ],
-                        allow_blank=False,
+                        # Discovery can legitimately return zero compatible operations
+                        # for a recognized domain. Keep the selector empty/blankable rather
+                        # than crashing the entire TUI while presenting that state.
+                        allow_blank=True,
                         id="planner-operation",
                     )
                     yield Label(self._tr("Lifecycle entry point"), id="planner-entry-label")
