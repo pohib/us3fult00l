@@ -53,7 +53,7 @@ def operation_execution_preview(
         profile = str(options.get("profile", "quick_tcp"))
     else:
         command = adapter.build_command(target=preview_target)
-        profile = "adapter defaults"
+        profile = "saved tool profile" if saved_options else "adapter defaults"
     argv = [command.executable, *command.args]
     if target is None:
         placeholder = _PREVIEW_TARGETS[normalized_tool]
@@ -122,7 +122,10 @@ def format_operation_execution_preview(
         f"Configure: tools options {tool_id} · tools configure {tool_id} · "
         f"tools preview {tool_id} --target <target>"
         if tool_id == "nmap"
-        else f"Inspect adapter: tools status · tools options {tool_id}"
+        else (
+            f"Configure: tools options {tool_id} · tools configure {tool_id} · "
+            f"tools preview {tool_id} --target <target>"
+        )
     )
     lines.append("Preview only; no external process was started.")
     return lines
