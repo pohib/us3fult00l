@@ -58,7 +58,10 @@ def validate_nmap_additional_args(value: object) -> tuple[str, ...]:
             for item in args
         )
     ):
-        raise ValueError("Nmap additional_args must contain valid argv tokens within the platform command-line size limit.")
+        raise ValueError(
+            "Nmap additional_args must contain valid argv tokens within the "
+            "platform command-line size limit."
+        )
 
     index = 0
     while index < len(args):
