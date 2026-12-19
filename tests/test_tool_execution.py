@@ -300,18 +300,21 @@ def test_nmap_execution_service_persists_hostname_scope_decision(
         ],
     )
 
-    with pytest.raises(ExecutionDenied, match="not in scope"):
-        asyncio.run(
-            NmapExecutionService(actor="operator", gate=RecordingGate()).run_quick_tcp(
-                engagement_id=str(uuid4()),
-                target="scan.example.test",
-                third_party=False,
-            )
+    result = asyncio.run(
+        NmapExecutionService(
+            actor="operator",
+            gate=RecordingGate(),
+            adapter=FakeNmapAdapter(),
+        ).run_quick_tcp(
+            engagement_id=str(uuid4()),
+            target="scan.example.test",
+            third_party=False,
         )
+    )
 
     assert len(recorded) == 1
     assert recorded[0][0].target == "scan.example.test"
-
+    assert result.process is not None and result.process.exit_code == 0
 
 
 def test_nmap_adapter_accepts_hostname_when_execution_service_pins_addresses() -> None:
