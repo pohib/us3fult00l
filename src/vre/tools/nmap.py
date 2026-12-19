@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import ipaddress
+import json
 import re
 
 from vre.application.tool_profiles import ToolOptionProfileStore
@@ -67,7 +67,8 @@ def _validate_additional_args(value: object) -> tuple[str, ...]:
             or "=" in args[index - 1]
         ):
             raise ValueError(
-                "Nmap additional_args must use option/value argv tokens; positional targets are managed by APTT."
+                "Nmap additional_args must use option/value argv tokens; "
+                "positional targets are managed by APTT."
             )
     return tuple(args)
 
