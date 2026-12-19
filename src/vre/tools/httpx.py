@@ -31,7 +31,10 @@ class HttpxObservation:
 class HttpxAdapter:
     """Build bounded HTTPX commands and pin DNS targets to authorized IPs."""
 
-    def __init__(self, binary_name: str = "pd-httpx", *, profile_store: ToolOptionProfileStore | None = None) -> None:
+    def __init__(
+        self, binary_name: str = "pd-httpx", *,
+        profile_store: ToolOptionProfileStore | None = None,
+    ) -> None:
         self.binary_name = binary_name
         capability = create_default_tool_registry().get("httpx")
         if capability is None:
