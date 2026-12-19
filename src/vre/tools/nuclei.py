@@ -5,7 +5,7 @@ from __future__ import annotations
 import ipaddress
 from urllib.parse import urlsplit
 
-from vre.application.tool_profiles import ToolOptionProfileStore
+from vre.application.tool_profiles import ToolOptionProfileStore, validate_tool_additional_args
 from vre.tools.adapter import ToolAvailability, ToolCommand, probe_tool_version
 from vre.tools.registry import ToolCapability, create_default_tool_registry
 
@@ -109,6 +109,11 @@ class NucleiAdapter:
             value = resolved.get(key)
             if value:
                 args.extend((flag, str(value)))
+        additional = validate_tool_additional_args(
+            "nuclei",
+            str(resolved.get("additional_args", "[]")),
+        )
+        args.extend(additional)
         return ToolCommand(
             executable=executable_path or self.binary_name,
             args=tuple(args),
