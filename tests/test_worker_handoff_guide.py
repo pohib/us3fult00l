@@ -81,7 +81,10 @@ def test_task_error_diagnostics_parse_nmap_stderr_without_task_error_text():
     recommendations = diagnose_task_error(
         "nmap",
         "Process exited with status 1.",
-        stderr="WARNING: Host seems down. If it is really up, but blocking our ping probes, try -Pn",
+        stderr=(
+            "WARNING: Host seems down. If it is really up, but blocking our "
+            "ping probes, try -Pn"
+        ),
     )
     rendered = "\n".join(recommendations)
     assert "verify routing" in rendered
