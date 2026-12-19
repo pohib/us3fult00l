@@ -13,7 +13,10 @@ from vre.tools.registry import ToolCapability, create_default_tool_registry
 class NucleiAdapter:
     """Build conservative JSONL Nuclei invocations for one scoped target."""
 
-    def __init__(self, binary_name: str = "nuclei", *, profile_store: ToolOptionProfileStore | None = None) -> None:
+    def __init__(
+        self, binary_name: str = "nuclei", *,
+        profile_store: ToolOptionProfileStore | None = None,
+    ) -> None:
         self.binary_name = binary_name
         capability = create_default_tool_registry().get("nuclei")
         if capability is None:
