@@ -38,7 +38,7 @@ def operation_execution_preview(
     cannot silently drift between the UI and the runtime.
     """
     normalized_tool = tool_id.casefold()
-    adapters = create_default_adapter_registry()
+    adapters = create_default_adapter_registry(profile_store=profile_store)
     adapter = adapters.get(normalized_tool)
     if adapter is None:
         raise ValueError(f"No executable adapter is registered for {tool_id!r}.")
