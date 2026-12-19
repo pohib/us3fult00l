@@ -155,6 +155,10 @@ class NmapExecutionService:
         os_detection: bool | None = None,
         arp_discovery: bool | None = None,
         host_timeout: str | None = None,
+        scan_delay: str | None = None,
+        max_rate: int | str | None = None,
+        source_port: int | str | None = None,
+        additional_args: str | None = None,
     ) -> NmapExecutionResult:
         """Run one supported discovery, OS-detection, or NSE profile under Scope."""
         if not 1 <= attempt <= 10:
@@ -264,6 +268,10 @@ class NmapExecutionService:
                 "os_detection": os_detection,
                 "arp_discovery": arp_discovery,
                 "host_timeout": host_timeout,
+                "scan_delay": scan_delay,
+                "max_rate": max_rate,
+                "source_port": source_port,
+                "additional_args": additional_args,
             },
             executable_path=availability.executable_path,
         )
@@ -329,6 +337,10 @@ class NmapExecutionService:
         os_detection: bool | None = None,
         arp_discovery: bool | None = None,
         host_timeout: str | None = None,
+        scan_delay: str | None = None,
+        max_rate: int | str | None = None,
+        source_port: int | str | None = None,
+        additional_args: str | None = None,
     ) -> NmapExecutionResult:
         """Backward-compatible entry point for the original quick TCP profile."""
         return await self.run_discovery_profile(
@@ -347,6 +359,10 @@ class NmapExecutionService:
             os_detection=os_detection,
             arp_discovery=arp_discovery,
             host_timeout=host_timeout,
+            scan_delay=scan_delay,
+            max_rate=max_rate,
+            source_port=source_port,
+            additional_args=additional_args,
         )
 
     async def run_service_detection(
