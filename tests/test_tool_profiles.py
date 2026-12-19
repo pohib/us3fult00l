@@ -287,7 +287,7 @@ def test_cli_named_tool_presets_are_available_from_shell_commands(
     [
         ("subfinder", '["-exclude-ip"]', ("-exclude-ip",)),
         ("httpx", '["-match-code","200"]', ("-match-code", "200")),
-        ("dnsx", '["-resp-only"]', ("-resp-only",)),
+        ("dnsx", '["-retry","2"]', ("-retry", "2")),
         ("nuclei", '["-omit-raw"]', ("-omit-raw",)),
     ],
 )
