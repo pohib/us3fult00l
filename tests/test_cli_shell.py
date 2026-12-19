@@ -2422,13 +2422,30 @@ def test_task_open_shows_details_attempt_history_and_partial_artifacts(
     )
     monkeypatch.setattr(
         "vre.storage.list_task_artifacts",
-        lambda *_args, **_kwargs: [{
-            "name": "nmap-partial.stdout.txt",
-            "media_type": "text/plain",
-            "size_bytes": 64,
-            "attempt": 2,
-            "sha256": "a" * 64,
-        }],
+        lambda *_args, **_kwargs: [
+            {
+                "artifact_id": "stdout-artifact",
+                "name": "nmap-partial.stdout.txt",
+                "media_type": "text/plain",
+                "size_bytes": 64,
+                "attempt": 2,
+                "sha256": "a" * 64,
+            },
+            {
+                "artifact_id": "stderr-artifact",
+                "name": "nmap-partial.stderr.txt",
+                "media_type": "text/plain",
+                "size_bytes": 52,
+                "attempt": 2,
+                "sha256": "b" * 64,
+            },
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_task_artifact",
+        lambda _task_id, artifact_id: {
+            "content": b"WARNING: Host seems down; verify reachability."
+        } if artifact_id == "stderr-artifact" else None,
     )
 
     _guided_task_action("open", None, lambda _args: None)
@@ -2439,6 +2456,8 @@ def test_task_open_shows_details_attempt_history_and_partial_artifacts(
     assert "TASK HISTORY" in output
     assert "Process exceeded 60 seconds." in output
     assert "nmap-partial.stdout.txt" in output
+    assert "nmap-partial.stderr.txt" in output
+    assert "discovery response filtering" in output
     assert "No normalized result was produced" in output
 
 
