@@ -420,6 +420,25 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     tool_options.add_argument("tool_id", nargs="?")
     tool_options.add_argument("--json", action="store_true", help="Print JSON.")
+    tool_presets = tool_sub.add_parser(
+        "presets", help="List and manage named, reusable tool option presets."
+    )
+    preset_sub = tool_presets.add_subparsers(dest="tool_presets_action")
+    preset_list = preset_sub.add_parser("list", help="List saved named presets.")
+    preset_list.add_argument("tool_id", nargs="?")
+    preset_list.add_argument("--json", action="store_true", help="Print JSON.")
+    preset_save = preset_sub.add_parser("save", help="Save current or supplied options as a named preset.")
+    preset_save.add_argument("tool_id")
+    preset_save.add_argument("name")
+    preset_save.add_argument("--options-json", help="Preset options as a JSON object; defaults to current tool profile.")
+    preset_use = preset_sub.add_parser("use", help="Activate a named preset as the tool's current profile.")
+    preset_use.add_argument("tool_id")
+    preset_use.add_argument("name")
+    preset_use.add_argument("--json", action="store_true", help="Print JSON.")
+    preset_delete = preset_sub.add_parser("delete", help="Delete a named preset.")
+    preset_delete.add_argument("tool_id")
+    preset_delete.add_argument("name")
+    preset_delete.add_argument("--json", action="store_true", help="Print JSON.")
     tool_configure = tool_sub.add_parser(
         "configure", help="Edit and save a validated per-tool option profile."
     )
@@ -1953,6 +1972,60 @@ def run(argv: Sequence[str] | None = None) -> None:
                             print(f"        choices: {', '.join(option['choices'])}")
                         if option["conflicts"]:
                             print(f"        conflicts: {', '.join(option['conflicts'])}")
+        elif args.tools_action == "presets":
+            from vre.application.tool_profiles import ToolOptionProfileStore
+
+            store = ToolOptionProfileStore()
+            action = args.tool_presets_action
+            if action == "list":
+                presets = store.list_named_presets(args.tool_id)
+                if args.json:
+                    print(json.dumps(presets, ensure_ascii=False, indent=2))
+                elif not presets:
+                    print("No named tool presets are saved.")
+                elif args.tool_id:
+                    for name, values in sorted(presets.items()):
+                        print(f"{name}: {json.dumps(values, ensure_ascii=False, sort_keys=True)}")
+                else:
+                    for tool_id, entries in sorted(presets.items()):
+                        for name, values in sorted(entries.items()):
+                            print(
+                                f"{tool_id}/{name}: "
+                                f"{json.dumps(values, ensure_ascii=False, sort_keys=True)}"
+                            )
+            elif action in {"save", "use", "delete"}:
+                registry = create_default_tool_registry()
+                capability = registry.get(args.tool_id)
+                if capability is None:
+                    print(f"Unknown tool: {args.tool_id}", file=sys.stderr)
+                    raise SystemExit(2)
+                try:
+                    if action == "save":
+                        values = (
+                            json.loads(args.options_json)
+                            if args.options_json is not None
+                            else store.get_profile(capability.tool_id)
+                        )
+                        if not isinstance(values, dict):
+                            raise ValueError("Preset options must be a JSON object.")
+                        saved = store.save_named_preset(capability, args.name, values)
+                        result = {"tool_id": capability.tool_id, "name": args.name, "preset": saved}
+                    elif action == "use":
+                        active = store.activate_named_preset(capability, args.name)
+                        result = {"tool_id": capability.tool_id, "name": args.name, "profile": active}
+                    else:
+                        deleted = store.delete_named_preset(capability.tool_id, args.name)
+                        result = {"tool_id": capability.tool_id, "name": args.name, "deleted": deleted}
+                except (OSError, ValueError, json.JSONDecodeError) as exc:
+                    print(f"aptt tools presets {action}: {exc}", file=sys.stderr)
+                    raise SystemExit(2) from exc
+                if getattr(args, "json", False):
+                    print(json.dumps(result, ensure_ascii=False, indent=2))
+                else:
+                    print(json.dumps(result, ensure_ascii=False, indent=2))
+            else:
+                print("Choose a presets action: list, save, use, or delete.", file=sys.stderr)
+                raise SystemExit(2)
         elif args.tools_action == "configure":
             from vre.application.tool_profiles import ToolOptionProfileStore
 
