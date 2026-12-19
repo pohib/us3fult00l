@@ -15,9 +15,35 @@ _ENTRY_POINT_ALIASES: dict[str, tuple[str, ...]] = {
     "domain": ("domain", "hostname"),
     "url": ("web_url",),
     "application": ("web_url",),
+    "web_api": ("web_url", "openapi_schema", "graphql_schema"),
+    "openapi_schema": ("openapi_schema",),
+    "graphql_schema": ("graphql_schema",),
     "source_repository": ("source_repository",),
     "source_archive": ("source_archive",),
+    "source_file": ("source_file",),
     "sbom_document": ("sbom",),
+    "mobile": (),
+    "mobile_application": (),
+    "mobile_device": (),
+    "wifi": (),
+    "wireless": (),
+    "bluetooth": (),
+    "endpoint": (),
+    "linux_host": (),
+    "windows_host": (),
+    "cloud": (),
+    "cloud_account": (),
+    "cloud_resource": (),
+    "container": (),
+    "container_image": (),
+    "container_runtime": (),
+    "database": (),
+    "database_instance": (),
+    "iot": (),
+    "iot_device": (),
+    "firmware": (),
+    "firmware_image": (),
+    "network_appliance": (),
     "k8s_cluster": ("kubernetes_cluster", "kubernetes_inventory"),
     "k8s_node": ("kubernetes_inventory",),
     "k8s_namespace": ("kubernetes_inventory",),
@@ -25,7 +51,31 @@ _ENTRY_POINT_ALIASES: dict[str, tuple[str, ...]] = {
     "k8s_pod": ("kubernetes_inventory",),
     "k8s_service": ("kubernetes_inventory",),
     "manual": (),
+    "manual_evidence": (),
     "unknown": (),
+}
+
+_ENTRY_POINT_DOMAINS: dict[str, str] = {
+    "ip_address": "network", "network": "network",
+    "hostname": "network", "domain": "network",
+    "url": "web_api", "application": "web_api", "web_api": "web_api",
+    "openapi_schema": "web_api", "graphql_schema": "web_api",
+    "source_repository": "source_code", "source_archive": "source_code",
+    "source_file": "source_code", "sbom_document": "source_code",
+    "mobile": "mobile", "mobile_application": "mobile", "mobile_device": "mobile",
+    "wifi": "wireless", "wireless": "wireless", "bluetooth": "wireless",
+    "endpoint": "endpoint", "linux_host": "endpoint", "windows_host": "endpoint",
+    "cloud": "cloud", "cloud_account": "cloud", "cloud_resource": "cloud",
+    "container": "containers", "container_image": "containers",
+    "container_runtime": "containers",
+    "database": "database", "database_instance": "database",
+    "iot": "iot_firmware", "iot_device": "iot_firmware",
+    "firmware": "iot_firmware", "firmware_image": "iot_firmware",
+    "network_appliance": "network_appliance",
+    "k8s_cluster": "containers", "k8s_node": "containers",
+    "k8s_namespace": "containers", "k8s_workload": "containers",
+    "k8s_pod": "containers", "k8s_service": "containers",
+    "manual": "manual", "manual_evidence": "manual",
 }
 
 _VALID_PROFILES = frozenset({"black_box", "gray_box", "white_box", "hybrid"})
@@ -49,7 +99,9 @@ def build_assessment_discovery_plan(
     if profile not in _VALID_PROFILES:
         raise ValueError("Unsupported assessment profile.")
 
+    recognized = normalized_type in _ENTRY_POINT_ALIASES
     tokens = _ENTRY_POINT_ALIASES.get(normalized_type, (normalized_type,))
+    domain = _ENTRY_POINT_DOMAINS.get(normalized_type)
     operations = registry if registry is not None else tuple(list_core_operations())
     candidates: list[dict[str, object]] = []
     for operation in operations:
@@ -77,18 +129,32 @@ def build_assessment_discovery_plan(
             str(item.get("operation_id") or ""),
         )
     )
+    status = (
+        "candidates" if candidates
+        else "recognized_no_operations" if recognized and normalized_type != "unknown"
+        else "unsupported_entry_point"
+    )
+    limitations = [
+        "Candidates are derived from declared Core operation metadata.",
+        "Inspect prerequisites with the Core Planner before preparing work.",
+        "Scope and action policy must be evaluated independently.",
+        "No task is created and no tool is executed.",
+    ]
+    if status == "recognized_no_operations":
+        limitations.append(
+            "The entry-point domain is recognized, but no matching domain-specific "
+            "Core operation is currently registered; use manual evidence import or "
+            "the available global catalog without implying executable coverage."
+        )
     return {
-        "status": "candidates" if candidates else "unsupported_entry_point",
+        "status": status,
         "entry_point_type": normalized_type,
+        "entry_point_domain": domain,
+        "entry_point_recognized": recognized,
         "entry_point_tokens": list(tokens),
         "assessment_profile": profile,
         "candidates": candidates,
         "automatic_execution": False,
         "authorization": "not_evaluated",
-        "limitations": [
-            "Candidates are derived from declared Core operation metadata.",
-            "Inspect prerequisites with the Core Planner before preparing work.",
-            "Scope and action policy must be evaluated independently.",
-            "No task is created and no tool is executed.",
-        ],
+        "limitations": limitations,
     }
