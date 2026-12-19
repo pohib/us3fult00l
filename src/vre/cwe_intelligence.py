@@ -385,6 +385,11 @@ _RULES = (
                 r"\bdefault credentials (?:on|for) (?:the )?(?:device|firmware|router|appliance)\b",
                 re.I,
             ),
+            re.compile(
+                r"\b(?:default database credentials|default credentials (?:for|on) "
+                r"(?:the )?(?:database|db|postgres(?:ql)?|mysql|mariadb|mongodb|redis))\b",
+                re.I,
+            ),
             re.compile(r"\bdefault snmp community string\b", re.I),
         ),
         (
@@ -551,6 +556,9 @@ _RULES = (
             re.compile(r"\bpassword transmitted over http\b", re.I),
             re.compile(r"\bcleartext (?:http|ftp|telnet|ldap) authentication\b", re.I),
             re.compile(r"\bsensitive data sent over unencrypted (?:http|protocol|channel)\b", re.I),
+            re.compile(r"\b(?:unencrypted|cleartext) database connection\b", re.I),
+            re.compile(r"\bdatabase traffic transmitted without (?:tls|ssl|encryption)\b", re.I),
+            re.compile(r"\bdatabase connection without tls\b", re.I),
         ),
         (
             "the sensitive data type and the client/server communication path",
@@ -664,6 +672,26 @@ _RULES = (
         "or wildcard indicator alone does not prove reachable privilege or impact.",
     ),
     _Rule(
+        "CWE-250",
+        "Execution with Unnecessary Privileges",
+        "aptt.cwe.selection-mapping",
+        (
+            re.compile(r"\bprivileged container (?:enabled|configured|detected)\b", re.I),
+            re.compile(r"\bcontainer (?:is )?running as root\b", re.I),
+            re.compile(r"\ballowPrivilegeEscalation\s*[:=]\s*true\b", re.I),
+            re.compile(r"\bcontainer (?:has|is granted) CAP_SYS_ADMIN\b", re.I),
+        ),
+        (
+            "the effective runtime security context and container/workload identity",
+            "the privileges required by the workload's documented function",
+            "evidence that the excess privilege is reachable and materially increases impact",
+        ),
+        "Inspect the effective pod/container security context, inherited capabilities, "
+        "user identity, and runtime overrides. Compare them with the workload's actual "
+        "requirements; root or privileged mode is a candidate indicator, not proof of "
+        "a reachable host compromise.",
+    ),
+    _Rule(
         "CWE-732",
         "Incorrect Permission Assignment for Critical Resource",
         "aptt.cwe.selection-mapping",
@@ -672,6 +700,10 @@ _RULES = (
             re.compile(r"\bworld[- ]writable (?:cloud )?storage\b", re.I),
             re.compile(r"\banonymous write access to (?:the )?(?:bucket|object storage)\b", re.I),
             re.compile(r"\bpublic write access to (?:the )?(?:bucket|object storage)\b", re.I),
+            re.compile(r"\bpublicly readable (?:cloud )?(?:storage )?bucket\b", re.I),
+            re.compile(r"\banonymous read access to (?:the )?(?:bucket|object storage)\b", re.I),
+            re.compile(r"\bpublic read access to (?:the )?(?:bucket|object storage)\b", re.I),
+            re.compile(r"\bbucket allows unauthenticated read access\b", re.I),
         ),
         (
             "the affected storage resource and its intended access classification",
@@ -809,6 +841,7 @@ _CWE_DOMAIN_OVERRIDES = {
     "CWE-327": "network",
     "CWE-428": "linux_windows",
     "CWE-502": "source_code",
+    "CWE-250": "containers",
     "CWE-521": "identity_ad",
     "CWE-732": "cloud",
     "CWE-926": "mobile",
