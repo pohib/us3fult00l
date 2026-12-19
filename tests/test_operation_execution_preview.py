@@ -80,3 +80,35 @@ def test_stealth_strategy_description_supports_dict_and_model_values():
         execution_mode="controlled_validation",
     )) == "standard / controlled_validation"
     assert describe_stealth_strategy(None) is None
+
+
+
+def test_all_worker_previews_use_the_injected_saved_profile_store(tmp_path):
+    from vre.application.tool_profiles import ToolOptionProfileStore
+    from vre.tools.registry import create_default_tool_registry
+
+    store = ToolOptionProfileStore(tmp_path / "profiles.json")
+    registry = create_default_tool_registry()
+    settings = {
+        "subfinder": {"recursive": True, "threads": 20},
+        "dnsx": {"a_records": True, "aaaa_records": False, "rate_limit": 30},
+        "httpx": {"method": "HEAD", "threads": 3, "status_code": False},
+        "nuclei": {"severity": "high,critical", "concurrency": 4},
+    }
+    for tool_id, values in settings.items():
+        capability = registry.get(tool_id)
+        assert capability is not None
+        store.save_profile(capability, values)
+
+    for tool_id, values in settings.items():
+        preview = operation_execution_preview(tool_id, profile_store=store)
+        assert preview["saved_options"] == values
+        assert preview["profile"] == "saved tool profile"
+        assert all(str(value) in preview["argv"] for value in values.values()
+                   if isinstance(value, int))
+    assert "-recursive" in operation_execution_preview(
+        "subfinder", profile_store=store
+    )["argv"]
+    assert "-HEAD" not in operation_execution_preview(
+        "httpx", profile_store=store
+    )["argv"]
