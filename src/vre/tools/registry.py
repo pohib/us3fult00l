@@ -160,7 +160,10 @@ BUILTIN_TOOL_CAPABILITIES = (
         actions=("low_impact_discovery",), output_formats=("dnsx_jsonl",),
         integration_level="command_guidance", execution_adapter=True,
         options=(
-            ToolOption(key="a_records", flag="-a", description="Collect A records.", default=True),
+            ToolOption(
+                key="a_records", flag="-a",
+                description="Collect A records.", default=True,
+            ),
             ToolOption(
                 key="aaaa_records",
                 flag="-aaaa",
@@ -599,7 +602,10 @@ BUILTIN_TOOL_CAPABILITIES = (
                 description="Comma-separated severity levels.",
                 value_type="string",
                 default="info,low,medium,high,critical",
-                pattern=r"^(?:info|low|medium|high|critical)(?:,(?:info|low|medium|high|critical))*$"
+                pattern=(
+                    r"^(?:info|low|medium|high|critical)"
+                    r"(?:,(?:info|low|medium|high|critical))*$"
+                ),
             ),
             ToolOption(
                 key="tags",
