@@ -438,3 +438,62 @@ def test_nmap_adapter_rejects_non_boolean_arp_discovery():
             target="192.0.2.10",
             options={"profile": "top_tcp", "arp_discovery": "-PR"},
         )
+
+
+
+def test_nmap_adapter_builds_advanced_rate_delay_and_additional_argv():
+    command = NmapAdapter().build_command(
+        target="192.0.2.10",
+        options={
+            "profile": "top_tcp",
+            "scan_delay": "250ms",
+            "max_rate": 120,
+            "source_port": 53000,
+            "additional_args": '["--data-length","24","--ttl","64"]',
+        },
+    )
+    assert command.args[:4] == ("-sT", "-T2", "--top-ports", "1000")
+    assert command.args[4:12] == (
+        "--scan-delay", "250ms", "--max-rate", "120",
+        "-g", "53000", "--data-length", "24",
+    )
+    assert "--ttl" in command.args
+    assert command.args[-4:] == ("-oX", "-", "--reason", "192.0.2.10")
+
+
+@pytest.mark.parametrize(
+    "additional_args",
+    [
+        "not-json",
+        '{"--script":"all"}',
+        '["192.0.2.99"]',
+        '["-oX","other.xml"]',
+        '["-iL","targets.txt"]',
+        '["--output-to","other.xml"]',
+        '["--data-length","24;touch /tmp/pwned"]',
+    ],
+)
+def test_nmap_adapter_rejects_invalid_or_target_output_overriding_additional_args(
+    additional_args,
+):
+    with pytest.raises(ValueError, match="additional_args|target/output"):
+        NmapAdapter().build_command(
+            target="192.0.2.10",
+            options={"profile": "top_tcp", "additional_args": additional_args},
+        )
+
+
+def test_nmap_adapter_rejects_invalid_advanced_tuning_values():
+    adapter = NmapAdapter()
+    for options in (
+        {"scan_delay": "0s"},
+        {"scan_delay": "999999999999999s"},
+        {"max_rate": 0},
+        {"max_rate": 1_000_001},
+        {"source_port": 0},
+        {"source_port": 65536},
+    ):
+        with pytest.raises(ValueError):
+            adapter.build_command(
+                target="192.0.2.10", options={"profile": "top_tcp", **options}
+            )
