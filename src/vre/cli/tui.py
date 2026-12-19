@@ -3945,9 +3945,18 @@ class OperatorWorkspaceApp(App[None]):
                             id="tools-named-preset-name",
                         )
                         with Horizontal():
-                            yield Button(self._tr("Save named preset"), id="tools-named-preset-save")
-                            yield Button(self._tr("Activate preset"), id="tools-named-preset-use")
-                            yield Button(self._tr("Delete preset"), id="tools-named-preset-delete")
+                            yield Button(
+                                self._tr("Save named preset"),
+                                id="tools-named-preset-save",
+                            )
+                            yield Button(
+                                self._tr("Activate preset"),
+                                id="tools-named-preset-use",
+                            )
+                            yield Button(
+                                self._tr("Delete preset"),
+                                id="tools-named-preset-delete",
+                            )
                         with Horizontal():
                             yield Button(
                                 self._tr("Save tool profile"),
