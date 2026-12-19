@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import ipaddress
 import re
 
@@ -20,6 +21,55 @@ from vre.tools.registry import ToolCapability, create_default_tool_registry
 _HOST_LABEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 _NSE_SELECTOR = re.compile(r"^[a-z0-9][a-z0-9_.-]*(?:,[a-z0-9][a-z0-9_.-]*)*$")
 _PORT_SELECTOR = re.compile(r"^[0-9]+(?:-[0-9]+)?(?:,[0-9]+(?:-[0-9]+)?)*$")
+
+
+def _duration_seconds(value: str) -> float | None:
+    match = re.fullmatch(r"([1-9][0-9]*)(ms|s|m|h)", value)
+    if match is None:
+        return None
+    amount, unit = int(match.group(1)), match.group(2)
+    return amount / 1000 if unit == "ms" else amount * {
+        "s": 1, "m": 60, "h": 3600,
+    }[unit]
+
+
+def _validate_additional_args(value: object) -> tuple[str, ...]:
+    if not isinstance(value, str):
+        raise ValueError("Nmap additional_args must be a JSON string array.")
+    try:
+        args = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise ValueError("Nmap additional_args must be a JSON string array.") from exc
+    if (
+        not isinstance(args, list)
+        or len(args) > 64
+        or any(
+            not isinstance(item, str)
+            or not item
+            or len(item) > 1024
+            or any(ord(char) < 32 or ord(char) == 127 for char in item)
+            for item in args
+        )
+        or sum(len(item) for item in args) > 8192
+    ):
+        raise ValueError("Nmap additional_args must contain up to 64 valid argv tokens.")
+    forbidden = {
+        "--", "-iL", "-iR", "--exclude", "--excludefile",
+        "--resume", "--datadir", "--append-output",
+    }
+    for index, item in enumerate(args):
+        if item in forbidden or item.startswith(("-o", "--output")):
+            raise ValueError(
+                f"Nmap additional_args cannot override APTT-managed target/output: {item}"
+            )
+        if not item.startswith("-") and (
+            index == 0 or args[index - 1].startswith("-") is False
+            or "=" in args[index - 1]
+        ):
+            raise ValueError(
+                "Nmap additional_args must use option/value argv tokens; positional targets are managed by APTT."
+            )
+    return tuple(args)
 
 
 class NmapAdapter:
@@ -194,23 +244,45 @@ class NmapAdapter:
             ) + ("--max-retries", retries)
         host_timeout = options.get("host_timeout")
         if host_timeout is not None:
-            match = (
-                re.fullmatch(r"([1-9][0-9]*)(ms|s|m|h)", host_timeout)
+            seconds = (
+                _duration_seconds(host_timeout)
                 if isinstance(host_timeout, str) else None
             )
-            if match is None:
+            if seconds is None or seconds > 365 * 24 * 60 * 60:
                 raise ValueError(
-                    "Nmap host_timeout must be a positive duration such as 30s, 2m, or 1h."
-                )
-            amount, unit = int(match.group(1)), match.group(2)
-            seconds = amount / 1000 if unit == "ms" else amount * {
-                "s": 1, "m": 60, "h": 3600,
-            }[unit]
-            if seconds > 365 * 24 * 60 * 60:
-                raise ValueError(
-                    "Nmap host_timeout must not exceed 365 days."
+                    "Nmap host_timeout must be a positive duration no greater than 365 days."
                 )
             profile_options = (*profile_options, "--host-timeout", host_timeout)
+        scan_delay = options.get("scan_delay")
+        if scan_delay is not None:
+            seconds = (
+                _duration_seconds(scan_delay)
+                if isinstance(scan_delay, str) else None
+            )
+            if seconds is None or seconds > 365 * 24 * 60 * 60:
+                raise ValueError(
+                    "Nmap scan_delay must be a positive duration no greater than 365 days."
+                )
+            profile_options = (*profile_options, "--scan-delay", scan_delay)
+        for key, flag, minimum, maximum in (
+            ("max_rate", "--max-rate", 1, 1_000_000),
+            ("source_port", "-g", 1, 65535),
+        ):
+            value = options.get(key)
+            if value is not None:
+                if isinstance(value, str) and value.isascii() and value.isdecimal():
+                    value = int(value)
+                if type(value) is not int or not minimum <= value <= maximum:
+                    raise ValueError(
+                        f"Nmap {key} must be an integer from {minimum} to {maximum}."
+                    )
+                profile_options = (*profile_options, flag, str(value))
+        additional_args = options.get("additional_args")
+        if additional_args is not None:
+            profile_options = (
+                *profile_options,
+                *_validate_additional_args(additional_args),
+            )
         arp_discovery = options.get("arp_discovery")
         if arp_discovery is not None and not isinstance(arp_discovery, bool):
             raise ValueError("Nmap arp_discovery must be a boolean or omitted.")
