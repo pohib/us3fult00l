@@ -31,8 +31,6 @@ from vre.application.operation_execution import (
     describe_stealth_strategy,
     format_operation_execution_preview,
 )
-from vre.core.operations import list_core_operations
-from vre.tools.registry import create_default_tool_registry
 
 UPDATE_REQUEST_EXIT = 42
 _ASSESSMENT_STAGE_IDS = (
