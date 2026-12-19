@@ -93,7 +93,7 @@ def test_all_worker_previews_use_the_injected_saved_profile_store(tmp_path):
         "subfinder": {"recursive": True, "threads": 20, "additional_args": '["-exclude-ip"]'},
         "dnsx": {"a_records": True, "aaaa_records": False, "rate_limit": 30,
                  "additional_args": '["-retry","2"]'},
-        "httpx": {"method": "HEAD", "threads": 3, "status_code": False,
+        "httpx": {"method": "HEAD", "threads": 3,
                   "additional_args": '["-match-code","200"]'},
         "nuclei": {"severity": "high,critical", "concurrency": 4,
                    "additional_args": '["-omit-raw"]'},
