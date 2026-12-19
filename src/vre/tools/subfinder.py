@@ -6,6 +6,7 @@ import json
 import re
 from dataclasses import dataclass
 
+from vre.application.tool_profiles import ToolOptionProfileStore
 from vre.core.assets import normalize_asset_value
 from vre.tools.adapter import (
     ProcessResult,
@@ -25,12 +26,13 @@ class SubdomainObservation:
 class SubfinderAdapter:
     """Detect Subfinder, construct argv-only commands, and parse JSONL output."""
 
-    def __init__(self, binary_name: str = "subfinder") -> None:
+    def __init__(self, binary_name: str = "subfinder", *, profile_store: ToolOptionProfileStore | None = None) -> None:
         self.binary_name = binary_name
         capability = create_default_tool_registry().get("subfinder")
         if capability is None:
             raise RuntimeError("Subfinder capability is missing from the built-in registry.")
         self._capability = capability
+        self._profile_store = profile_store or ToolOptionProfileStore()
 
     @property
     def capability(self) -> ToolCapability:
@@ -59,15 +61,24 @@ class SubfinderAdapter:
         self,
         *,
         target: str,
-        options: dict[str, str] | None = None,
+        options: dict[str, object] | None = None,
         executable_path: str | None = None,
     ) -> ToolCommand:
-        if options not in (None, {}):
-            raise ValueError("Subfinder does not accept unrecognized execution options.")
         domain = self.normalize_target(target)
+        resolved = self._profile_store.resolve_options(self._capability, options or {})
+        args = ["-d", domain, "-silent", "-json"]
+        for key, flag in (("all_sources", "-all"), ("recursive", "-recursive")):
+            if resolved.get(key):
+                args.append(flag)
+        for key, flag in (("sources", "-s"), ("exclude_sources", "-es"),
+                          ("timeout", "-timeout"), ("max_time", "-max-time"),
+                          ("threads", "-t"), ("rate_limit", "-rl")):
+            value = resolved.get(key)
+            if value is not None:
+                args.extend((flag, str(value)))
         return ToolCommand(
             executable=executable_path or self.binary_name,
-            args=("-d", domain, "-silent", "-json"),
+            args=tuple(args),
             target=domain,
         )
 
