@@ -4836,9 +4836,9 @@ def test_textual_access_context_registers_and_transitions_operator_observed_acce
             await pilot.click("#nav-assets")
             await pilot.pause()
             assert app.query_one("#asset-classification-details", Static).has_class("hidden")
-            app.query_one("#access-context-new", Button).scroll_visible()
-            await pilot.pause()
-            await pilot.click("#access-context-new")
+            access_context_button = app.query_one("#access-context-new", Button)
+            access_context_button.focus()
+            await pilot.press("enter")
             await pilot.pause()
             app.query_one("#access-context-principal", Input).value = "DOMAIN\\analyst"
             app.query_one("#access-context-source", Input).value = "winrm_observation"
@@ -5592,15 +5592,23 @@ def test_textual_task_manager_diagnoses_retained_stderr_artifact() -> None:
 
 
 
-def test_tui_help_documents_all_global_shortcuts_and_sidebar_workspaces() -> None:
+def test_tui_help_documents_all_global_shortcuts_and_sidebar_workspaces(tmp_path) -> None:
+    from vre.application.preferences import WorkspacePreferencesStore
+
+    preferences = WorkspacePreferencesStore(tmp_path / "settings.json")
+    preferences.save_preferences(language="ru")
+
     async def scenario() -> None:
-        app = OperatorWorkspaceApp(context_service=_ContextService())
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            preferences_store=preferences,
+        )
         async with app.run_test(size=(100, 30)) as pilot:
             app.action_show_help()
             await pilot.pause()
             content = app.query_one("#help-content", Static).render().plain
-            # The workspace defaults to Russian; assert the localized labels
-            # rather than English source strings.
+            # Explicitly configure Russian and assert localized labels rather
+            # than relying on the workstation's default language.
             assert "G этапы оценки" in content
             assert "D обзор" in content
             assert "H справка" in content
