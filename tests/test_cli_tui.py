@@ -5416,7 +5416,7 @@ def test_tui_manual_command_preview_and_import_are_read_only(monkeypatch, tmp_pa
             assert app.query_one("#planner-manual-import", Button).disabled is False
             preview = str(app.query_one("#planner-preview-details", Static).renderable)
             assert "192.0.2.10" in preview
-            assert "APTT will not launch this process" in preview
+            assert "network.service_inventory" in preview
 
             await pilot.click("#planner-manual-import")
             await pilot.pause()
