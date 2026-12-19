@@ -298,3 +298,28 @@ def test_httpx_execution_stops_when_preflight_scope_denies(monkeypatch) -> None:
             )
         )
     assert gate.contexts == []
+
+
+
+def test_httpx_applies_saved_origin_probe_profile(tmp_path) -> None:
+    from vre.application.tool_profiles import ToolOptionProfileStore
+    from vre.tools.registry import create_default_tool_registry
+
+    capability = create_default_tool_registry().get("httpx")
+    assert capability is not None
+    store = ToolOptionProfileStore(tmp_path / "profiles.json")
+    store.save_profile(capability, {
+        "status_code": False, "title": False, "webserver": True,
+        "content_type": False, "technologies": True, "host_ip": True,
+        "method": "HEAD", "timeout": 20, "threads": 3,
+        "retries": 2, "rate_limit": 15,
+    })
+    command = HttpxAdapter(profile_store=store).build_command(target="https://192.0.2.20")
+    assert command.args[command.args.index("-x") + 1] == "HEAD"
+    assert "-sc" not in command.args and "-title" not in command.args
+    assert "-server" in command.args and "-td" in command.args
+    assert command.args[command.args.index("-timeout") + 1] == "20"
+    assert command.args[command.args.index("-threads") + 1] == "3"
+    assert command.args[command.args.index("-retries") + 1] == "2"
+    assert command.args[command.args.index("-rate-limit") + 1] == "15"
+    assert "-fr" not in command.args
