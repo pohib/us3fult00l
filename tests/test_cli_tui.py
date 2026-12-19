@@ -4003,9 +4003,9 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context(monkeypat
 
             # Any registered stage remains independently enterable.
             app._select_assessment_stage("external_reconnaissance")
-            app.query_one("#stage-open", Button).scroll_visible(animate=False)
-            await pilot.pause()
-            await pilot.click("#stage-open")
+            stage_open_button = app.query_one("#stage-open", Button)
+            stage_open_button.focus()
+            await pilot.press("enter")
             await pilot.pause()
             assert app.query_one("#analyze-view").display
 
