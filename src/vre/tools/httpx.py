@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
 
-from vre.application.tool_profiles import ToolOptionProfileStore
+from vre.application.tool_profiles import ToolOptionProfileStore, validate_tool_additional_args
 from vre.tools.adapter import (
     ProcessResult,
     ToolAvailability,
@@ -182,6 +182,11 @@ class HttpxAdapter:
             "-retries", str(resolved.get("retries", 0)),
             "-rate-limit", str(resolved.get("rate_limit", 5)),
         ))
+        additional = validate_tool_additional_args(
+            "httpx",
+            str(resolved.get("additional_args", "[]")),
+        )
+        args.extend(additional)
         return ToolCommand(
             executable=executable_path or self.binary_name,
             args=tuple(args),
