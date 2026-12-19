@@ -26,8 +26,9 @@ def test_tool_option_profile_round_trips_and_resolves_explicit_overrides(tmp_pat
     assert saved == {"timing": "T4", "service_version": True, "retries": 3}
     assert store.get_profile("NMAP") == saved
     assert json.loads(store.path.read_text(encoding="utf-8")) == {
-        "schema_version": 1,
+        "schema_version": 2,
         "profiles": {"nmap": saved},
+        "presets": {},
     }
 
     resolved = store.resolve_options(
@@ -223,3 +224,36 @@ def test_schema_v1_tool_profiles_migrate_without_losing_active_values(tmp_path):
     assert payload["schema_version"] == 2
     assert payload["profiles"]["nmap"] == {"timing": "T4"}
     assert payload["presets"]["nmap"]["legacy-preserved"] == {"profile": "top_udp"}
+
+
+
+def test_cli_named_tool_presets_are_available_from_shell_commands(
+    monkeypatch, tmp_path, capsys
+):
+    import json
+
+    from vre.main import run
+
+    monkeypatch.setenv("APTT_TOOL_PROFILES_FILE", str(tmp_path / "profiles.json"))
+    run([
+        "tools", "configure", "nmap",
+        "--options-json", '{"profile":"syn_tcp","timing":"T4"}', "--json",
+    ])
+    capsys.readouterr()
+
+    run(["tools", "presets", "save", "nmap", "internal-audit"])
+    capsys.readouterr()
+    run(["tools", "configure", "nmap", "--options-json", '{"timing":"T1"}', "--json"])
+    capsys.readouterr()
+
+    run(["tools", "presets", "list", "nmap", "--json"])
+    listed = json.loads(capsys.readouterr().out)
+    assert listed == {"internal-audit": {"profile": "syn_tcp", "timing": "T4"}}
+
+    run(["tools", "presets", "use", "nmap", "internal-audit", "--json"])
+    activated = json.loads(capsys.readouterr().out)
+    assert activated["profile"] == {"profile": "syn_tcp", "timing": "T4"}
+
+    run(["tools", "presets", "delete", "nmap", "internal-audit", "--json"])
+    deleted = json.loads(capsys.readouterr().out)
+    assert deleted["deleted"] is True
