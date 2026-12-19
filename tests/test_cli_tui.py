@@ -3440,8 +3440,12 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         )
         assert set(nested_action.choices) == expected_actions, family
 
+    tools_action = next(
+        action for action in command_action.choices["tools"]._actions
+        if isinstance(action, _SubParsersAction)
+    )
     preset_action = next(
-        action for action in command_action.choices["tools"].choices["presets"]._actions
+        action for action in tools_action.choices["presets"]._actions
         if isinstance(action, _SubParsersAction)
     )
     assert set(preset_action.choices) == {"list", "save", "use", "delete"}
