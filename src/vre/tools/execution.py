@@ -71,7 +71,7 @@ class _MultiPortExecutionGate:
         permits = []
         for port_context in self._contexts:
             permits.append(await self._gate.authorize(port_context))
-         return ExecutionPermit(
+        return ExecutionPermit(
             scope_decision_id=context.scope_decision_id,
             expires_at=min(item.expires_at for item in permits),
             scope_mode=permits[0].scope_mode,
