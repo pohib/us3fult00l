@@ -79,9 +79,6 @@ class ApiClient:
     def put(self, path: str, payload: dict[str, object]) -> Any:
         return self.request("PUT", path, json=payload)
 
-    def delete(self, path: str) -> Any:
-        return self.request("DELETE", path)
-
     def download_to_file(self, path: str, destination: str) -> dict[str, object]:
         """Download an immutable API artifact directly to the chosen local path."""
         try:
