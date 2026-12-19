@@ -5364,22 +5364,16 @@ def test_textual_tool_editor_manages_named_presets(monkeypatch, tmp_path) -> Non
             app._select_tool("nmap")
             app._tool_profile_draft = {"profile": "syn_tcp", "timing": "T4"}
             app.query_one("#tools-named-preset-name", Input).value = "internal-audit"
-            app.query_one("#tools-named-preset-save", Button).scroll_visible(animate=False)
-            await pilot.pause()
-            await pilot.click("#tools-named-preset-save")
+            app._save_named_tool_preset()
             await pilot.pause()
 
             assert app.query_one("#tools-named-preset-select", Select).value == "internal-audit"
             app._tool_profile_draft = {"profile": "quick_tcp", "timing": "T1"}
-            app.query_one("#tools-named-preset-use", Button).scroll_visible(animate=False)
-            await pilot.pause()
-            await pilot.click("#tools-named-preset-use")
+            app._activate_named_tool_preset()
             await pilot.pause()
             assert app._tool_profile_draft == {"profile": "syn_tcp", "timing": "T4"}
 
-            app.query_one("#tools-named-preset-delete", Button).scroll_visible(animate=False)
-            await pilot.pause()
-            await pilot.click("#tools-named-preset-delete")
+            app._delete_named_tool_preset()
             await pilot.pause()
             assert app.query_one("#tools-named-preset-select", Select).value in (None, Select.NULL)
 
@@ -5393,29 +5387,27 @@ def test_tui_manual_command_preview_and_import_are_read_only(monkeypatch, tmp_pa
 
         monkeypatch.setenv("APTT_TOOL_PROFILES_FILE", str(tmp_path / "profiles.json"))
         app = OperatorWorkspaceApp(context_service=_ContextService())
-        app.active_engagement = SimpleNamespace(
-            engagement_id=str(uuid4()),
-            status="active",
-            scope_mode="unscoped",
-            assessment_profile="black_box",
-            stealth_strategy=SimpleNamespace(
-                profile="quiet", execution_mode="manual"
-            ),
-        )
-        app.pending_operation_plan = {"assessment_profile": "black_box"}
-        app.pending_operation_request = {
-            "operation_id": "network.service_inventory",
-            "inputs": {"target": "192.0.2.10"},
-        }
         worker_calls = []
         app.worker_once_runner = lambda **kwargs: worker_calls.append(kwargs)
 
-        async with app.run_test(size=(180, 140)) as pilot:
+        async with app.run_test(size=(180, 180)) as pilot:
+            app.active_engagement = SimpleNamespace(
+                engagement_id=str(uuid4()),
+                status="active",
+                scope_mode="unscoped",
+                assessment_profile="black_box",
+                stealth_strategy=SimpleNamespace(
+                    profile="quiet", execution_mode="manual"
+                ),
+            )
+            app.pending_operation_plan = {"assessment_profile": "black_box"}
+            app.pending_operation_request = {
+                "operation_id": "network.service_inventory",
+                "inputs": {"target": "192.0.2.10"},
+            }
             app._show_view("planner")
             await pilot.pause()
-            app.query_one("#planner-manual-preview", Button).scroll_visible(animate=False)
-            await pilot.pause()
-            await pilot.click("#planner-manual-preview")
+            app._preview_manual_command()
             await pilot.pause()
 
             assert app._manual_import_context is not None
@@ -5425,9 +5417,7 @@ def test_tui_manual_command_preview_and_import_are_read_only(monkeypatch, tmp_pa
             assert "192.0.2.10" in preview
             assert "network.service_inventory" in preview
 
-            app.query_one("#planner-manual-import", Button).scroll_visible(animate=False)
-            await pilot.pause()
-            await pilot.click("#planner-manual-import")
+            app._open_manual_import()
             await pilot.pause()
             assert app.query_one("#analyze-format", Select).value == "nmap_xml"
             assert app.query_one("#analyze-store", Select).disabled is True

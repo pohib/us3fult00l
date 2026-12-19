@@ -2894,8 +2894,9 @@ def run(argv: Sequence[str] | None = None) -> None:
                     f"Profile: {profile} · Mode: {mode} · Scope: {scope_mode} "
                     f"· Impact: {impact}\n"
                     f"Starting stage: {entry_point}\n"
-                    "Workspace context saved. Scope decisions remain advisory; "
-                    "no target is implicitly legally authorized."
+                    "Workspace context saved. Scope decisions are advisory; "
+                    "no target is implicitly authorized by APTT, and legal authorization "
+                    "remains the operator's responsibility."
                 )
             return
 

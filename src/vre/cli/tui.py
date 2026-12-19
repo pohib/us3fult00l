@@ -6424,7 +6424,8 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice(f"{self._tr('Named preset could not be saved')}: {exc}")
             return
         self._refresh_named_tool_presets()
-        self.query_one("#tools-named-preset-select", Select).value = name
+        selector = self.query_one("#tools-named-preset-select", Select)
+        self.call_after_refresh(lambda: setattr(selector, "value", name))
         self._set_notice(f"{self._tr('Saved named preset')}: {name}")
 
     def _activate_named_tool_preset(self) -> None:

@@ -7,17 +7,18 @@ import re
 
 _VALUE_FLAGS = {
     "-D", "-e", "-g", "-p", "-S",
-    "--data-length", "--dns-servers", "--exclude-ports", "--interface",
+    "--data-length", "--datadir", "--dns-servers", "--exclude", "--excludefile",
+    "--exclude-ports", "--interface",
     "--initial-rtt-timeout", "--max-hostgroup", "--max-parallelism",
     "--max-rate", "--max-retries", "--max-rtt-timeout", "--max-scan-delay",
+    "--spoof-mac",
     "--min-hostgroup", "--min-parallelism", "--min-rate", "--min-rtt-timeout",
     "--mtu", "--port-ratio", "--proxies", "--scan-delay", "--scanflags",
     "--script", "--script-args", "--source-port", "--top-ports", "--ttl",
     "--version-intensity", "--host-timeout",
 }
 _FORBIDDEN_FLAGS = {
-    "--", "-iL", "-iR", "--exclude", "--excludefile",
-    "--resume", "--datadir", "--append-output",
+    "--", "-iL", "-iR", "--resume", "--append-output",
 }
 MAX_NMAP_DURATION_MS = 2**53 - 1
 
@@ -36,9 +37,10 @@ def nmap_duration_milliseconds(value: object) -> int | None:
 def validate_nmap_additional_args(value: object) -> tuple[str, ...]:
     """Parse additional Nmap tokens without permitting target/output replacement.
 
-    Tokens are passed to subprocess argv directly, never through a shell. Options
-    that take values are explicit so a stray positional token cannot silently add
-    another scan target.
+    Tokens are passed to subprocess argv directly, never through a shell; spaces
+    and shell metacharacters inside one JSON token remain ordinary argument data.
+    Options that take values are explicit so a stray positional token cannot
+    silently add another scan target.
     """
     if not isinstance(value, str):
         raise ValueError("Nmap additional_args must be a JSON string array.")
@@ -53,7 +55,7 @@ def validate_nmap_additional_args(value: object) -> tuple[str, ...]:
             not isinstance(item, str)
             or not item
             or len(item) > 32767
-            or any(char.isspace() or ord(char) == 127 for char in item)
+            or any(ord(char) < 32 or ord(char) == 127 for char in item)
             for item in args
         )
     ):
