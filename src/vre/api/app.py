@@ -46,6 +46,7 @@ from vre.api.schemas import (
     ToolPresetSaveRequest,
     ToolProfileUpdateRequest,
 )
+from vre.application.tool_profiles import ToolOptionProfileStore
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.engagement_report import build_engagement_report
@@ -163,7 +164,6 @@ from vre.storage import (
     update_recommendation_status,
     verify_database_connection,
 )
-from vre.application.tool_profiles import ToolOptionProfileStore
 from vre.tools.registry import create_default_tool_registry
 
 
