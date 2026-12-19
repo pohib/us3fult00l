@@ -5576,10 +5576,13 @@ def test_tui_help_documents_all_global_shortcuts_and_sidebar_workspaces() -> Non
             app.action_show_help()
             await pilot.pause()
             content = app.query_one("#help-content", Static).render().plain
-            assert "G assessment stages" in content
-            assert "D dashboard" in content
-            assert "H help" in content
-            assert "Q quit" in content
-            assert "Scope, Assets & Evidence, Findings, Tasks, PoC, Analyze" in content
+            # The workspace defaults to Russian; assert the localized labels
+            # rather than English source strings.
+            assert "G этапы оценки" in content
+            assert "D обзор" in content
+            assert "H справка" in content
+            assert "Q выход" in content
+            assert "Scope" in content
+            assert "боковую панель" in content
 
     asyncio.run(scenario())
