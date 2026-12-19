@@ -2579,6 +2579,7 @@ def test_shell_use_selects_stage_then_operation_with_arrow_key_menus(
     monkeypatch, tmp_path
 ):
     from prompt_toolkit import shortcuts
+
     from vre.cli import shell as shell_module
     from vre.core import operations
 
