@@ -17,6 +17,56 @@ from vre.tools.registry import ToolCapability
 
 _SCHEMA_VERSION = 2
 
+_ADDITIONAL_ARG_BLOCKLIST = {
+    "subfinder": {"-d", "-dL", "-o", "-oJ", "-oI", "-json", "-silent"},
+    "httpx": {
+        "-u", "-l", "-list", "-json", "-jsonl", "-o", "-output",
+        "-no-stdin", "-fr", "-follow-redirects", "-r",
+    },
+    "dnsx": {"-l", "-d", "-w", "-o", "-json", "-silent", "-axfr"},
+    "nuclei": {
+        "-u", "-target", "-l", "-list", "-json", "-jsonl", "-o", "-output",
+        "-disable-redirects", "-dr",
+    },
+}
+
+
+def validate_tool_additional_args(tool_id: str, value: str) -> tuple[str, ...]:
+    """Validate extra argv tokens without permitting target/output or shell injection."""
+    try:
+        tokens = json.loads(value)
+    except (TypeError, json.JSONDecodeError) as exc:
+        raise ValueError("additional_args must be a JSON string array.") from exc
+    if not isinstance(tokens, list) or len(tokens) > 64:
+        raise ValueError("additional_args must contain at most 64 argv tokens.")
+    blocked = _ADDITIONAL_ARG_BLOCKLIST.get(tool_id.casefold(), set())
+    result: list[str] = []
+    previous_was_flag = False
+    for token in tokens:
+        if (
+            not isinstance(token, str)
+            or not token
+            or len(token) > 1024
+            or any(char in token for char in "\\r\\n\\x00")
+        ):
+            raise ValueError("additional_args entries must be non-empty safe strings.")
+        if token.startswith("-"):
+            flag = token.split("=", 1)[0].casefold()
+            if flag == "--" or flag in blocked:
+                raise ValueError(
+                    f"additional_args cannot override APTT-managed {tool_id} argument {flag}."
+                )
+            previous_was_flag = True
+        else:
+            if not previous_was_flag:
+                raise ValueError(
+                    "additional_args values must follow an explicit option token; "
+                    "positional targets are not allowed."
+                )
+            previous_was_flag = False
+        result.append(token)
+    return tuple(result)
+
 
 class ToolOptionProfileStore:
     """Store non-secret native tool options outside assessment records.
@@ -112,6 +162,13 @@ class ToolOptionProfileStore:
                 if valid and capability.tool_id == "nmap" and key == "additional_args":
                     try:
                         validate_nmap_additional_args(value)
+                    except ValueError as exc:
+                        raise ValueError(
+                            f"Invalid value for additional_args: {exc}"
+                        ) from exc
+                elif valid and key == "additional_args":
+                    try:
+                        validate_tool_additional_args(capability.tool_id, value)
                     except ValueError as exc:
                         raise ValueError(
                             f"Invalid value for additional_args: {exc}"
