@@ -261,6 +261,18 @@ def test_cli_tool_options_and_preview_are_available_from_shell_grammar(capsys) -
     overridden_argv = json.loads(capsys.readouterr().out)
     assert "-sV" not in overridden_argv
 
+    run([
+        "tools", "preview", "nmap", "--target", "192.0.2.10",
+        "--profile", "top_tcp", "--scan-delay", "250ms",
+        "--max-rate", "120", "--source-port", "53000",
+        "--additional-args", '["--data-length","24"]',
+    ])
+    advanced_argv = json.loads(capsys.readouterr().out)
+    assert advanced_argv[advanced_argv.index("--scan-delay") + 1] == "250ms"
+    assert advanced_argv[advanced_argv.index("--max-rate") + 1] == "120"
+    assert advanced_argv[advanced_argv.index("-g") + 1] == "53000"
+    assert advanced_argv[advanced_argv.index("--data-length") + 1] == "24"
+
 
 
 def test_bare_campaign_shell_command_starts_guided_campaign(monkeypatch, tmp_path) -> None:
