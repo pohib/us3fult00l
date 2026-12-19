@@ -353,8 +353,10 @@ class MainWindow(QMainWindow):
             operation = partial(self.api.get, path, params=params)
         elif method == "POST":
             operation = partial(self.api.post, path, payload or {})
-        else:
+        elif method == "PUT":
             operation = partial(self.api.put, path, payload or {})
+        else:
+            operation = partial(self.api.delete, path)
         worker = _ApiWorker(operation)
         self._workers.add(worker)
 
@@ -462,7 +464,10 @@ class MainWindow(QMainWindow):
         )
         self.status_button.setVisible(
             page_id
-            in {"projects", "engagements", "findings", "recommendations", "tasks"}
+            in {
+                "projects", "engagements", "findings", "recommendations", "tasks",
+                "tools",
+            }
         )
         self.download_button.setVisible(page_id == "evidence")
         self.details_button.setVisible(page_id in {"engagements", "tasks", "assets", "findings"})
@@ -473,6 +478,7 @@ class MainWindow(QMainWindow):
             "recommendations": "Update status",
             "tasks": "Task action",
             "assets": "Asset details",
+            "tools": "Configure options",
         }
         self.status_button.setText(action_labels.get(page_id, "Update"))
         self.action_label.setText(
@@ -2134,7 +2140,239 @@ class MainWindow(QMainWindow):
             ),
         )
 
+    def configure_selected_tool(self) -> None:
+        """Open the schema-driven editor for the selected shared tool profile."""
+        table = self._tables.get("tools")
+        row = table.currentRow() if table is not None else -1
+        if row < 0 or table is None:
+            QMessageBox.information(self, "Tool profile", "Select a tool first.")
+            return
+        tool_item = table.item(row, 1)
+        if tool_item is None:
+            return
+        tool_id = tool_item.text().strip()
+        self._request(
+            "GET",
+            f"/v1/tools/{tool_id}/profile",
+            self._show_tool_profile_dialog,
+        )
+
+    def _show_tool_profile_dialog(self, payload: dict[str, object]) -> None:
+        capability = payload.get("capability")
+        if not isinstance(capability, dict):
+            QMessageBox.warning(self, "Tool profile", "Tool capability data is unavailable.")
+            return
+        tool_id = str(capability.get("tool_id", ""))
+        options = capability.get("options", [])
+        if not tool_id or not isinstance(options, list):
+            QMessageBox.warning(self, "Tool profile", "Tool option schema is invalid.")
+            return
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle(f"Configure {tool_id} — shared tool profile")
+        dialog.resize(920, 760)
+        root = QVBoxLayout(dialog)
+        scroll = QScrollArea(dialog)
+        scroll.setWidgetResizable(True)
+        option_host = QWidget(scroll)
+        form = QFormLayout(option_host)
+        widgets: dict[str, tuple[QWidget, str]] = {}
+
+        for option in options:
+            if not isinstance(option, dict):
+                continue
+            key = str(option.get("key", "")).strip()
+            if not key:
+                continue
+            value_type = str(option.get("value_type", "string"))
+            description = str(option.get("description", ""))
+            flag = str(option.get("flag", "")).strip()
+            label = f"{key}  {flag}".strip()
+            if value_type == "boolean":
+                widget: QWidget = QComboBox()
+                widget.addItem("Use adapter default", None)
+                widget.addItem("Enabled", True)
+                widget.addItem("Disabled", False)
+            elif value_type == "enum":
+                widget = QComboBox()
+                widget.addItem("Use adapter default", None)
+                for choice in option.get("choices", []):
+                    widget.addItem(str(choice), choice)
+            elif key == "additional_args":
+                widget = QPlainTextEdit()
+                widget.setMinimumHeight(90)
+                widget.setPlaceholderText(
+                    'JSON string array, e.g. ["--scan-delay", "250ms"]'
+                )
+            else:
+                widget = QLineEdit()
+                default = option.get("default")
+                if default is not None:
+                    widget.setPlaceholderText(f"Adapter default: {default}")
+                if value_type == "integer":
+                    minimum = option.get("minimum")
+                    maximum = option.get("maximum")
+                    if minimum is not None or maximum is not None:
+                        widget.setToolTip(
+                            f"Valid range: {minimum if minimum is not None else '−∞'}"
+                            f" to {maximum if maximum is not None else '∞'}"
+                        )
+            widget.setToolTip(description)
+            form.addRow(QLabel(label), widget)
+            widgets[key] = (widget, value_type)
+
+        if not widgets:
+            form.addRow(QLabel("This tool has no configurable options."), QLabel(""))
+        scroll.setWidget(option_host)
+        root.addWidget(scroll, 1)
+
+        preset_group = QGroupBox("Named presets", dialog)
+        preset_layout = QVBoxLayout(preset_group)
+        preset_row = QHBoxLayout()
+        preset_select = QComboBox(preset_group)
+        preset_name = QLineEdit(preset_group)
+        preset_name.setPlaceholderText("New preset name")
+        preset_row.addWidget(preset_select, 2)
+        preset_row.addWidget(preset_name, 2)
+        preset_layout.addLayout(preset_row)
+        preset_buttons = QHBoxLayout()
+        save_preset_button = QPushButton("Save preset", preset_group)
+        activate_preset_button = QPushButton("Activate preset", preset_group)
+        delete_preset_button = QPushButton("Delete preset", preset_group)
+        preset_buttons.addWidget(save_preset_button)
+        preset_buttons.addWidget(activate_preset_button)
+        preset_buttons.addWidget(delete_preset_button)
+        preset_layout.addLayout(preset_buttons)
+        root.addWidget(preset_group)
+
+        def collect_options() -> dict[str, object] | None:
+            collected: dict[str, object] = {}
+            for key, (widget, value_type) in widgets.items():
+                if isinstance(widget, QComboBox):
+                    value = widget.currentData()
+                    if value is not None:
+                        collected[key] = value
+                elif isinstance(widget, QPlainTextEdit):
+                    value = widget.toPlainText()
+                    if value.strip():
+                        collected[key] = value
+                elif isinstance(widget, QLineEdit):
+                    value = widget.text().strip()
+                    if not value:
+                        continue
+                    if value_type == "integer":
+                        try:
+                            collected[key] = int(value)
+                        except ValueError:
+                            QMessageBox.warning(
+                                dialog, "Tool profile", f"{key} must be an integer."
+                            )
+                            return None
+                    else:
+                        collected[key] = value
+            return collected
+
+        def apply_profile(values: object) -> None:
+            if not isinstance(values, dict):
+                return
+            for key, (widget, _value_type) in widgets.items():
+                value = values.get(key)
+                if isinstance(widget, QComboBox):
+                    index = widget.findData(value)
+                    widget.setCurrentIndex(index if index >= 0 else 0)
+                elif isinstance(widget, QPlainTextEdit):
+                    widget.setPlainText(str(value) if value is not None else "")
+                elif isinstance(widget, QLineEdit):
+                    widget.setText(str(value) if value is not None else "")
+
+        def reload_presets(values: object, selected: str | None = None) -> None:
+            preset_select.clear()
+            if isinstance(values, dict):
+                for name in sorted(values):
+                    preset_select.addItem(str(name), str(name))
+            if selected:
+                index = preset_select.findData(selected)
+                if index >= 0:
+                    preset_select.setCurrentIndex(index)
+
+        apply_profile(payload.get("profile", {}))
+        reload_presets(payload.get("presets", {}))
+
+        def save_profile() -> None:
+            values = collect_options()
+            if values is None:
+                return
+            self._request(
+                "PUT",
+                f"/v1/tools/{tool_id}/profile",
+                lambda _result: self.connection_label.setText(
+                    f"Saved shared profile: {tool_id}"
+                ),
+                payload={"options": values},
+            )
+
+        def save_preset() -> None:
+            name = preset_name.text().strip()
+            values = collect_options()
+            if not name or values is None:
+                if not name:
+                    QMessageBox.information(
+                        dialog, "Named preset", "Enter a preset name first."
+                    )
+                return
+            self._request(
+                "POST",
+                f"/v1/tools/{tool_id}/presets",
+                lambda result: reload_presets(result.get("presets", {}), name),
+                payload={"name": name, "options": values},
+            )
+
+        def activate_preset() -> None:
+            name = preset_select.currentData()
+            if not name:
+                QMessageBox.information(
+                    dialog, "Named preset", "Select a preset to activate."
+                )
+                return
+            self._request(
+                "POST",
+                f"/v1/tools/{tool_id}/presets/{name}/activate",
+                lambda result: apply_profile(result.get("profile", {})),
+            )
+
+        def delete_preset() -> None:
+            name = preset_select.currentData()
+            if not name:
+                QMessageBox.information(
+                    dialog, "Named preset", "Select a preset to delete."
+                )
+                return
+            self._request(
+                "DELETE",
+                f"/v1/tools/{tool_id}/presets/{name}",
+                lambda result: reload_presets(result.get("presets", {})),
+            )
+
+        save_profile_button = QPushButton("Save active profile", dialog)
+        save_profile_button.clicked.connect(save_profile)
+        save_preset_button.clicked.connect(save_preset)
+        activate_preset_button.clicked.connect(activate_preset)
+        delete_preset_button.clicked.connect(delete_preset)
+        root.addWidget(save_profile_button)
+        close_buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, dialog)
+        close_buttons.rejected.connect(dialog.reject)
+        root.addWidget(close_buttons)
+        dialog.finished.connect(
+            lambda _result: setattr(self, "_active_tool_dialog", None)
+        )
+        self._active_tool_dialog = dialog
+        self._fit_dialog_to_screen(dialog)
+        dialog.show()
+
     def update_selected_item(self) -> None:
+        if self.current_page == "tools":
+            self.configure_selected_tool()
+            return
         if self.current_page == "projects":
             table = self._tables["projects"]
             row = table.currentRow()

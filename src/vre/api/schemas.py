@@ -374,3 +374,13 @@ class EvidenceGapStatusUpdate(BaseModel):
     status: Literal["unresolved", "in_progress", "inconclusive"]
     actor: str = Field(default="operator", min_length=1, max_length=256)
     note: str = Field(min_length=1, max_length=2000)
+
+
+
+class ToolProfileUpdateRequest(BaseModel):
+    options: dict[str, object] = Field(default_factory=dict)
+
+
+class ToolPresetSaveRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=48)
+    options: dict[str, object] = Field(default_factory=dict)

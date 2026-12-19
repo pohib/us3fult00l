@@ -43,6 +43,8 @@ from vre.api.schemas import (
     ScopePolicyCreateRequest,
     TaskCreateRequest,
     TaskTransitionRequest,
+    ToolPresetSaveRequest,
+    ToolProfileUpdateRequest,
 )
 from vre.comparison import compare_reports
 from vre.config import settings
@@ -161,6 +163,7 @@ from vre.storage import (
     update_recommendation_status,
     verify_database_connection,
 )
+from vre.application.tool_profiles import ToolOptionProfileStore
 from vre.tools.registry import create_default_tool_registry
 
 
@@ -2238,6 +2241,90 @@ def tool_capabilities_endpoint(
     )
     return {
         "tools": [item.model_dump(mode="json") for item in capabilities]
+    }
+
+
+@app.get("/v1/tools/{tool_id}/profile")
+def tool_profile_endpoint(tool_id: str) -> dict[str, object]:
+    """Read the shared validated tool profile and named presets."""
+    capability = create_default_tool_registry().get(tool_id)
+    if capability is None:
+        raise HTTPException(status_code=404, detail="Tool capability not found")
+    store = ToolOptionProfileStore()
+    return {
+        "capability": capability.model_dump(mode="json"),
+        "profile": store.get_profile(tool_id),
+        "presets": store.list_named_presets(tool_id),
+    }
+
+
+@app.put("/v1/tools/{tool_id}/profile")
+def update_tool_profile_endpoint(
+    tool_id: str, request: ToolProfileUpdateRequest
+) -> dict[str, object]:
+    """Save a validated shared tool profile used by CLI, TUI, API and Worker."""
+    capability = create_default_tool_registry().get(tool_id)
+    if capability is None:
+        raise HTTPException(status_code=404, detail="Tool capability not found")
+    try:
+        profile = ToolOptionProfileStore().save_profile(capability, request.options)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"tool_id": tool_id, "profile": profile}
+
+
+@app.post("/v1/tools/{tool_id}/presets")
+def save_tool_preset_endpoint(
+    tool_id: str, request: ToolPresetSaveRequest
+) -> dict[str, object]:
+    """Save a named preset through the same schema validation as CLI and TUI."""
+    capability = create_default_tool_registry().get(tool_id)
+    if capability is None:
+        raise HTTPException(status_code=404, detail="Tool capability not found")
+    store = ToolOptionProfileStore()
+    try:
+        store.save_named_preset(capability, request.name, request.options)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "tool_id": tool_id,
+        "name": request.name,
+        "presets": store.list_named_presets(tool_id),
+    }
+
+
+@app.post("/v1/tools/{tool_id}/presets/{preset_name}/activate")
+def activate_tool_preset_endpoint(
+    tool_id: str, preset_name: str
+) -> dict[str, object]:
+    """Activate a named preset as the shared profile consumed by Worker."""
+    capability = create_default_tool_registry().get(tool_id)
+    if capability is None:
+        raise HTTPException(status_code=404, detail="Tool capability not found")
+    try:
+        profile = ToolOptionProfileStore().activate_named_preset(
+            capability, preset_name
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"tool_id": tool_id, "name": preset_name, "profile": profile}
+
+
+@app.delete("/v1/tools/{tool_id}/presets/{preset_name}")
+def delete_tool_preset_endpoint(
+    tool_id: str, preset_name: str
+) -> dict[str, object]:
+    """Delete one named preset without changing the currently active profile."""
+    capability = create_default_tool_registry().get(tool_id)
+    if capability is None:
+        raise HTTPException(status_code=404, detail="Tool capability not found")
+    store = ToolOptionProfileStore()
+    if not store.delete_named_preset(tool_id, preset_name):
+        raise HTTPException(status_code=404, detail="Named tool preset not found")
+    return {
+        "tool_id": tool_id,
+        "deleted": True,
+        "presets": store.list_named_presets(tool_id),
     }
 
 

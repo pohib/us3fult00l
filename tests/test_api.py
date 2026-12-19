@@ -5152,3 +5152,48 @@ def test_network_dns_task_artifact_retains_domain_context_for_core_evidence():
     source = resolved["network.dns_records"]["sources"][0]
     assert source["target"] == "example.test"
     assert source["domain"] == "example.test"
+
+
+
+def test_tool_profile_api_roundtrips_profiles_and_named_presets(
+    monkeypatch, tmp_path
+) -> None:
+    monkeypatch.setenv("APTT_TOOL_PROFILES_FILE", str(tmp_path / "tool-profiles.json"))
+
+    initial = client.get("/v1/tools/nmap/profile")
+    assert initial.status_code == 200
+    assert initial.json()["capability"]["tool_id"] == "nmap"
+    assert initial.json()["profile"] == {}
+
+    saved = client.put(
+        "/v1/tools/nmap/profile",
+        json={"options": {"profile": "syn_tcp", "timing": "T4", "retries": 5}},
+    )
+    assert saved.status_code == 200
+    assert saved.json()["profile"]["profile"] == "syn_tcp"
+
+    preset = client.post(
+        "/v1/tools/nmap/presets",
+        json={
+            "name": "internal-audit",
+            "options": {"profile": "top_tcp", "timing": "T3"},
+        },
+    )
+    assert preset.status_code == 200
+    assert "internal-audit" in preset.json()["presets"]
+
+    activated = client.post(
+        "/v1/tools/nmap/presets/internal-audit/activate"
+    )
+    assert activated.status_code == 200
+    assert activated.json()["profile"]["profile"] == "top_tcp"
+
+    deleted = client.delete("/v1/tools/nmap/presets/internal-audit")
+    assert deleted.status_code == 200
+    assert deleted.json()["presets"] == {}
+
+    invalid = client.put(
+        "/v1/tools/nmap/profile",
+        json={"options": {"additional_args": '["-iL","targets.txt"]'}},
+    )
+    assert invalid.status_code == 422
