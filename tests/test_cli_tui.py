@@ -1851,6 +1851,23 @@ def test_campaign_management_layout_mounts_in_narrow_terminal() -> None:
     asyncio.run(scenario())
 
 
+def test_tui_compact_terminal_keeps_navigation_and_main_pane_usable() -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(context_service=_ContextService())
+        async with app.run_test(size=(60, 24)) as pilot:
+            await pilot.pause()
+            sidebar = app.query_one("#sidebar")
+            main = app.query_one("#main")
+            assert 0 < sidebar.region.width <= 18
+            assert main.region.width > 0
+            app.action_show_stages()
+            await pilot.pause()
+            assert app.query_one("#stages-view").display
+            assert app.query_one("#assessment-stages-table", DataTable).region.width > 0
+
+    asyncio.run(scenario())
+
+
 def test_textual_engagement_stealth_strategy_editor_versions_and_audits_changes() -> None:
     async def scenario() -> None:
         from datetime import UTC, datetime
