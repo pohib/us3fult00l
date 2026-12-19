@@ -490,7 +490,7 @@ def test_cloud_read_access_database_and_container_privilege_indicators() -> None
     )
 
 
-def test_generic_cloud_database_and_container_inventory_is_not_a_cwe_hypothesis() -> None:
+def test_generic_inventory_does_not_create_domain_cwe_hypotheses() -> None:
     assert _infer(
         "Public cloud storage bucket",
         "PostgreSQL database and Kubernetes container were discovered.",
