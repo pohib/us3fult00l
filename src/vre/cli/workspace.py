@@ -3771,7 +3771,8 @@ def run_interactive_workspace(
                             elif task.status is TaskStatus.QUEUED:
                                 write(
                                     "Task is queued. A running APTT Worker can claim it; "
-                                    "a fresh advisory Scope decision is recorded immediately before launch."
+                                    "a fresh advisory Scope decision is recorded "
+                                    "immediately before launch."
                                 )
                     read("Press Enter to return to the catalog: ")
                     continue
