@@ -51,7 +51,9 @@ def test_kubernetes_asset_uses_existing_kubernetes_entry_points() -> None:
 def test_unknown_entry_point_is_explicit_and_does_not_fall_back_to_wildcards() -> None:
     plan = build_assessment_discovery_plan(entry_point_type="unknown")
 
-    assert plan["status"] == "unsupported_entry_point"
+    assert plan["status"] == "unknown_entry_point"
+    assert plan["entry_point_recognized"] is True
+    assert plan["entry_point_domain"] == "unknown"
     assert plan["candidates"] == []
 
 

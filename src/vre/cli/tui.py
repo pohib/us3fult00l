@@ -5298,7 +5298,12 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#planner-save", Button).disabled = True
             status = str(discovery.get("status", "unsupported_entry_point"))
             domain = str(discovery.get("entry_point_domain") or "unknown")
-            if status == "recognized_no_operations":
+            if domain == "manual":
+                message = self._tr(
+                    "Manual evidence is a valid starting point. Import "
+                    "operator-provided output to continue."
+                )
+            elif status == "recognized_no_operations":
                 message = (
                     f"{self._tr('Recognized domain')}: {domain}\n"
                     + self._tr(
@@ -5310,11 +5315,6 @@ class OperatorWorkspaceApp(App[None]):
                 message = self._tr(
                     "Unknown entry point. Identify the asset or import evidence "
                     "manually; no operations were selected."
-                )
-            elif domain == "manual":
-                message = self._tr(
-                    "Manual evidence is a valid starting point. Import "
-                    "operator-provided output to continue."
                 )
             else:
                 message = self._tr(

@@ -148,6 +148,44 @@ def test_cli_operations_discover_supports_manual_and_cross_domain_entry_points(
     }
 
 
+def test_cli_operation_refresh_accepts_multiple_contexts_per_operation(
+    capsys, monkeypatch
+) -> None:
+    from vre.main import run
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("CLI multi-context refresh")
+    engagement = create_engagement(
+        project.project_id,
+        "CLI multi-context refresh",
+        assessment_profile="hybrid",
+        operating_mode="manual",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+    )
+    monkeypatch.setattr("vre.main.resolve_core_evidence_sources", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(
+        "vre.main.resolve_core_task_artifact_evidence", lambda _engagement_id: {}
+    )
+
+    run([
+        "operations", "refresh",
+        "--engagement-id", engagement.engagement_id,
+        "--inputs-by-operation-json",
+        '{"network.service_inventory":['
+        '{"entry_point":"ip","target":"192.0.2.10"},'
+        '{"entry_point":"ip","target":"192.0.2.11"}]}',
+        "--json",
+    ])
+    refreshed = json.loads(capsys.readouterr().out)
+    candidates = [
+        item for item in refreshed["candidates"]
+        if item["operation_id"] == "network.service_inventory"
+    ]
+    assert len(candidates) == 2
+    assert len({item["context_key"] for item in candidates}) == 2
+
+
 def test_cli_accepting_artifact_refreshes_campaign_candidates(
     capsys, monkeypatch
 ) -> None:

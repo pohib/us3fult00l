@@ -76,6 +76,7 @@ _ENTRY_POINT_DOMAINS: dict[str, str] = {
     "k8s_namespace": "containers", "k8s_workload": "containers",
     "k8s_pod": "containers", "k8s_service": "containers",
     "manual": "manual", "manual_evidence": "manual",
+    "unknown": "unknown",
 }
 
 _VALID_PROFILES = frozenset({"black_box", "gray_box", "white_box", "hybrid"})
@@ -131,7 +132,8 @@ def build_assessment_discovery_plan(
     )
     status = (
         "candidates" if candidates
-        else "recognized_no_operations" if recognized and normalized_type != "unknown"
+        else "unknown_entry_point" if normalized_type == "unknown"
+        else "recognized_no_operations" if recognized
         else "unsupported_entry_point"
     )
     limitations = [
