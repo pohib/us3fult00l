@@ -16,6 +16,7 @@ from vre.tools.adapter import (
     ToolCommand,
     probe_tool_version,
 )
+from vre.tools.nmap_argv import validate_nmap_additional_args
 from vre.tools.registry import ToolCapability, create_default_tool_registry
 
 _HOST_LABEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
@@ -31,46 +32,6 @@ def _duration_seconds(value: str) -> float | None:
     return amount / 1000 if unit == "ms" else amount * {
         "s": 1, "m": 60, "h": 3600,
     }[unit]
-
-
-def _validate_additional_args(value: object) -> tuple[str, ...]:
-    if not isinstance(value, str):
-        raise ValueError("Nmap additional_args must be a JSON string array.")
-    try:
-        args = json.loads(value)
-    except json.JSONDecodeError as exc:
-        raise ValueError("Nmap additional_args must be a JSON string array.") from exc
-    if (
-        not isinstance(args, list)
-        or len(args) > 64
-        or any(
-            not isinstance(item, str)
-            or not item
-            or len(item) > 1024
-            or any(char.isspace() or ord(char) == 127 for char in item)
-            for item in args
-        )
-        or sum(len(item) for item in args) > 8192
-    ):
-        raise ValueError("Nmap additional_args must contain up to 64 valid argv tokens.")
-    forbidden = {
-        "--", "-iL", "-iR", "--exclude", "--excludefile",
-        "--resume", "--datadir", "--append-output",
-    }
-    for index, item in enumerate(args):
-        if item in forbidden or item.startswith(("-o", "--output")):
-            raise ValueError(
-                f"Nmap additional_args cannot override APTT-managed target/output: {item}"
-            )
-        if not item.startswith("-") and (
-            index == 0 or args[index - 1].startswith("-") is False
-            or "=" in args[index - 1]
-        ):
-            raise ValueError(
-                "Nmap additional_args must use option/value argv tokens; "
-                "positional targets are managed by APTT."
-            )
-    return tuple(args)
 
 
 class NmapAdapter:
@@ -282,7 +243,7 @@ class NmapAdapter:
         if additional_args is not None:
             profile_options = (
                 *profile_options,
-                *_validate_additional_args(additional_args),
+                *validate_nmap_additional_args(additional_args),
             )
         arp_discovery = options.get("arp_discovery")
         if arp_discovery is not None and not isinstance(arp_discovery, bool):
