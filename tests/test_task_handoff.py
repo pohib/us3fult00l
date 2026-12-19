@@ -450,7 +450,7 @@ def test_integrity_verified_plan_with_advisory_blocked_status_can_be_handed_off(
     monkeypatch.setattr("vre.core.task_handoff.create_task", create_task)
     stored = _stored_plan(
         operation_id="network.service_inventory",
-        entry_point="external_reconnaissance",
+        entry_point="network_target",
     )
     stored["request"]["inputs"] = {"target": "192.0.2.10"}
     stored["plan"]["status"] = "impact_profile_blocked"
