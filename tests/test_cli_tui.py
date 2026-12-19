@@ -5413,7 +5413,7 @@ def test_tui_manual_command_preview_and_import_are_read_only(monkeypatch, tmp_pa
             assert app._manual_import_context is not None
             assert app._manual_import_context["tool_id"] == "nmap"
             assert app.query_one("#planner-manual-import", Button).disabled is False
-            preview = str(app.query_one("#planner-preview-details", Static).renderable)
+            preview = app._planner_preview_text
             assert "192.0.2.10" in preview
             assert "network.service_inventory" in preview
 
