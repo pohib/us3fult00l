@@ -824,7 +824,7 @@ def _attach_django_route_context(
                     node for node in ast.walk(function_scope)
                     if isinstance(node, (ast.Assign, ast.AnnAssign))
                 ]
-                assignment_counts: dict[str, int] = {}
+                assignments_by_alias: dict[str, list[ast.AST]] = {}
                 for assignment in assignments:
                     targets = (
                         assignment.targets
@@ -833,14 +833,19 @@ def _attach_django_route_context(
                     )
                     for target in targets:
                         if isinstance(target, ast.Name):
-                            assignment_counts[target.id] = (
-                                assignment_counts.get(target.id, 0) + 1
+                            assignments_by_alias.setdefault(target.id, []).append(
+                                assignment.value
                             )
+
+                # Resolve queryset aliases to a fixed point before deciding which
+                # names are safe to treat as querysets. This supports reassignment
+                # chains such as items = Model.objects.all(); items = items.filter(...).
+                # A name later reused for an unrelated value is pruned below.
                 queryset_aliases: set[str] = set()
                 changed = True
                 while changed:
                     changed = False
-                    for assignment in assignments:
+                    for assignment in sorted(assignments, key=lambda item: item.lineno):
                         value = assignment.value
                         targets = (
                             assignment.targets
@@ -850,13 +855,26 @@ def _attach_django_route_context(
                         if not is_queryset_expression(value, queryset_aliases):
                             continue
                         for target in targets:
-                            if (
-                                isinstance(target, ast.Name)
-                                and assignment_counts.get(target.id) == 1
-                                and target.id not in queryset_aliases
-                            ):
+                            if isinstance(target, ast.Name) and target.id not in queryset_aliases:
                                 queryset_aliases.add(target.id)
                                 changed = True
+
+                # Trust an alias only when every assignment to it remains a
+                # statically recognizable queryset expression. Prune dependent
+                # aliases again if their source name is ambiguous.
+                while True:
+                    stable_aliases = {
+                        name
+                        for name in queryset_aliases
+                        if assignments_by_alias.get(name)
+                        and all(
+                            is_queryset_expression(value, queryset_aliases)
+                            for value in assignments_by_alias[name]
+                        )
+                    }
+                    if stable_aliases == queryset_aliases:
+                        break
+                    queryset_aliases = stable_aliases
 
                 method_context: dict[str, object] = {
                     "method": function_scope.name,

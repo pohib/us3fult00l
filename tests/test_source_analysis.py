@@ -876,3 +876,51 @@ def test_drf_access_chain_marks_lookup_without_route_binding_insufficient() -> N
     )
     assert chain["resolution"] == "insufficient_evidence"
     assert "lookup_not_statically_linked_to_route_parameter" in chain["coverage_gaps"]
+
+
+def test_django_queryset_alias_reassignment_chain_remains_traceable() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\\n"
+        "from django.views.decorators.csrf import csrf_exempt\\n"
+        "class InvoiceView:\\n"
+        "    @csrf_exempt\\n"
+        "    def retrieve(self, request, pk=None):\\n"
+        "        invoices = Invoice.objects.all()\\n"
+        "        invoices = invoices.filter(owner=request.user)\\n"
+        "        return invoices.get(pk=pk)\\n"
+        "urlpatterns = [path('invoices/<int:pk>/', InvoiceView.as_view())]\\n",
+        "views.py",
+    )
+    finding = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    method = next(
+        item for item in finding.raw["django_object_access_methods"]
+        if item["method"] == "retrieve"
+    )
+
+    assert method["queryset_methods"] == ["filter"]
+    assert method["queryset_filter_fields"] == ["owner"]
+    assert method["object_lookup_fields"] == ["pk"]
+    assert method["matched_route_parameters"] == ["pk"]
+
+
+def test_django_queryset_alias_reassigned_to_non_queryset_is_not_trusted() -> None:
+    findings = analyze_python_source(
+        "from django.urls import path\\n"
+        "from django.views.decorators.csrf import csrf_exempt\\n"
+        "class InvoiceView:\\n"
+        "    @csrf_exempt\\n"
+        "    def retrieve(self, request, pk=None):\\n"
+        "        invoices = Invoice.objects.all()\\n"
+        "        invoices = request.user\\n"
+        "        return invoices.get(pk=pk)\\n"
+        "urlpatterns = [path('invoices/<int:pk>/', InvoiceView.as_view())]\\n",
+        "views.py",
+    )
+    finding = next(item for item in findings if item.cwe_ids == ["CWE-352"])
+    methods = finding.raw.get("django_object_access_methods", [])
+
+    assert not any(
+        item.get("object_lookup_fields") == ["pk"]
+        for item in methods
+        if item["method"] == "retrieve"
+    )
