@@ -10293,8 +10293,16 @@ class OperatorWorkspaceApp(App[None]):
         try:
             from vre.core.campaign_discovery import build_campaign_discovery_snapshot
 
+            engagement = self.active_engagement
+            if hasattr(engagement, "model_dump"):
+                engagement_data = engagement.model_dump(mode="python")
+            elif isinstance(engagement, dict):
+                engagement_data = dict(engagement)
+            else:
+                engagement_data = vars(engagement)
+            engagement_data.setdefault("engagement_id", engagement_id)
             snapshot = build_campaign_discovery_snapshot(
-                engagement=self.active_engagement.model_dump(mode="python"),
+                engagement=engagement_data,
                 assets=list(self.asset_loader(engagement_id)),
                 observations=list(self.engagement_observation_loader(engagement_id)),
                 relationships=list(self.relationship_loader(engagement_id)),

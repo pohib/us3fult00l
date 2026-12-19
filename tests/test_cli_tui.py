@@ -3404,6 +3404,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "tasks": "guided",
         "paths": "guided",
         "graph": "guided",
+        "discovery": "guided",
         "evidence": "partial",
         "scope": "guided",
         "worker": "operational",
@@ -3445,6 +3446,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "tasks": {"create", "list", "show", "transition", "events", "artifacts"},
         "paths": {"create", "list", "show", "evaluate"},
         "graph": {"show"},
+        "discovery": {"show"},
         "evidence": {"add", "list"},
         "scope": {"set", "show", "history", "evaluate", "decisions"},
         "recon": {"start"},
@@ -5620,6 +5622,8 @@ def test_tui_help_documents_all_global_shortcuts_and_sidebar_workspaces(tmp_path
 
 
 def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> None:
+    from vre.core.assets import AssetRecord
+
     project = SimpleNamespace(
         project_id="discovery-project",
         name="Discovery project",
@@ -5654,12 +5658,12 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
         preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
         asset_loader=lambda _engagement_id: [
             {
-                "asset": {
-                    "asset_id": "00000000-0000-0000-0000-000000000002",
-                    "asset_type": "ip_address",
-                    "canonical_value": "192.0.2.10",
-                    "created_at": "2026-12-19T10:00:00+00:00",
-                },
+                "asset": AssetRecord(
+                    asset_id="00000000-0000-0000-0000-000000000002",
+                    project_id="00000000-0000-0000-0000-000000000003",
+                    asset_type="ip_address",
+                    canonical_value="192.0.2.10",
+                ),
                 "observation_count": 0,
             }
         ],
