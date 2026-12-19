@@ -228,6 +228,8 @@ def test_named_tool_presets_validate_names_and_options(tmp_path):
 
     with pytest.raises(ValueError, match="Preset name"):
         store.save_named_preset(capability, "../unsafe", {"timing": "T4"})
+    with pytest.raises(ValueError, match="reserved"):
+        store.save_named_preset(capability, "quick_tcp", {"profile": "quick_tcp"})
     with pytest.raises(ValueError, match="timing"):
         store.save_named_preset(capability, "bad-timing", {"timing": "T9"})
 
@@ -274,7 +276,9 @@ def test_cli_named_tool_presets_are_available_from_shell_commands(
 
     run(["tools", "presets", "list", "nmap", "--json"])
     listed = json.loads(capsys.readouterr().out)
-    assert listed == {"internal-audit": {"profile": "syn_tcp", "timing": "T4"}}
+    assert listed["internal-audit"] == {"profile": "syn_tcp", "timing": "T4"}
+    assert listed["quick_tcp"] == {"profile": "quick_tcp"}
+    assert listed["syn_tcp"] == {"profile": "syn_tcp"}
 
     run(["tools", "presets", "use", "nmap", "internal-audit", "--json"])
     activated = json.loads(capsys.readouterr().out)
