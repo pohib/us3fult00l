@@ -1087,6 +1087,7 @@ class TaskWorker:
             for option in (
                 "scripts", "ports", "timing", "retries", "service_version",
                 "default_scripts", "os_detection", "arp_discovery", "host_timeout",
+                "scan_delay", "max_rate", "source_port", "additional_args",
             ):
                 if task.input.get(option) is not None:
                     quick_kwargs[option] = task.input[option]
@@ -1110,7 +1111,8 @@ class TaskWorker:
                 profile_kwargs["retries"] = task.input["retries"]
             for option in (
                 "service_version", "default_scripts", "os_detection",
-                "arp_discovery", "host_timeout",
+                "arp_discovery", "host_timeout", "scan_delay", "max_rate",
+                "source_port", "additional_args",
             ):
                 if task.input.get(option) is not None:
                     profile_kwargs[option] = task.input[option]
