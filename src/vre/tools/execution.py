@@ -1,4 +1,4 @@
-"""Core service for a fully scope-gated Nmap execution workflow."""
+"""Core Nmap execution service with advisory Scope provenance."""
 
 from __future__ import annotations
 
@@ -191,7 +191,7 @@ class NmapExecutionService:
                 raise ExecutionDenied(
                     f"Nmap target hostname {normalized_target!r} has no usable IP addresses."
                 )
-             resolved_targets = tuple(sorted(addresses))
+            resolved_targets = tuple(sorted(addresses))
 
         availability = await self._adapter.detect()
         if not availability.available or availability.executable_path is None:
@@ -254,7 +254,7 @@ class NmapExecutionService:
                 task_id=effective_task_id,
             )
             for protocol_item, decision in zip(protocols, preflight_decisions, strict=True)
-         )
+        )
         context = contexts[0]
         execution_gate = (
             _MultiProtocolExecutionGate(self._gate, contexts)
@@ -343,16 +343,15 @@ class NmapExecutionService:
         attempt: int = 1,
         resolved_targets: tuple[str, ...] = (),
     ) -> NmapServiceDetectionResult:
-        """Fingerprint only discovered ports with independent Scope checks.
+        """Fingerprint every discovered open TCP port and retain Scope provenance.
 
-        Each requested port gets its own persisted preflight decision. Only
-        allowed ports are included in the Nmap argv, and the composite execution
-        gate revalidates every included port immediately before process launch.
+        Each port gets its own persisted advisory decision. All discovered ports
+        are included in the Nmap argv regardless of the decision outcome.
         """
         if not task_id or len(task_id) > 36:
             raise ValueError("Service detection requires a valid task ID.")
-        if not 1 <= attempt <= 10:
-            raise ValueError("Nmap task attempt must be between 1 and 10.")
+        if isinstance(attempt, bool) or not isinstance(attempt, int) or attempt < 1:
+            raise ValueError("Nmap task attempt must be a positive integer.")
         normalized_target = self._adapter.normalize_target(target)
         try:
             ipaddress.ip_network(normalized_target, strict=False)
@@ -382,11 +381,7 @@ class NmapExecutionService:
                 raise ExecutionDenied(
                     f"Nmap target hostname {normalized_target!r} has no usable IP addresses."
                 )
-            if len(addresses) > 256:
-                raise ExecutionDenied(
-                    "Nmap target hostname resolved to more than 256 IP addresses."
-                )
-            resolved_targets = tuple(sorted(addresses))
+             resolved_targets = tuple(sorted(addresses))
         if not is_hostname and resolved_targets:
             raise ValueError("Resolved addresses can only be used with DNS hostname targets.")
         if not ports or len(ports) > 65535:
@@ -452,7 +447,7 @@ class NmapExecutionService:
             for port, decision in zip(
                 normalized_ports, preflight_decisions, strict=True
             )
-         )
+        )
         composite_gate = _MultiPortExecutionGate(self._gate, contexts)
         executor = SubprocessExecutor(composite_gate, self._limits)
         process = await executor.execute(command, context=contexts[0])
