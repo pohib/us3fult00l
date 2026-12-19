@@ -3609,7 +3609,8 @@ def test_core_operation_plan_explicit_asset_binding_is_engagement_scoped() -> No
     )
     assert handoff.status_code == 200
     assert handoff.json()["task"]["target"] == "192.0.2.44"
-    assert handoff.json()["handoff"]["scope_rechecked"] is True
+    assert handoff.json()["handoff"]["scope_advisory_recorded"] is True
+    assert handoff.json()["handoff"]["impact_profile_recorded"] is True
 
     wrong_type = client.post(
         f"{base}/operation-plan",
