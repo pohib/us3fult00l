@@ -2642,3 +2642,58 @@ def test_use_command_exposes_every_stage_and_direct_cli_entry() -> None:
     with pytest.raises(SystemExit) as exc:
         run(["use", "not-a-stage"])
     assert exc.value.code == 2
+
+
+
+def test_shell_manual_entry_selects_stage_and_enters_read_only_guidance(
+    monkeypatch, tmp_path
+):
+    from prompt_toolkit import shortcuts
+
+    from vre.cli import shell as shell_module
+
+    commands = iter(["exit"])
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+    monkeypatch.setattr(
+        shortcuts,
+        "radiolist_dialog",
+        lambda **_kwargs: type("Dialog", (), {"run": lambda self: "external_reconnaissance"})(),
+    )
+    guided = []
+    monkeypatch.setattr(
+        shell_module,
+        "_guided_manual_operator_mode",
+        lambda stage_id, *_args: guided.append(stage_id),
+    )
+    dispatched = []
+    shell_module.run_shell(
+        _build_parser(),
+        lambda arguments: dispatched.append(list(arguments or [])),
+        initial_command="manual",
+    )
+
+    assert guided == ["external_reconnaissance"]
+    assert dispatched == [["stages", "open", "external_reconnaissance"]]
+
+
+def test_manual_cli_entrypoint_starts_shell_with_selected_stage(monkeypatch):
+    from vre.main import run
+
+    captured = {}
+    monkeypatch.setattr(
+        "vre.cli.shell.run_shell",
+        lambda parser, dispatch, **kwargs: captured.update(kwargs),
+    )
+    run(["manual", "external_reconnaissance"])
+    assert captured["initial_command"] == "manual external_reconnaissance"
