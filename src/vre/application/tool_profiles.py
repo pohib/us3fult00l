@@ -96,7 +96,7 @@ def validate_tool_additional_args(tool_id: str, value: str) -> tuple[str, ...]:
             not isinstance(token, str)
             or not token
             or len(token) > 1024
-            or any(char in token for char in "\\r\\n\\x00")
+            or any(char in token for char in "\r\n\x00")
         ):
             raise ValueError("additional_args entries must be non-empty safe strings.")
         if token.startswith("-"):
