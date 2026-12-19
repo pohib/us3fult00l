@@ -2697,3 +2697,36 @@ def test_manual_cli_entrypoint_starts_shell_with_selected_stage(monkeypatch):
     )
     run(["manual", "external_reconnaissance"])
     assert captured["initial_command"] == "manual external_reconnaissance"
+
+
+
+def test_manual_submit_accepts_stderr_without_stdout(monkeypatch, capsys):
+    from vre.application import assessment
+    from vre.cli.shell import _guided_manual_submit
+
+    class FakeSession:
+        def __init__(self):
+            self.answers = iter([
+                "", ".end", "", "y", "WARNING: Host seems down", ".end", "auto",
+            ])
+
+        def prompt(self, *_args, **_kwargs):
+            return next(self.answers)
+
+    captured = []
+    monkeypatch.setattr(
+        assessment,
+        "import_scan_report",
+        lambda raw_text, **kwargs: captured.append((raw_text, kwargs))
+        or (42, SimpleNamespace(
+            parser="manual_stderr", hosts=[], services=[], findings=[],
+            recommendations=[],
+        )),
+    )
+    _guided_manual_submit(FakeSession(), "engagement-123")
+
+    assert captured[0][0] == ""
+    assert captured[0][1]["stderr_text"] == "WARNING: Host seems down"
+    assert captured[0][1]["source_name"] == "manual operator stderr"
+    assert captured[0][1]["record_evidence"] is True
+    assert "report #42" in capsys.readouterr().out
