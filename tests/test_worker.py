@@ -84,6 +84,10 @@ def test_worker_dispatches_top_udp_profile_through_scope_checked_service(monkeyp
             "os_detection": True,
             "arp_discovery": True,
             "host_timeout": "2m",
+            "scan_delay": "250ms",
+            "max_rate": 120,
+            "source_port": 53000,
+            "additional_args": '["--data-length","24"]',
         },
         third_party=False,
     )
@@ -139,6 +143,10 @@ def test_worker_dispatches_top_udp_profile_through_scope_checked_service(monkeyp
             "os_detection": True,
             "arp_discovery": True,
             "host_timeout": "2m",
+            "scan_delay": "250ms",
+            "max_rate": 120,
+            "source_port": 53000,
+            "additional_args": '["--data-length","24"]',
         },
     }]
 
