@@ -400,8 +400,6 @@ def test_cli_analyze_accepts_json_file_with_auto_detection(
 
 
 def test_cli_serve_rejects_non_loopback_bind_before_starting_server(monkeypatch) -> None:
-    import pytest
-
     from vre.main import run
 
     def unexpected_server_start(*args, **kwargs):
