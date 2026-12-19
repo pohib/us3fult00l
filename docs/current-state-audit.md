@@ -1,10 +1,10 @@
 # APTT current-state audit
 
-**Audit date:** 2026-12-19  
+**Audit date:** 2026-12-20  
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
-**Source audit base:** `891736b5e8724d03e6e18b69639f2450b2c66aac`  
-**CI:** run [50522957101](https://github.com/pohib/us3fult00l/actions/runs/50522957101) is the verification run for this source base; its final result must be read from GitHub Actions. The preceding run [50522113746](https://github.com/pohib/us3fult00l/actions/runs/50522113746) passed 1619 tests but exposed one TUI Pilot OutOfBounds failure when clicking a non-visible stage button. The test now exercises the same stage-opening action through keyboard focus and Enter. Earlier stale label and row-focus assertions were also corrected.
+**Source audit base:** `14cb0b64e08f54f62151189acd9051f56e46fac2`  
+**CI:** run [50541970829](https://github.com/pohib/us3fult00l/actions/runs/50541970829) passed for this source base: 1649 tests, Ruff, PostgreSQL schema/migrations, Windows Installer, fuzz-smoke, and container build. GUI build/publish jobs remain intentionally skipped.
 
 The roadmap remains authoritative for milestone scope, acceptance criteria and delivery order. This document reports implementation evidence and must not redefine milestone gates.
 
@@ -41,10 +41,11 @@ The following is present in source and regression tests; it must be extended rat
 - CISA KEV enrichment, NVD exploit-reference metadata, GitHub repository search and Exploit-DB metadata lookup.
 - PURL normalization and package research through OSV, including supported distro-specific package identities and affected-version evaluation.
 - Red Hat CSAF VEX client/parser and conservative RPM package/product-stream applicability evaluation.
+- Finding-linked PoC context resolution now preserves scanner-declared CVEs and report candidate detail independently from scanner-declared/persisted CWE hypotheses; the context is stored with immutable PoC revision provenance and can be previewed in CLI/TUI. This does not retrieve PoC source code, generate a PoC, or validate exploitability.
 - Separate service/component lookup states for not attempted, completed, partial, failed and deferred; unknown applicability is preserved when identity or version evidence is insufficient.
-- Linux and Windows no-CVE follow-up are both implemented in `follow_up.py`: Linux requests distribution/release and exact package revisions; Windows requests edition/build, installed application versions/publishers and hotfix identifiers. Both are regression-tested. These read-only/operator-run inventory recommendations are evidence requests, not host vulnerability conclusions.
+- The Linux no-CVE follow-up in `follow_up.py` requests distribution/release and exact package revisions. A separate Windows host-inventory recommendation requests edition/build, installed application versions/publishers and hotfix identifiers, and is regression-tested; full integration of that Windows evidence into the no-CVE vendor-advisory/CPE/PoC coverage workflow remains open. These are read-only/operator-run evidence requests, not host vulnerability conclusions.
 
-**CVE status:** the M7 requirement to preserve and continue the existing CVE definition/workflow is checked in the Roadmap. The implemented baseline includes NVD, CISA KEV, OSV, supported Red Hat CSAF VEX, public PoC metadata, service-level lookup states, and Linux/Windows no-CVE inventory follow-ups. This is not universal vendor coverage: Red Hat is the currently integrated vendor VEX path, GitHub Advisory Database is not queried, and ambiguous/unsupported product identities remain unknown. Further vendor/source expansion should be treated as an explicit scope extension or a dependency of the shared PoC/evidence work, not as a missing greenfield CVE engine.
+**CVE status:** the M7 requirement to preserve and continue the existing CVE definition/workflow is checked in the Roadmap. The implemented baseline includes NVD, CISA KEV, OSV, supported Red Hat CSAF VEX, public PoC metadata, service-level lookup states, and the Linux no-CVE follow-up plus Windows OS/build inventory guidance. This is not universal vendor coverage: Red Hat is the currently integrated vendor VEX path, GitHub Security Advisories are not queried, and ambiguous/unsupported product identities remain unknown. Remaining M1–M3 work includes dedicated GitHub Security Advisory/vendor adapters, broader product identity normalization and distro backport handling, confidence/evidence scoring, CVE deduplication, and PoC-reference inspection/ranking. These are extensions of existing CVE Intelligence, not a missing greenfield engine; they follow the M7-first delivery order unless a concrete M7 dependency is identified.
 
 ## CWE Intelligence — current implementation
 
@@ -56,21 +57,23 @@ The following is already present:
 - Evidence-backed validation references resolved to immutable Task artifacts, including ownership and integrity checks.
 - Structured component context, assessment domain, prerequisites, alternative explanations, missing evidence, confidence and validation guidance.
 - CWE follow-up operation candidates in the existing Core Planner; CWE remains distinct from CVE and Finding status.
+- A bounded, non-executing Django/DRF source-context helper correlates route-bound object lookup chains with local principal-to-owner evidence. Missing local ownership evidence produces only a low-confidence CWE-639 review hypothesis with explicit runtime gaps; this is not an IDOR verdict or a general-purpose SAST engine.
+- CVE/CWE context is now resolved independently for Finding-linked PoCs and retained in immutable revision provenance; CLI and TUI can preview it without executing or retrieving source code.
 
-**Remaining CWE work from the roadmap:** broader evidence-driven domain coverage; more complete Django/DRF object-access analysis and black-box/hybrid CWE-639 workflows; stronger lifecycle states and domain-specific validation; broader source/asset/Evidence correlation; and CVE/CWE PoC lifecycle integration. The current AST and scanner-text rules are bounded enrichment, not a complete SAST or IDOR engine.
+**Remaining CWE work from the roadmap:** broader evidence-driven domain coverage; inherited/dynamic/cross-module Django/DRF authorization semantics and black-box/hybrid CWE-639 validation; stronger lifecycle states and domain-specific validation; broader source/asset/Evidence correlation; and full CVE/CWE PoC generation, diagnostic validation and execution lifecycle. APTT follows the scanner-first strategy in `roadmap.md`: it integrates specialist SAST/SCA/DAST tools and their output formats; its optional source-context helper is deliberately bounded and must not grow into a replacement for Semgrep, CodeQL or other dedicated scanners.
 
 ## M7 Core foundations
 
 | Component | Existing implementation | Remaining integration |
 |---|---|---|
-| Discovery | `core/discovery.py`, entry-point candidates | Full source collection and normalized domain inputs |
+| Discovery | `core/discovery.py`, `core/campaign_discovery.py`, CLI `discovery show`, TUI Campaign discovery | Read-only engagement-scoped snapshot now composes classification, Attack Surface, per-asset workflow candidates, coverage gaps and operator-selected next actions; full iterative collection/update and persistent route lifecycle remain open |
 | Classification | `core/classification.py`, provenance/conflicts/confidence | Coverage states and complete update lifecycle |
 | Attack Surface | `core/attack_surface.py`, confirmed and hypothesis relationships | Full Discovery/Planner integration |
 | Domain workflows | `core/surface_workflows.py` | Broader prerequisite-aware workflows |
 | Planner | `core/planner.py`, prerequisites, evidence gaps, forward/backward candidates and CWE follow-ups | Evidence-driven multi-domain iterative planning and parallel branches |
 | Worker feedback | `core/operation_feedback.py`, verified result-to-candidate refresh | Follow-up Task creation, policy-aware queueing, deduplication and resume |
 | Task handoff | `core/task_handoff.py`, lineage, source plan/evidence and idempotency | Complete recommendation lifecycle and branch continuation |
-| Campaign workflow | Shared Engagement/Stage context | Persistent stage routing, revisit/skip/repeat/resume and standalone linking |
+| Campaign workflow | Shared Engagement/Stage context, read-only Campaign discovery snapshot and TUI next-action selection | Persistent stage routing, revisit/skip/repeat/resume and standalone linking |
 
 The M7 roadmap section currently has **29 checked and 80 unchecked acceptance items**. This is checklist progress only, not a weighted implementation percentage.
 
@@ -79,8 +82,8 @@ The M7 roadmap section currently has **29 checked and 80 unchecked acceptance it
 - `config` edits local workspace preferences (language, theme and output density); `settings` edits assessment settings (profile, operating mode, impact, Scope and Stealth Strategy). They are separate commands.
 - Stage navigation uses `stage open <stage_id>` / `stages open <stage_id>`; the obsolete root `use` selector is not part of the current Shell grammar.
 - `operations configure [operation_id]` opens the mapped Worker-backed tool profile. Stage operation previews expose inputs, evidence, adapter, effective profile and argv where an executable adapter exists.
-- The Shell retains argparse commands, subcommands, flags, help, history and non-interactive dispatch. Dynamic live completion currently covers Task IDs in supported Task action positions; broader identifier completion is still work.
-- The Stage Hub exposes all twelve stages, operation selection, stage activity, findings, tools, reports and related workspaces. This is navigation and visibility, not proof that all stages have executable adapters.
+- The Shell retains argparse commands, subcommands, flags, help, history and non-interactive dispatch. Live completion resolves supported Project, Engagement, Task, Operation, Plan, Finding, Recommendation, Asset, Relationship, Attack Path Claim, Evidence, Artifact, PoC, report, Kubernetes-analysis, CVE and CWE identifiers from the active or explicitly supplied Engagement; Task/Operation suggestions are stage-aware where applicable.
+- The Stage Hub exposes all twelve stages, operation selection, stage activity, findings, tools, reports and related workspaces. Campaign discovery now displays asset coverage and next-operation candidates, opens a selected candidate in Core Planner, and keeps Task creation/execution separate. PoC workspace also previews independently sourced CVE/CWE context. This is navigation and visibility, not proof that all stages have executable adapters.
 
 See [CLI UX coverage](cli-ux-coverage.md) for the interface inventory and [operator stage navigation](lifecycle/operator-stage-navigation.md) for stage routing.
 

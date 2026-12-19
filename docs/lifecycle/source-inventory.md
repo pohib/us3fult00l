@@ -1,8 +1,8 @@
 # Lifecycle source inventory (DOC-01)
 
-**Audit ref:** `main` at `891736b5e8724d03e6e18b69639f2450b2c66aac`  
-**Baseline audit date:** 2026-12-17; implementation delta audited 2026-12-19  
-**Implementation delta reviewed:** 2026-12-19 (CVE/CWE Intelligence source audit, 23 Core operations, five Worker integrations, current Shell command grammar and TUI Stage Hub selection, and CI run 50522957101 verification)  
+**Audit ref:** `main` at `14cb0b64e08f54f62151189acd9051f56e46fac2`  
+**Baseline audit date:** 2026-12-17; implementation delta audited 2026-12-20  
+**Implementation delta reviewed:** 2026-12-20 (CVE/CWE and PoC-context audit, 23 Core operations, five Worker integrations, Campaign Discovery snapshot in CLI/TUI, expanded Shell identifier completion, and CI run 50541970829 verification)  
 **Purpose:** establish traceable source evidence before writing the canonical stage specifications. For the latest concise repository-wide status and confirmed operator UX gaps, see [current-state-audit.md](../current-state-audit.md). This remains a bounded source inventory, not a claim that every implementation path has been exhaustively tested.
 
 ## 2026-12-19 implementation delta — Intelligence and M7 Core
@@ -11,11 +11,12 @@ This delta supersedes older source-inventory statements where the code has since
 
 | Area | Existing source and tests | Verified boundary / remaining work |
 |---|---|---|
-| CVE research | `src/vre/research.py`, `src/vre/sources/nvd.py`, `cisa_kev.py`, `osv.py`, `redhat_csaf.py`; `src/vre/correlation/cpe.py`, `identity.py`, `purl.py`, `osv_applicability.py`, `redhat_vex.py`; `tests/test_research.py` and source-specific suites | NVD CVE/CPE/keyword research, CISA KEV, NVD exploit references, GitHub/Exploit-DB metadata, exact PURL/OSV package research and Red Hat RPM CSAF VEX are present. OSV and Red Hat VEX are not merely planned. Broader vendor support and explicit CPE identity coverage remain limited; Linux and Windows no-CVE inventory follow-ups already exist with regression coverage. PoC source retrieval/review belongs to the shared PoC Engine lifecycle, not to the existing CVE lookup adapters. |
+| CVE research | `src/vre/research.py`, `src/vre/sources/nvd.py`, `cisa_kev.py`, `osv.py`, `redhat_csaf.py`; `src/vre/correlation/cpe.py`, `identity.py`, `purl.py`, `osv_applicability.py`, `redhat_vex.py`; `tests/test_research.py` and source-specific suites | NVD CVE/CPE/keyword research, CISA KEV, NVD exploit references, GitHub/Exploit-DB metadata, exact PURL/OSV package research and Red Hat RPM CSAF VEX are present. OSV and Red Hat VEX are not merely planned. Broader vendor support and explicit CPE identity coverage remain limited. The Linux no-CVE follow-up and a separate Windows OS/build/software/hotfix inventory recommendation exist with regression coverage; full Windows no-CVE vendor-advisory/CPE integration remains open. PoC source retrieval/review belongs to the shared PoC Engine lifecycle, not to the existing CVE lookup adapters. |
 | CWE research | `src/vre/cwe_intelligence.py`, `src/vre/core/cwe_records.py`, report-ingestion persistence in `src/vre/storage.py`; `tests/test_cwe_intelligence.py` and CWE storage/API tests | Deterministic evidence-derived indicators, low-confidence hypotheses, selected multi-domain rules, provenance, alternative explanations, persistent lifecycle and artifact-backed validation exist. Broad domain coverage, complete Django/DRF object authorization, black-box/hybrid CWE-639 and complete PoC integration remain open. |
 | CWE Planner integration | `src/vre/core/planner.py`, `src/vre/core/operations.py`, `src/vre/core/evidence_resolver.py` | Existing persisted CWE hypotheses and correlation produce follow-up operation candidates. These are planning candidates, not automatically created or queued Tasks. |
+| PoC intelligence context | `src/vre/poc_engine.py`, `src/vre/cli/tui.py`, `src/vre/main.py`; PoC engine, storage, CLI and TUI tests | Finding-linked PoCs retain independently sourced CVE candidates/report provenance and CWE scanner IDs/persisted hypotheses in immutable revision context. CLI/TUI preview exists; source retrieval, generation, diagnostic validation and execution lifecycle remain open. |
 | Discovery / classification | `src/vre/core/discovery.py`, `classification.py`; `tests/test_discovery.py`, `test_asset_classification.py` | Entry-point candidate selection and asset claims/classification foundations exist. Full iterative source collection, coverage states and update loop remain open. |
-| Attack Surface / workflows | `src/vre/core/attack_surface.py`, `surface_workflows.py`; `tests/test_attack_surface.py`, `test_surface_workflows.py` | Confirmed and hypothesis relationships and a domain workflow registry exist. Full Discovery-to-Classification-to-Attack-Surface-to-Planner loop remains open. |
+| Attack Surface / workflows | `src/vre/core/attack_surface.py`, `surface_workflows.py`, `campaign_discovery.py`; `tests/test_attack_surface.py`, `test_surface_workflows.py`, `test_campaign_discovery.py` | Confirmed and hypothesis relationships, per-asset workflow candidates, coverage gaps and a read-only campaign discovery snapshot are exposed in CLI/TUI. Full iterative collection/update, trusted Evidence aggregation and persistent campaign routing remain open. |
 | Planner / feedback / handoff | `src/vre/core/planner.py`, `operation_feedback.py`, `task_handoff.py`; corresponding test modules | Prerequisite/evidence-gap planning, candidate refresh after Worker completion, and idempotent Task handoff from saved plans exist. Automatic follow-up queueing, durable recommendation lifecycle, branch resume and complete Campaign routing remain open. |
 
 ### CVE/CWE status rules
@@ -25,6 +26,7 @@ This delta supersedes older source-inventory statements where the code has since
 - Red Hat VEX raw vendor status remains distinct from derived package applicability. Unknown, unsupported, conflicting or ambiguous states remain unknown.
 - CWE indicator rules generate candidates with provenance and missing evidence; they do not confirm a weakness or replace specialist scanners.
 - Existing implementations must be extended in place. Do not create duplicate CVE/CWE engines or a second Planner.
+- Scanner-first is authoritative: integrate specialist SAST/SCA/DAST tools and preserve SARIF/SBOM/native artifacts. The bounded first-party source-context helper is optional enrichment, not a general-purpose SAST commitment.
 
 ### Documentation and delivery order
 
