@@ -5336,3 +5336,37 @@ def test_tui_generic_tool_profile_editor_saves_enum_and_boolean_options(
             }
 
     asyncio.run(scenario())
+
+
+
+def test_textual_tool_editor_manages_named_presets(monkeypatch, tmp_path) -> None:
+    async def scenario() -> None:
+        from vre.tools.registry import create_default_tool_registry
+
+        monkeypatch.setenv("APTT_TOOL_PROFILES_FILE", str(tmp_path / "profiles.json"))
+        app = OperatorWorkspaceApp(context_service=_ContextService())
+        app.tool_registry = create_default_tool_registry()
+        async with app.run_test(size=(140, 55)) as pilot:
+            app.query_one("#nav-tools", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click("#nav-tools")
+            await pilot.pause()
+            app._select_tool("nmap")
+            app._tool_profile_draft = {"profile": "syn_tcp", "timing": "T4"}
+            app.query_one("#tools-named-preset-name", Input).value = "internal-audit"
+            app.query_one("#tools-named-preset-save", Button).scroll_visible(animate=False)
+            await pilot.pause()
+            await pilot.click("#tools-named-preset-save")
+            await pilot.pause()
+
+            assert app.query_one("#tools-named-preset-select", Select).value == "internal-audit"
+            app._tool_profile_draft = {"profile": "quick_tcp", "timing": "T1"}
+            await pilot.click("#tools-named-preset-use")
+            await pilot.pause()
+            assert app._tool_profile_draft == {"profile": "syn_tcp", "timing": "T4"}
+
+            await pilot.click("#tools-named-preset-delete")
+            await pilot.pause()
+            assert app.query_one("#tools-named-preset-select", Select).value in (None, Select.NULL)
+
+    asyncio.run(scenario())
