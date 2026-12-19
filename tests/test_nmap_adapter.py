@@ -483,7 +483,6 @@ def test_nmap_adapter_builds_advanced_rate_delay_and_additional_argv():
         '["--output-to","other.xml"]',
         '["-sV","192.0.2.99"]',
         '["--data-length"]',
-        '["--data-length","24;touch /tmp/pwned"]',
     ],
 )
 def test_nmap_adapter_rejects_invalid_or_target_output_overriding_additional_args(
@@ -494,6 +493,19 @@ def test_nmap_adapter_rejects_invalid_or_target_output_overriding_additional_arg
             target="192.0.2.10",
             options={"profile": "top_tcp", "additional_args": additional_args},
         )
+
+
+def test_nmap_adapter_preserves_spaces_and_shell_metacharacters_as_argv_data():
+    command = NmapAdapter().build_command(
+        target="192.0.2.10",
+        options={
+            "profile": "top_tcp",
+            "additional_args": '["--script-args","http.useragent=Mozilla; foo=bar"]',
+        },
+    )
+    assert command.args[-6:-4] == (
+        "--script-args", "http.useragent=Mozilla; foo=bar"
+    )
 
 
 def test_nmap_adapter_rejects_invalid_advanced_tuning_values():
