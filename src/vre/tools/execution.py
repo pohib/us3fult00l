@@ -92,7 +92,7 @@ class _MultiProtocolExecutionGate:
         if context.scope_decision_id != self._contexts[0].scope_decision_id:
             raise ExecutionDenied("Multi-protocol gate primary decision does not match.")
         permits = [await self._gate.authorize(item) for item in self._contexts]
-         return ExecutionPermit(
+        return ExecutionPermit(
             scope_decision_id=context.scope_decision_id,
             expires_at=min(item.expires_at for item in permits),
             scope_mode=permits[0].scope_mode,
@@ -381,7 +381,7 @@ class NmapExecutionService:
                 raise ExecutionDenied(
                     f"Nmap target hostname {normalized_target!r} has no usable IP addresses."
                 )
-             resolved_targets = tuple(sorted(addresses))
+            resolved_targets = tuple(sorted(addresses))
         if not is_hostname and resolved_targets:
             raise ValueError("Resolved addresses can only be used with DNS hostname targets.")
         if not ports or len(ports) > 65535:
