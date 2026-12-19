@@ -2172,7 +2172,10 @@ def run_interactive_workspace(
                     "(advisory; it does not prevent operator-selected execution)."
                 )
                 if task.status is TaskStatus.BLOCKED:
-                    write("The task is blocked by the persisted Scope or impact decision.")
+                    write(
+                        "The Task is blocked by a technical or lifecycle condition. "
+                        "Inspect its error and event history, correct the cause, then retry."
+                    )
                 elif task.status is TaskStatus.AWAITING_OPERATOR:
                     write("Operator start is required before the task can enter the queue.")
                 elif task.status is TaskStatus.AWAITING_APPROVAL:
@@ -2215,9 +2218,10 @@ def run_interactive_workspace(
                 if task.status in {
                     TaskStatus.AWAITING_OPERATOR, TaskStatus.AWAITING_APPROVAL,
                     TaskStatus.QUEUED, TaskStatus.RUNNING, TaskStatus.FAILED,
+                    TaskStatus.BLOCKED,
                 }:
                     allowed.append(TaskAction.CANCEL)
-                if task.status is TaskStatus.FAILED:
+                if task.status in {TaskStatus.FAILED, TaskStatus.BLOCKED}:
                     allowed.append(TaskAction.RETRY)
                 if not allowed:
                     write(
@@ -3751,8 +3755,8 @@ def run_interactive_workspace(
                             write(f"Task status: {task.status.value}")
                             if task.status is TaskStatus.BLOCKED:
                                 write(
-                                    "The task is blocked by Scope or execution-impact policy; "
-                                    "review the decision before proceeding."
+                                    "The Task is blocked by a technical or lifecycle condition; "
+                                    "inspect its error and event history before retrying."
                                 )
                             elif task.status is TaskStatus.AWAITING_OPERATOR:
                                 write(
