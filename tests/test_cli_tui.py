@@ -3353,7 +3353,7 @@ def test_new_admin_selects_remain_interactive_after_language_change(tmp_path) ->
             await pilot.pause()
             assert app.query_one("#settings-theme", Select).value == "light"
             assert app.query_one("#settings-output-style", Select).value == "compact"
-            assert app.query_one("#nav-settings", Button).label == "Настройки"
+            assert app.query_one("#nav-settings", Button).label == "Настройки рабочего пространства"
             app._save_workspace_settings()
             assert store.load_preferences() == {
                 "language": "ru", "theme": "light", "output_style": "compact"
@@ -3929,7 +3929,9 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context(monkeypat
 
             # Selecting a row in Stage Hub updates the details and operation
             # picker directly; no separate navigation command is required.
+            stage_table.focus()
             stage_table.move_cursor(row=2)
+            assert stage_table.cursor_row == 2
             await pilot.press("enter")
             await pilot.pause()
             assert app.selected_assessment_stage_id == "vulnerability_research"
