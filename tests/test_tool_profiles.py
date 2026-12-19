@@ -65,7 +65,9 @@ def test_cli_tool_configure_reprompts_invalid_values_and_keeps_valid_entries(
             return True
 
     monkeypatch.setattr(main.sys, "stdin", InteractiveInput())
-    responses = iter(["yes", "", "", "", "eleven", "3", "T4", "", "", "", "", "", "", "syn_tcp", "safe"])
+    responses = iter(
+        ["yes", "", "", "", "eleven", "3", "T4", "", "", "", "", "", "", "syn_tcp", "safe"]
+    )
     monkeypatch.setattr("builtins.input", lambda: next(responses))
 
     main.run(["tools", "configure", "nmap"])
