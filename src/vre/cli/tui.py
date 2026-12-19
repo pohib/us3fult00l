@@ -11492,9 +11492,17 @@ class OperatorWorkspaceApp(App[None]):
 
         file_value = self.query_one("#analyze-file", Input).value.strip()
         pasted = self.query_one("#analyze-paste", TextArea).text
-        if bool(file_value) == bool(pasted.strip()):
+        stderr_text = self.query_one("#analyze-stderr", TextArea).text
+        has_stdout = bool(file_value) or bool(pasted.strip())
+        manual_import = self._manual_import_context is not None
+        if (bool(file_value) and bool(pasted.strip())) or (
+            not has_stdout and not (manual_import and stderr_text.strip())
+        ):
             self._set_notice(
-                self._tr("Provide exactly one input source: a file path or pasted content.")
+                self._tr(
+                    "Provide stdout or stderr for manual import; otherwise choose "
+                    "exactly one stdout source: a file path or pasted content."
+                )
             )
             return
         try:
@@ -11505,7 +11513,11 @@ class OperatorWorkspaceApp(App[None]):
                 source_name = str(source_path)
             else:
                 raw_text = pasted
-                source_name = "interactive paste"
+                source_name = (
+                    "manual operator stderr"
+                    if manual_import and not raw_text.strip()
+                    else "interactive paste"
+                )
             if len(raw_text) > MAX_SCAN_INPUT_CHARS:
                 raise ValueError(f"input exceeds the {MAX_SCAN_INPUT_CHARS:,}-character limit")
             output_path = self.query_one("#analyze-output-path", Input).value.strip()
@@ -11521,7 +11533,6 @@ class OperatorWorkspaceApp(App[None]):
                     "The active Engagement changed after the manual command preview."
                 )
             store = self.query_one("#analyze-store", Select).value == "true"
-            stderr_text = self.query_one("#analyze-stderr", TextArea).text
             if len(stderr_text) > MAX_SCAN_INPUT_CHARS:
                 raise ValueError(
                     f"stderr exceeds the {MAX_SCAN_INPUT_CHARS:,}-character limit"
