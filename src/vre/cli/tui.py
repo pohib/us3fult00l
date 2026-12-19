@@ -5386,6 +5386,11 @@ class OperatorWorkspaceApp(App[None]):
             ),
             None,
         )
+        if not target:
+            self._set_notice(
+                self._tr("Enter the operation target before preparing a manual command.")
+            )
+            return
         try:
             preview = operation_execution_preview(tool_id, target=target)
         except (OSError, RuntimeError, TypeError, ValueError) as exc:
@@ -5437,7 +5442,12 @@ class OperatorWorkspaceApp(App[None]):
             f"{context['target'] or '<target>'}. "
             f"{self._tr('Paste stdout or select its file; stderr is optional.')}"
         )
+        self.query_one("#analyze-file", Input).value = ""
+        self.query_one("#analyze-paste", TextArea).text = ""
         self.query_one("#analyze-stderr", TextArea).text = ""
+        store_select = self.query_one("#analyze-store", Select)
+        store_select.value = "true"
+        store_select.disabled = True
         self._set_notice(
             self._tr("Ready to import operator-supplied output; no tool will be launched.")
         )
@@ -5641,6 +5651,8 @@ class OperatorWorkspaceApp(App[None]):
                 "evidence": [],
                 "evidence_sources": evidence_sources,
             }
+            self._manual_import_context = None
+            self.query_one("#planner-manual-import", Button).disabled = True
             missing = plan.get("missing_prerequisites", [])
             lines = [
                 f"{self._tr('Status')}: {self._tr(str(plan.get('status', 'unknown')))}",
@@ -11473,6 +11485,13 @@ class OperatorWorkspaceApp(App[None]):
             if destination is not None and destination.exists():
                 raise FileExistsError(destination)
             engagement_id = self._active_engagement_id()
+            if (
+                self._manual_import_context is not None
+                and engagement_id != self._manual_import_context.get("engagement_id")
+            ):
+                raise ValueError(
+                    "The active Engagement changed after the manual command preview."
+                )
             store = self.query_one("#analyze-store", Select).value == "true"
             stderr_text = self.query_one("#analyze-stderr", TextArea).text
             if len(stderr_text) > MAX_SCAN_INPUT_CHARS:
@@ -11526,6 +11545,7 @@ class OperatorWorkspaceApp(App[None]):
                 )
                 self._manual_import_context = None
                 self.query_one("#planner-manual-import", Button).disabled = True
+                self.query_one("#analyze-store", Select).disabled = False
             self.query_one("#analyze-result", Static).update(f"{summary}\n\n{rendered}")
             if store:
                 self._refresh_reports()
