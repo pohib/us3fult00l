@@ -1214,7 +1214,8 @@ class TaskWorker:
             if service_detection is not None:
                 for port, reason in service_detection.denied_ports:
                     result.parsed.warnings.append(
-                        f"Service version detection skipped for TCP/{port}: {reason}"
+                        f"Scope advisory for TCP/{port}: {reason}; "
+                        "the port was still included in service version detection."
                     )
                 if service_detection.process is not None:
                     detection_process = service_detection.process
@@ -1278,7 +1279,8 @@ class TaskWorker:
                         )
                 elif service_detection.denied_ports:
                     result.parsed.warnings.append(
-                        "No discovered TCP ports were eligible for service version detection."
+                        "Scope decisions marked every discovered TCP port outside the "
+                        "configured Scope; service version detection still ran for all ports."
                     )
 
 
