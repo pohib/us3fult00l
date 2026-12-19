@@ -285,7 +285,7 @@ class NmapAdapter:
         if scripts_value is not None:
             if (
                 not isinstance(scripts_value, str)
-                or len(scripts_value) > 512
+                or len(scripts_value) > 32767
                 or not _NSE_SELECTOR.fullmatch(scripts_value)
             ):
                 raise ValueError(
