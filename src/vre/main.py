@@ -1326,17 +1326,6 @@ def run(argv: Sequence[str] | None = None) -> None:
         elif choice:
             print(f"Unknown interface: {choice}", file=sys.stderr)
         return
-    if args.command is None:
-        # The launcher sets this only after verifying host TTYs and allocating
-        # an interactive terminal for the container.
-        interactive_requested = os.environ.get("APTT_INTERACTIVE") == "1"
-        if (sys.stdin.isatty() and sys.stdout.isatty()) or interactive_requested:
-            from vre.cli.tui import run_textual_workspace
-
-            run_textual_workspace()
-        else:
-            parser.print_help()
-        return
     if args.command == "poc":
         from vre.poc_engine import (
             add_poc_revision,
