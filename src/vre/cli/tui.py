@@ -4248,7 +4248,11 @@ class OperatorWorkspaceApp(App[None]):
                     )
 
                 with Vertical(id="settings-view", classes="hidden"):
-                    yield Label(self._tr("Workspace preferences"), id="settings-title", classes="section-title")
+                    yield Label(
+                        self._tr("Workspace preferences"),
+                        id="settings-title",
+                        classes="section-title",
+                    )
                     yield Label(self._tr("Workspace language"), id="language-label")
                     yield Static(
                         self._tr("Choose the language used by the interactive workspace."),
