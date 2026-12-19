@@ -6,6 +6,7 @@ import ipaddress
 import json
 from dataclasses import dataclass
 
+from vre.application.tool_profiles import ToolOptionProfileStore
 from vre.tools.adapter import (
     ProcessResult,
     ToolAvailability,
@@ -53,7 +54,10 @@ class DnsxAdapter:
 
     RECORD_FIELDS = ("a", "aaaa", "cname", "mx", "ns", "txt", "srv", "soa", "caa")
 
-    def __init__(self, binary_name: str = "dnsx", *, profile_store: ToolOptionProfileStore | None = None) -> None:
+    def __init__(
+        self, binary_name: str = "dnsx", *,
+        profile_store: ToolOptionProfileStore | None = None,
+    ) -> None:
         self.binary_name = binary_name
         capability = create_default_tool_registry().get("dnsx")
         if capability is None:
