@@ -3027,7 +3027,7 @@ def _guided_task_action(
                 content = stored.get("content") if stored else None
                 if isinstance(content, bytes):
                     stderr_parts.append(content.decode("utf-8", errors="replace"))
-            stderr_text = "\\n".join(stderr_parts)
+            stderr_text = "\n".join(stderr_parts)
             if task.error:
                 print(f"  Error: {task.error}")
             if task.error or stderr_text:
