@@ -350,8 +350,8 @@ class _TaskAwareCompleter(Completer):
             list_engagement_evidence_records,
             list_engagements,
             list_kubernetes_assessment_analyses,
-            list_reports,
             list_projects,
+            list_reports,
             list_task_artifacts,
             list_tasks,
         )
