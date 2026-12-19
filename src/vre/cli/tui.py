@@ -2544,15 +2544,24 @@ class OperatorWorkspaceApp(App[None]):
             "Network appliance": "Сетевое устройство",
             "Manual evidence": "Ручные доказательства",
             "Recognized domain": "Распознанный домен",
-            "No domain-specific Core operation is registered yet. Manual evidence import remains available.": (
+            (
+                "No domain-specific Core operation is registered yet. "
+                "Manual evidence import remains available."
+            ): (
                 "Для домена пока нет специализированной операции Core. "
                 "Доступен ручной импорт доказательств."
             ),
-            "Unknown entry point. Identify the asset or import evidence manually; no operations were selected.": (
+            (
+                "Unknown entry point. Identify the asset or import evidence manually; "
+                "no operations were selected."
+            ): (
                 "Исходная точка неизвестна. Определите актив или импортируйте "
                 "доказательства вручную; операции не выбраны."
             ),
-            "Manual evidence is a valid starting point. Import operator-provided output to continue.": (
+            (
+                "Manual evidence is a valid starting point. Import operator-provided "
+                "output to continue."
+            ): (
                 "Ручные доказательства — допустимая точка старта. Импортируйте "
                 "результаты оператора для продолжения."
             ),

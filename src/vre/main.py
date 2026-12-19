@@ -361,7 +361,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     operation_list.add_argument("--json", action="store_true", help="Print JSON.")
     operation_discover = operation_sub.add_parser(
-        "discover", help="Discover Core operations for an arbitrary starting asset or evidence type."
+        "discover", help=(
+            "Discover Core operations for an arbitrary starting asset or evidence type."
+        )
     )
     operation_discover.add_argument("--engagement-id")
     operation_discover.add_argument("--entry-point-type", required=True)
