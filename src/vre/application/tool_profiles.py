@@ -29,7 +29,7 @@ _ADDITIONAL_ARG_BLOCKLIST = {
     },
     "dnsx": {
         "-l", "--list", "-d", "--domain", "-w", "--wordlist",
-        "-o", "--output", "-json", "-silent", "-axfr",
+        "-o", "--output", "-json", "-silent", "-axfr", "-resp-only",
     },
     "nuclei": {
         "-u", "--target", "-target", "-l", "--list", "-json", "-jsonl",
