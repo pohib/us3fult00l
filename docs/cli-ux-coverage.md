@@ -7,7 +7,7 @@ Audited source: `src/vre/main.py`, `src/vre/cli/shell.py`, `src/vre/cli/tui.py`,
 
 The inventory counts every top-level argparse command family and every registered nested subcommand in the explicit CLI. A capability is considered available in the interactive workspace only when an operator can reach it through a guided workflow without manually composing the corresponding explicit command. Merely having a menu, a tool catalog entry, or a Core/storage function does not count as workflow coverage.
 
-The explicit CLI declares **25 top-level command families and 83 nested subcommands** (108 parser entry points including the roots). Interactive coverage is assessed at both command-family and argument level: every registered asset subcommand and its parser arguments are checked against guided TUI controls, Core service calls, and regression tests. Worker execution and API serving remain explicit operational commands rather than assessment workspaces.
+The explicit CLI declares **25 top-level command families and 90 nested subcommands** (115 parser entry points including the roots). Interactive coverage is assessed at both command-family and argument level: every registered asset subcommand and its parser arguments are checked against guided TUI controls, Core service calls, and regression tests. Worker execution and API serving remain explicit operational commands rather than assessment workspaces.
 
 ## Explicit CLI inventory and interactive status
 
@@ -120,11 +120,11 @@ The adapter view intentionally remains inventory/availability management until t
 
 ## UX-CLI-6 — parity and release qualification
 
-The UX-CLI-6 work is split into automated qualification and platform release qualification. The current CLI exposes 25 top-level command families and 83 nested subcommands. Regression tests pin all root families and nested subcommands, and the asset argument-parity test compares every registered asset parser argument with the guided workspace controls. Current classifications are 18 guided families, one partial family (evidence), and two operational families (worker and serve). The manifest guard prevents silent command drift; targeted state and output tests verify that controls reach the shared Core services rather than acting as decorative UI.
+The UX-CLI-6 work is split into automated qualification and platform release qualification. The current CLI exposes 25 top-level command families and 90 nested subcommands. Regression tests pin all root families and nested subcommands, and the asset argument-parity test compares every registered asset parser argument with the guided workspace controls. Current classifications are 18 guided families, one partial family (evidence), and two operational families (worker and serve). The manifest guard prevents silent command drift; targeted state and output tests verify that controls reach the shared Core services rather than acting as decorative UI.
 
 | Qualification area | Current state | Remaining acceptance evidence |
 |---|---|---|
-| Command and argument inventory | Automated manifest covers all 25 root families and 83 nested subcommands; all asset subcommands and parser arguments are mapped to TUI controls | Extend the argument-level manifest whenever CLI options are added or changed |
+| Command and argument inventory | Automated manifest covers all 25 root families and 90 nested subcommands; all asset subcommands and parser arguments are mapped to TUI controls | Extend the argument-level manifest whenever CLI options are added or changed |
 | Core service reuse and state parity | Analyze, Docker, Kubernetes, assets, relationships, and assessment history call the shared application/Core/storage services; parity tests cover import metadata, temporal/audit correlation, preview without persistence, and confirmed immutable save | Add parity tests alongside future CLI capabilities; do not duplicate parser, policy, or persistence logic in the TUI |
 | Textual navigation and keyboard | Global shortcuts, help view, Select interaction, Pilot coverage, and automated 80×24/100×30 layout smoke coverage | Manual keyboard-only review at narrow terminal sizes and supported terminal emulators |
 | Visual system | Shared APTT crimson/graphite themes, semantic focus/selection/status states, and persisted light/dark choice | Capture manual screenshots on supported terminals and review contrast |
