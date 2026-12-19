@@ -173,3 +173,53 @@ def test_tool_profile_accepts_arp_discovery_and_host_timeout(tmp_path):
         store.save_profile(capability, {"host_timeout": "45 seconds"})
     with pytest.raises(ValueError, match="host_timeout"):
         store.save_profile(capability, {"host_timeout": "999999999999999s"})
+
+
+
+def test_named_tool_presets_round_trip_activate_and_delete(tmp_path):
+    capability = _nmap_capability()
+    store = ToolOptionProfileStore(tmp_path / "profiles.json")
+
+    saved = store.save_named_preset(
+        capability, "internal-audit", {"profile": "syn_tcp", "timing": "T4"}
+    )
+    assert saved == {"profile": "syn_tcp", "timing": "T4"}
+    assert store.list_named_presets("nmap") == {"internal-audit": saved}
+
+    activated = store.activate_named_preset(capability, "internal-audit")
+    assert activated == saved
+    assert store.get_profile("nmap") == saved
+
+    assert store.delete_named_preset("nmap", "internal-audit") is True
+    assert store.list_named_presets("nmap") == {}
+    assert store.delete_named_preset("nmap", "internal-audit") is False
+
+
+def test_named_tool_presets_validate_names_and_options(tmp_path):
+    capability = _nmap_capability()
+    store = ToolOptionProfileStore(tmp_path / "profiles.json")
+
+    with pytest.raises(ValueError, match="Preset name"):
+        store.save_named_preset(capability, "../unsafe", {"timing": "T4"})
+    with pytest.raises(ValueError, match="timing"):
+        store.save_named_preset(capability, "bad-timing", {"timing": "T9"})
+
+
+def test_schema_v1_tool_profiles_migrate_without_losing_active_values(tmp_path):
+    path = tmp_path / "profiles.json"
+    path.write_text(
+        json.dumps({
+            "schema_version": 1,
+            "profiles": {"nmap": {"timing": "T4"}},
+        }),
+        encoding="utf-8",
+    )
+    store = ToolOptionProfileStore(path)
+    capability = _nmap_capability()
+
+    assert store.get_profile("nmap") == {"timing": "T4"}
+    store.save_named_preset(capability, "legacy-preserved", {"profile": "top_udp"})
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert payload["schema_version"] == 2
+    assert payload["profiles"]["nmap"] == {"timing": "T4"}
+    assert payload["presets"]["nmap"]["legacy-preserved"] == {"profile": "top_udp"}
