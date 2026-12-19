@@ -7654,6 +7654,7 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#tasks-worker-run-once", Button).disabled = True
             return
         try:
+            from vre.core.tasks import TaskStatus
 
             self.query_one("#tasks-worker-run-once", Button).disabled = self._worker_run_active
             tasks = self.task_loader(engagement_id, limit=200)
