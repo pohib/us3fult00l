@@ -5841,7 +5841,10 @@ def test_tui_worker_feedback_shows_branch_dependencies_and_opens_planner(tmp_pat
         }],
     )
     app.task_loader = lambda _engagement_id, limit=100: [task]
-    app.task_events_loader = lambda _task_id, limit=200: [event]
+    task_event_calls = []
+    app.task_events_loader = lambda _task_id, limit=200: task_event_calls.append(
+        _task_id
+    ) or [event]
 
     async def scenario() -> None:
         async with app.run_test(size=(160, 60)):
@@ -5877,5 +5880,6 @@ def test_tui_worker_feedback_shows_branch_dependencies_and_opens_planner(tmp_pat
                 "source_repository"
             )
             assert app.pending_operation_plan is not None
+            assert task_event_calls == []
 
     asyncio.run(scenario())
