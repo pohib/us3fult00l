@@ -480,3 +480,45 @@ def test_worker_feedback_events_become_reviewable_campaign_follow_ups() -> None:
         events=[stale, foreign],
         current_attempts={"task-00000000-0000-0000-0000-000000000010": 2},
     ) == []
+
+
+def test_campaign_discovery_does_not_advertise_unavailable_evidence_providers() -> None:
+    result = build_campaign_discovery_snapshot(
+        engagement={
+            "engagement_id": ENGAGEMENT,
+            "assessment_profile": "black_box",
+            "operating_mode": "manual",
+            "execution_impact_profile": "passive",
+            "scope_mode": "scoped",
+        },
+        assets=[_asset(
+            "asset-00000000-0000-0000-0000-000000000031",
+            "source_repository",
+            "https://example.test/repository.git",
+        )],
+        observations=[],
+        relationships=[],
+        registry=({
+            "operation_id": "source.dependency_review",
+            "title": "Source and dependency review",
+            "domain": "source",
+            "phase": "vulnerability_research",
+            "entry_points": ("source_repository",),
+            "assessment_profiles": ("black_box",),
+            "prerequisites": ({
+                "kind": "evidence",
+                "key": "source.components",
+                "description": "A normalized source component inventory.",
+                "providers": ("source.unavailable_provider",),
+            },),
+            "expected_evidence": ("source.dependencies",),
+        },),
+    )
+    action = result["next_actions"][0]
+    request = next(
+        item for item in action["evidence_requests"]
+        if item["key"] == "source.components"
+    )
+
+    assert request["status"] == "operator_evidence_required"
+    assert request["provider_candidates"] == []
