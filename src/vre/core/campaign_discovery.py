@@ -160,6 +160,7 @@ def build_worker_feedback_candidates(
                         "missing_inputs": list(provider.get("provider_missing_inputs", [])),
                         "missing_evidence": list(provider.get("provider_missing_evidence", [])),
                     })
+                    if str(provider_id) in branch_by_operation
                 evidence_requests.append({
                     **requirement,
                     "status": "provider_available" if providers else "operator_evidence_required",
