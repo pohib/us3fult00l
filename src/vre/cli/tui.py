@@ -3908,6 +3908,10 @@ class OperatorWorkspaceApp(App[None]):
                         yield Button(self._tr("Preview plan"), id="planner-preview",
                             variant="primary")
                         yield Button(self._tr("Refresh campaign"), id="planner-campaign-refresh")
+                        yield Button(
+                            self._tr("Review campaign discovery"),
+                            id="planner-discovery-return",
+                        )
                         yield Button(self._tr("Save plan"), id="planner-save",
                             variant="success", disabled=True)
                         yield Button(self._tr("Refresh history"), id="planner-history-refresh")
@@ -9161,6 +9165,9 @@ class OperatorWorkspaceApp(App[None]):
             self._discover_planner_operations()
         elif button_id == "planner-campaign-refresh":
             self._refresh_campaign_operation_candidates()
+            self._refresh_campaign_discovery()
+        elif button_id == "planner-discovery-return":
+            self.action_show_attack_graph()
         elif button_id == "planner-preview":
             self._preview_operation_plan()
         elif button_id == "planner-save":
