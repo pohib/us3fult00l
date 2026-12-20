@@ -330,6 +330,9 @@ def test_worker_feedback_branches_are_replanned_against_current_evidence() -> No
                 "entry_point": "source_repository",
                 "phase": "vulnerability_research",
                 "status": "needs_prerequisites",
+                "missing_prerequisites": [
+                    {"kind": "input", "key": "stale.worker.input"}
+                ],
                 "suggested_branches": [{
                     "branch_type": "backward",
                     "operation": {
@@ -361,7 +364,24 @@ def test_worker_feedback_branches_are_replanned_against_current_evidence() -> No
         if item["operation_id"] == "source.sbom_import"
         and item["entry_point"] == branch["inputs"]["entry_point"]
     )
+    expected_parent = build_campaign_operation_candidates(
+        engagement=engagement,
+        inputs_by_operation={
+            "source.dependency_review": {"entry_point": "source_repository"}
+        },
+        verified_evidence=verified,
+    )
+    expected_parent_candidate = next(
+        item for item in expected_parent["candidates"]
+        if item["operation_id"] == "source.dependency_review"
+        and item["entry_point"] == "source_repository"
+    )
+    parent = next(
+        item for item in actions if item["kind"] == "worker_feedback_candidate"
+    )
 
+    assert parent["planner_status"] == expected_parent_candidate["status"]
+    assert "stale.worker.input" not in str(parent["missing_prerequisites"])
     assert branch["planner_status"] == expected_branch["status"]
     assert branch["missing_prerequisites"] == expected_branch["missing_prerequisites"]
     assert branch["verified_evidence"] == expected_branch["plan"]["verified_evidence"]
