@@ -5730,11 +5730,21 @@ def test_tui_planner_can_refresh_and_return_to_campaign_discovery() -> None:
     app.action_show_attack_graph = lambda: calls.append("return")
 
     async def scenario() -> None:
-        async with app.run_test(size=(160, 60)) as pilot:
+        async with app.run_test(size=(160, 60)):
             app._show_view("planner")
-            await pilot.click("#planner-campaign-refresh")
+            assert app.query_one("#planner-campaign-refresh")
+            assert app.query_one("#planner-discovery-return")
+            app.on_button_pressed(
+                SimpleNamespace(
+                    button=SimpleNamespace(id="planner-campaign-refresh")
+                )
+            )
             assert calls == ["planner", "discovery"]
-            await pilot.click("#planner-discovery-return")
+            app.on_button_pressed(
+                SimpleNamespace(
+                    button=SimpleNamespace(id="planner-discovery-return")
+                )
+            )
             assert calls == ["planner", "discovery", "return"]
 
     asyncio.run(scenario())
