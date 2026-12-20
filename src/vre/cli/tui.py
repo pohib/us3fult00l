@@ -10391,10 +10391,28 @@ class OperatorWorkspaceApp(App[None]):
             if value in (None, ""):
                 value = self._tr("operator input required")
             input_lines.append(f"{key}: {value}")
-        evidence_lines = [
-            f"{item.get('key')}: {item.get('description', '')}"
-            for item in action.get("required_evidence", [])
-        ]
+        evidence_lines = []
+        for item in action.get("evidence_requests", action.get("required_evidence", [])):
+            line = f"{item.get('key')}: {item.get('description', '')}"
+            providers = item.get("provider_candidates", [])
+            if providers:
+                provider_lines = []
+                for provider in providers:
+                    missing_inputs = ", ".join(
+                        map(str, provider.get("missing_inputs", []))
+                    ) or self._tr("none")
+                    missing_evidence = ", ".join(
+                        map(str, provider.get("missing_evidence", []))
+                    ) or self._tr("none")
+                    provider_lines.append(
+                        f"{provider.get('operation_id')} ({provider.get('phase')}) "
+                        f"· {self._tr('missing inputs')}: {missing_inputs} "
+                        f"· {self._tr('missing evidence')}: {missing_evidence}"
+                    )
+                line += f" · {self._tr('Providers')}: " + "; ".join(provider_lines)
+            else:
+                line += f" · {self._tr('Providers')}: {self._tr('operator evidence required')}"
+            evidence_lines.append(line)
         missing_lines = [
             str(item.get("key", item)) if isinstance(item, dict) else str(item)
             for item in action.get("missing_prerequisites", [])
