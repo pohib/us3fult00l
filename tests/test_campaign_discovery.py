@@ -382,9 +382,13 @@ def test_worker_feedback_branches_are_replanned_against_current_evidence() -> No
 
     assert parent["planner_status"] == expected_parent_candidate["status"]
     assert "stale.worker.input" not in str(parent["missing_prerequisites"])
+    assert parent["suggested_branches"] == expected_parent_candidate["suggested_branches"]
+    assert parent["forward_candidates"] == expected_parent_candidate["forward_candidates"]
     assert branch["planner_status"] == expected_branch["status"]
     assert branch["missing_prerequisites"] == expected_branch["missing_prerequisites"]
     assert branch["verified_evidence"] == expected_branch["plan"]["verified_evidence"]
+    assert branch["suggested_branches"] == expected_branch["suggested_branches"]
+    assert branch["forward_candidates"] == expected_branch["forward_candidates"]
     assert "stale.input.from.worker" not in str(branch["missing_prerequisites"])
     assert "stale.evidence.from.worker" not in str(branch["evidence_requests"])
     assert branch["automatic_task_creation"] is False
