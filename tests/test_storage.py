@@ -4012,6 +4012,7 @@ def test_engagement_active_stage_is_persisted_and_validated() -> None:
 
 def test_campaign_stage_event_history_is_append_only() -> None:
     from sqlalchemy.exc import DBAPIError
+
     from vre.storage import _connect
 
     project = create_project("Immutable stage history")

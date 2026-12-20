@@ -4469,7 +4469,9 @@ def run_shell(
             continue
         if command.startswith(("stage ", "stages ")):
             stage_arguments = shlex.split(command)[1:]
-            if stage_arguments[:1] in (["progress"], ["history"], ["start"], ["complete"], ["skip"]):
+            if stage_arguments[:1] in (
+                ["progress"], ["history"], ["start"], ["complete"], ["skip"]
+            ):
                 run_shell_action(dispatch, ["stages", *stage_arguments])
                 continue
             # Accept both the explicit CLI grammar (stage open <id>) and the
