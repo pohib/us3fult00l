@@ -163,7 +163,7 @@ def test_campaign_discovery_binds_asset_to_operation_inputs_and_prerequisites() 
     )
 
     assert action["asset_value"] == "192.0.2.10"
-    assert action["inputs"]["entry_point"] == "network_target"
+    assert action["inputs"]["entry_point"] == "ip"
     assert action["inputs"]["target"] == "192.0.2.10"
     assert action["required_inputs"][0]["key"] == "target"
     assert action["planner_status"] == "ready_for_analysis"

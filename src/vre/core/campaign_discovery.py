@@ -13,7 +13,10 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from vre.core.attack_surface import build_attack_surface_map
-from vre.core.discovery import describe_operation_prerequisites
+from vre.core.discovery import (
+    describe_operation_prerequisites,
+    preferred_entry_point_for_asset,
+)
 from vre.core.operations import build_campaign_operation_candidates, list_core_operations
 from vre.core.surface_workflows import build_surface_workflow_registry
 
@@ -131,10 +134,9 @@ def build_campaign_discovery_snapshot(
             declared_entry_points = tuple(
                 str(value) for value in operation.get("entry_points", [])
             )
-            # Preserve the asset-to-entry-point mapping's preference order.
-            # Registry order is generic (for example network_target before ip)
-            # and must not override a more precise discovered asset type.
-            preferred_entry_point = matched[0] if matched else ""
+            preferred_entry_point = preferred_entry_point_for_asset(
+                node.asset_type, matched, declared_entry_points
+            )
             context: dict[str, Any] = {
                 "entry_point": preferred_entry_point,
                 "asset_id": node.asset_id,

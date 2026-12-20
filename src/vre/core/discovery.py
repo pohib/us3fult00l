@@ -82,6 +82,25 @@ _ENTRY_POINT_DOMAINS: dict[str, str] = {
 _VALID_PROFILES = frozenset({"black_box", "gray_box", "white_box", "hybrid"})
 
 
+def preferred_entry_point_for_asset(
+    asset_type: str,
+    matched_entry_points: Sequence[str],
+    declared_entry_points: Sequence[str] = (),
+) -> str:
+    """Choose the most specific declared entry point for one asset type."""
+    matched = set(matched_entry_points)
+    if not matched:
+        return ""
+    aliases = _ENTRY_POINT_ALIASES.get(asset_type.strip().lower(), ())
+    for value in aliases:
+        if value in matched:
+            return value
+    for value in declared_entry_points:
+        if value in matched:
+            return value
+    return sorted(matched)[0]
+
+
 def describe_operation_prerequisites(
     operation: Mapping[str, object],
 ) -> dict[str, list[dict[str, object]]]:
