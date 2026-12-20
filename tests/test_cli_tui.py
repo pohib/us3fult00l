@@ -5685,6 +5685,9 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
             app._select_campaign_discovery_action(action_id)
             assert app.query_one("#campaign-discovery-open", Button).disabled is False
             assert app.selected_campaign_discovery_action_id == action_id
+            app._refresh_campaign_discovery()
+            assert app.selected_campaign_discovery_action_id == action_id
+            assert app.query_one("#campaign-discovery-open", Button).disabled is False
             app._open_selected_campaign_discovery_action()
             assert app.query_one("#planner-operation", Select).value == (
                 "network.service_inventory"
