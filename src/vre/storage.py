@@ -4853,14 +4853,15 @@ def record_core_operation_refresh_event(
 
 
 def list_engagement_core_operation_refreshes(
-    engagement_id: str, *, limit: int = 20
+    engagement_id: str, *, limit: int = 200
 ) -> list[dict[str, object]]:
-    """List append-only Worker-triggered Core planner refresh events for one Engagement."""
+    """List Worker planner refresh events with their authoritative Task attempt state."""
     bounded_limit = max(1, min(limit, 200))
     with _connect() as connection:
         rows = connection.execute(
             "SELECT e.event_id, e.task_id, e.event_type, e.actor, e.payload_json, "
-            "e.created_at FROM task_events e "
+            "e.created_at, t.task_type, t.status AS task_status, t.attempt AS task_attempt "
+            "FROM task_events e "
             "JOIN tasks t ON t.task_id = e.task_id "
             "WHERE t.engagement_id = ? AND e.event_type IN "
             "('core_operation_candidates_refreshed', "
@@ -4876,6 +4877,9 @@ def list_engagement_core_operation_refreshes(
             "actor": row["actor"],
             "payload": _json_load(row["payload_json"]),
             "created_at": row["created_at"],
+            "task_type": row["task_type"],
+            "task_status": row["task_status"],
+            "task_attempt": row["task_attempt"],
         }
         for row in rows
     ]
