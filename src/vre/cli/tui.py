@@ -10318,6 +10318,7 @@ class OperatorWorkspaceApp(App[None]):
         )
 
     def _refresh_campaign_discovery(self) -> None:
+        previous_selection = self.selected_campaign_discovery_action_id
         coverage_table = self.query_one("#campaign-discovery-coverage-table", DataTable)
         actions_table = self.query_one("#campaign-discovery-actions-table", DataTable)
         details = self.query_one("#campaign-discovery-details", Static)
@@ -10419,11 +10420,18 @@ class OperatorWorkspaceApp(App[None]):
                 str(item["operation_id"]),
                 key=action_id,
             )
-        details.update(
-            self._tr(
-                "Select a candidate to inspect evidence and open it in Core Planner."
+        if previous_selection in self._campaign_discovery_actions_by_id:
+            self._select_campaign_discovery_action(previous_selection)
+            actions_table.move_cursor(row=next(
+                index for index, key in enumerate(actions_table.rows)
+                if str(key) == previous_selection
+            ))
+        else:
+            details.update(
+                self._tr(
+                    "Select a candidate to inspect evidence and open it in Core Planner."
+                )
             )
-        )
         self._set_notice(self._tr("Campaign discovery refreshed."))
 
     def _select_campaign_discovery_action(self, action_id: str) -> None:
