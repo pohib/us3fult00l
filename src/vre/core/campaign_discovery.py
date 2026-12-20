@@ -131,10 +131,10 @@ def build_campaign_discovery_snapshot(
             declared_entry_points = tuple(
                 str(value) for value in operation.get("entry_points", [])
             )
-            preferred_entry_point = next(
-                (value for value in declared_entry_points if value in matched),
-                matched[0] if matched else "",
-            )
+            # Preserve the asset-to-entry-point mapping's preference order.
+            # Registry order is generic (for example network_target before ip)
+            # and must not override a more precise discovered asset type.
+            preferred_entry_point = matched[0] if matched else ""
             context: dict[str, Any] = {
                 "entry_point": preferred_entry_point,
                 "asset_id": node.asset_id,
