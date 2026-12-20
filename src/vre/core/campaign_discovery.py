@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from vre.core.attack_surface import build_attack_surface_map
+from vre.core.discovery import describe_operation_prerequisites
 from vre.core.operations import build_campaign_operation_candidates, list_core_operations
 from vre.core.surface_workflows import build_surface_workflow_registry
 
@@ -249,21 +250,9 @@ def build_campaign_discovery_snapshot(
                 value for value in operation.get("prerequisites", [])
                 if isinstance(value, Mapping)
             ]
-            required_inputs = [
-                {
-                    "key": str(value.get("key") or ""),
-                    "description": str(value.get("description") or ""),
-                    "asset_types": list(value.get("asset_types") or []),
-                }
-                for value in requirements if value.get("kind") == "input"
-            ]
-            required_evidence = [
-                {
-                    "key": str(value.get("key") or ""),
-                    "description": str(value.get("description") or ""),
-                }
-                for value in requirements if value.get("kind") == "evidence"
-            ]
+            prerequisite_summary = describe_operation_prerequisites(operation)
+            required_inputs = prerequisite_summary["required_inputs"]
+            required_evidence = prerequisite_summary["required_evidence"]
             action_inputs = inputs_by_asset_operation.get(
                 (node.asset_id, operation_id),
                 {"entry_point": matched[0] if matched else ""},

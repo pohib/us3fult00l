@@ -82,6 +82,40 @@ _ENTRY_POINT_DOMAINS: dict[str, str] = {
 _VALID_PROFILES = frozenset({"black_box", "gray_box", "white_box", "hybrid"})
 
 
+def describe_operation_prerequisites(
+    operation: Mapping[str, object],
+) -> dict[str, list[dict[str, object]]]:
+    """Project declared operation prerequisites into operator-facing requests.
+
+    This is metadata only: it identifies what the Planner must collect or
+    verify, without treating caller claims as trusted Evidence.
+    """
+    required_inputs: list[dict[str, object]] = []
+    required_evidence: list[dict[str, object]] = []
+    for prerequisite in operation.get("prerequisites", ()):
+        if not isinstance(prerequisite, Mapping):
+            continue
+        kind = str(prerequisite.get("kind") or "")
+        item = {
+            "key": str(prerequisite.get("key") or ""),
+            "description": str(prerequisite.get("description") or ""),
+        }
+        if kind == "input":
+            item["asset_types"] = list(prerequisite.get("asset_types") or ())
+            required_inputs.append(item)
+        elif kind == "evidence":
+            item["providers"] = list(prerequisite.get("providers") or ())
+            required_evidence.append(item)
+    return {
+        "required_inputs": required_inputs,
+        "required_evidence": required_evidence,
+        "expected_evidence": [
+            {"key": str(key), "description": "Expected output of this operation."}
+            for key in operation.get("expected_evidence", ())
+        ],
+    }
+
+
 def build_assessment_discovery_plan(
     *,
     entry_point_type: str,
@@ -112,12 +146,22 @@ def build_assessment_discovery_plan(
             continue
         profiles = tuple(operation.get("assessment_profiles", ()))
         compatible = profile in profiles
+        prerequisites = describe_operation_prerequisites(operation)
         candidates.append({
             "operation_id": operation.get("operation_id"),
             "title": operation.get("title"),
             "domain": operation.get("domain"),
             "phase": operation.get("phase"),
             "matched_entry_points": matched,
+            **prerequisites,
+            "operator_input_requests": [
+                {"kind": "input", **item}
+                for item in prerequisites["required_inputs"]
+            ],
+            "evidence_requests": [
+                {"kind": "evidence", **item}
+                for item in prerequisites["required_evidence"]
+            ],
             "status": "candidate" if compatible else "profile_incompatible",
             "assessment_profile": profile,
             "automatic_execution": False,

@@ -115,3 +115,24 @@ def test_invalid_profile_and_empty_entry_point_are_rejected() -> None:
         )
     with pytest.raises(ValueError, match="Entry-point type"):
         build_assessment_discovery_plan(entry_point_type=" ")
+
+
+def test_discovery_exposes_operator_input_and_evidence_requests_from_registry() -> None:
+    plan = build_assessment_discovery_plan(entry_point_type="source_repository")
+    dependency = next(
+        item for item in plan["candidates"]
+        if item["operation_id"] == "source.dependency_review"
+    )
+    assert dependency["required_evidence"]
+    assert dependency["evidence_requests"][0]["kind"] == "evidence"
+    assert dependency["evidence_requests"][0]["providers"] == ["source.sbom_import"]
+
+    web = build_assessment_discovery_plan(entry_point_type="url")
+    endpoint = next(
+        item for item in web["candidates"]
+        if item["operation_id"] == "web.endpoint_inventory"
+    )
+    assert endpoint["required_inputs"][0]["key"] == "base_url"
+    assert endpoint["operator_input_requests"][0]["kind"] == "input"
+    assert endpoint["expected_evidence"]
+    assert endpoint["automatic_execution"] is False
