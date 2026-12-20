@@ -5910,3 +5910,42 @@ def test_tui_worker_feedback_shows_branch_dependencies_and_opens_planner(tmp_pat
             assert task_event_calls == []
 
     asyncio.run(scenario())
+
+
+def test_tui_worker_completion_refreshes_campaign_discovery(tmp_path) -> None:
+    project = SimpleNamespace(
+        project_id="worker-refresh-project",
+        name="Worker refresh",
+        status="active",
+        description="",
+    )
+    engagement_id = "00000000-0000-0000-0000-000000000121"
+    engagement = SimpleNamespace(
+        engagement_id=engagement_id,
+        project_id=project.project_id,
+        name="Worker refresh campaign",
+        status="active",
+        objective="",
+        assessment_profile="black_box",
+        operating_mode="manual",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+    )
+    context = _ContextService({"worker-refresh-project": project})
+    context.project = project
+    context.engagement = engagement
+    app = OperatorWorkspaceApp(
+        context_service=context,
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        worker_once_runner=lambda _engagement_id: True,
+    )
+    calls = []
+    app._refresh_tasks = lambda: calls.append("tasks")
+    app._refresh_campaign_discovery = lambda: calls.append("discovery")
+
+    async def scenario() -> None:
+        async with app.run_test(size=(140, 50)):
+            await app._run_worker_once()
+            assert calls == ["tasks", "discovery"]
+
+    asyncio.run(scenario())
