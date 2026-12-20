@@ -5750,6 +5750,42 @@ def test_tui_poc_context_preview_keeps_explicit_cve_and_cwe_independent(
 
 
 
+def test_tui_assessment_stage_selection_persists_in_shared_context() -> None:
+    project = SimpleNamespace(
+        project_id="stage-project",
+        name="Stage project",
+        status="active",
+        description="",
+    )
+    engagement = SimpleNamespace(
+        engagement_id="stage-engagement",
+        project_id="stage-project",
+        name="Stage campaign",
+        status="active",
+        objective="",
+        assessment_profile="gray_box",
+        operating_mode="assisted",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+    )
+    context = _ContextService({"stage-project": project})
+    context.project = project
+    context.engagement = engagement
+    app = OperatorWorkspaceApp(context_service=context)
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)):
+            app._select_assessment_stage("vulnerability_research")
+            assert context.stage_id == "vulnerability_research"
+            assert app.selected_assessment_stage_id == "vulnerability_research"
+
+        restored_app = OperatorWorkspaceApp(context_service=context)
+        async with restored_app.run_test(size=(160, 60)):
+            assert restored_app.selected_assessment_stage_id == "vulnerability_research"
+
+    asyncio.run(scenario())
+
+
 def test_tui_planner_can_refresh_and_return_to_campaign_discovery() -> None:
     app = OperatorWorkspaceApp(context_service=_ContextService())
     calls = []
