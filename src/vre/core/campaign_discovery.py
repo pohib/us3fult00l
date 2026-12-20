@@ -17,7 +17,11 @@ from vre.core.discovery import (
     describe_operation_prerequisites,
     preferred_entry_point_for_asset,
 )
-from vre.core.operations import build_campaign_operation_candidates, list_core_operations
+from vre.core.operations import (
+    build_campaign_operation_candidates,
+    build_operation_plan,
+    list_core_operations,
+)
 from vre.core.surface_workflows import build_surface_workflow_registry
 
 
@@ -164,20 +168,23 @@ def build_worker_feedback_candidates(
             feedback_inputs = {"entry_point": entry_point}
             feedback_plan_candidate: Mapping[str, Any] | None = None
             if engagement is not None:
-                refreshed = build_campaign_operation_candidates(
+                current_plan = build_operation_plan(
                     engagement=engagement,
-                    inputs_by_operation={operation_id: feedback_inputs},
+                    operation_id=operation_id,
+                    entry_point=entry_point,
+                    inputs=feedback_inputs,
                     verified_evidence=verified_evidence,
                 )
-                feedback_plan_candidate = next(
-                    (
-                        item for item in refreshed.get("candidates", [])
-                        if isinstance(item, Mapping)
-                        and item.get("operation_id") == operation_id
-                        and item.get("context_key") == _context_key(feedback_inputs)
+                feedback_plan_candidate = {
+                    "status": current_plan.get("status", "not_evaluated"),
+                    "missing_prerequisites": current_plan.get(
+                        "missing_prerequisites", []
                     ),
-                    None,
-                )
+                    "operator_input_requests": current_plan.get(
+                        "operator_input_requests", []
+                    ),
+                    "plan": current_plan,
+                }
             feedback_plan = (
                 feedback_plan_candidate.get("plan", {})
                 if isinstance(feedback_plan_candidate, Mapping)
@@ -342,20 +349,23 @@ def build_worker_feedback_candidates(
             branch_inputs = {"entry_point": branch_entry_point}
             branch_plan_candidate: Mapping[str, Any] | None = None
             if engagement is not None:
-                refreshed = build_campaign_operation_candidates(
+                current_plan = build_operation_plan(
                     engagement=engagement,
-                    inputs_by_operation={branch_operation_id: branch_inputs},
+                    operation_id=branch_operation_id,
+                    entry_point=branch_entry_point,
+                    inputs=branch_inputs,
                     verified_evidence=verified_evidence,
                 )
-                branch_plan_candidate = next(
-                    (
-                        item for item in refreshed.get("candidates", [])
-                        if isinstance(item, Mapping)
-                        and item.get("operation_id") == branch_operation_id
-                        and item.get("context_key") == _context_key(branch_inputs)
+                branch_plan_candidate = {
+                    "status": current_plan.get("status", "not_evaluated"),
+                    "missing_prerequisites": current_plan.get(
+                        "missing_prerequisites", []
                     ),
-                    None,
-                )
+                    "operator_input_requests": current_plan.get(
+                        "operator_input_requests", []
+                    ),
+                    "plan": current_plan,
+                }
             refreshed_plan = (
                 branch_plan_candidate.get("plan", {})
                 if isinstance(branch_plan_candidate, Mapping)
