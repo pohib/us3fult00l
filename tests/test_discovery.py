@@ -136,3 +136,18 @@ def test_discovery_exposes_operator_input_and_evidence_requests_from_registry() 
     assert endpoint["operator_input_requests"][0]["kind"] == "input"
     assert endpoint["expected_evidence"]
     assert endpoint["automatic_execution"] is False
+
+
+def test_preferred_entry_point_uses_asset_specific_alias_priority() -> None:
+    from vre.core.discovery import preferred_entry_point_for_asset
+
+    assert preferred_entry_point_for_asset(
+        "ip_address", ["network_target", "ip"], ["network_target", "ip"]
+    ) == "ip"
+    assert preferred_entry_point_for_asset(
+        "web_api", ["graphql_schema", "openapi_schema", "web_url"],
+        ["web_url", "openapi_schema", "graphql_schema"],
+    ) == "web_url"
+    assert preferred_entry_point_for_asset(
+        "future_asset", ["z", "a"], ["z", "a"]
+    ) == "a"
