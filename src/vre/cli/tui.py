@@ -10451,6 +10451,12 @@ class OperatorWorkspaceApp(App[None]):
         self._open_selected_stage_operation()
         matched = action.get("matched_entry_points", [])
         if matched:
+            # Scope this Planner selector to the exact entry points that
+            # produced the selected asset candidate. Do not reuse stale
+            # candidates from a previous manual discovery interaction.
+            self._discovery_entry_points[operation_id] = tuple(
+                str(value) for value in matched
+            )
             entry_point = str(
                 action.get("inputs", {}).get("entry_point") or matched[0]
             )
