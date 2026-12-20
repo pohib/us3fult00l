@@ -168,23 +168,27 @@ def build_worker_feedback_candidates(
             feedback_inputs = {"entry_point": entry_point}
             feedback_plan_candidate: Mapping[str, Any] | None = None
             if engagement is not None:
-                current_plan = build_operation_plan(
-                    engagement=engagement,
-                    operation_id=operation_id,
-                    entry_point=entry_point,
-                    inputs=feedback_inputs,
-                    verified_evidence=verified_evidence,
-                )
-                feedback_plan_candidate = {
-                    "status": current_plan.get("status", "not_evaluated"),
-                    "missing_prerequisites": current_plan.get(
-                        "missing_prerequisites", []
-                    ),
-                    "operator_input_requests": current_plan.get(
-                        "operator_input_requests", []
-                    ),
-                    "plan": current_plan,
-                }
+                try:
+                    current_plan = build_operation_plan(
+                        engagement=engagement,
+                        operation_id=operation_id,
+                        entry_point=entry_point,
+                        inputs=feedback_inputs,
+                        verified_evidence=verified_evidence,
+                    )
+                except ValueError:
+                    current_plan = None
+                if current_plan is not None:
+                    feedback_plan_candidate = {
+                        "status": current_plan.get("status", "not_evaluated"),
+                        "missing_prerequisites": current_plan.get(
+                            "missing_prerequisites", []
+                        ),
+                        "operator_input_requests": current_plan.get(
+                            "operator_input_requests", []
+                        ),
+                        "plan": current_plan,
+                    }
             feedback_plan = (
                 feedback_plan_candidate.get("plan", {})
                 if isinstance(feedback_plan_candidate, Mapping)
@@ -349,23 +353,27 @@ def build_worker_feedback_candidates(
             branch_inputs = {"entry_point": branch_entry_point}
             branch_plan_candidate: Mapping[str, Any] | None = None
             if engagement is not None:
-                current_plan = build_operation_plan(
-                    engagement=engagement,
-                    operation_id=branch_operation_id,
-                    entry_point=branch_entry_point,
-                    inputs=branch_inputs,
-                    verified_evidence=verified_evidence,
-                )
-                branch_plan_candidate = {
-                    "status": current_plan.get("status", "not_evaluated"),
-                    "missing_prerequisites": current_plan.get(
-                        "missing_prerequisites", []
-                    ),
-                    "operator_input_requests": current_plan.get(
-                        "operator_input_requests", []
-                    ),
-                    "plan": current_plan,
-                }
+                try:
+                    current_plan = build_operation_plan(
+                        engagement=engagement,
+                        operation_id=branch_operation_id,
+                        entry_point=branch_entry_point,
+                        inputs=branch_inputs,
+                        verified_evidence=verified_evidence,
+                    )
+                except ValueError:
+                    current_plan = None
+                if current_plan is not None:
+                    branch_plan_candidate = {
+                        "status": current_plan.get("status", "not_evaluated"),
+                        "missing_prerequisites": current_plan.get(
+                            "missing_prerequisites", []
+                        ),
+                        "operator_input_requests": current_plan.get(
+                            "operator_input_requests", []
+                        ),
+                        "plan": current_plan,
+                    }
             refreshed_plan = (
                 branch_plan_candidate.get("plan", {})
                 if isinstance(branch_plan_candidate, Mapping)
