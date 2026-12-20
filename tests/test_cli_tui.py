@@ -5721,6 +5721,26 @@ def test_tui_poc_context_preview_keeps_explicit_cve_and_cwe_independent(
     asyncio.run(scenario())
 
 
+
+def test_tui_planner_can_refresh_and_return_to_campaign_discovery() -> None:
+    app = OperatorWorkspaceApp(context_service=_ContextService())
+    calls = []
+    app._refresh_campaign_operation_candidates = lambda: calls.append("planner")
+    app._refresh_campaign_discovery = lambda: calls.append("discovery")
+    app.action_show_attack_graph = lambda: calls.append("return")
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)) as pilot:
+            app._show_view("planner")
+            await pilot.click("#planner-campaign-refresh")
+            assert calls == ["planner", "discovery"]
+            await pilot.click("#planner-discovery-return")
+            assert calls == ["planner", "discovery", "return"]
+
+    asyncio.run(scenario())
+
+
+
 def test_tui_worker_feedback_shows_branch_dependencies_and_opens_planner(tmp_path) -> None:
     project = SimpleNamespace(
         project_id="feedback-project",
