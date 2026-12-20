@@ -195,6 +195,7 @@ def build_worker_feedback_candidates(
                 and isinstance(feedback_plan_candidate.get("plan"), Mapping)
                 else {}
             )
+            forward_candidates = list(candidate.get("forward_candidates", []))
             if isinstance(feedback_plan_candidate, Mapping):
                 refreshed_missing = list(
                     feedback_plan_candidate.get("missing_prerequisites", [])
@@ -205,6 +206,15 @@ def build_worker_feedback_candidates(
                     if isinstance(item, Mapping) and item.get("key")
                 }
                 current_suggested = feedback_plan.get("suggested_branches", [])
+                if isinstance(current_suggested, Sequence) and not isinstance(
+                    current_suggested, (str, bytes, bytearray)
+                ):
+                    branches = list(current_suggested)
+                current_forward = feedback_plan.get("forward_candidates", [])
+                if isinstance(current_forward, Sequence) and not isinstance(
+                    current_forward, (str, bytes, bytearray)
+                ):
+                    forward_candidates = list(current_forward)
                 current_providers = {
                     str(branch.get("operation", {}).get("operation_id")):
                     branch.get("operation", {})
@@ -280,7 +290,7 @@ def build_worker_feedback_candidates(
                     else list(candidate.get("operator_input_requests", []))
                 ),
                 "suggested_branches": list(branches) if isinstance(branches, Sequence) else [],
-                "forward_candidates": list(candidate.get("forward_candidates", [])),
+                "forward_candidates": forward_candidates,
                 "verified_evidence": list(feedback_plan.get("verified_evidence", []))
                 if isinstance(feedback_plan, Mapping) else [],
                 "evidence_refs": [],
@@ -390,14 +400,48 @@ def build_worker_feedback_candidates(
                 for item in refreshed_plan.get("verified_evidence", [])
                 if isinstance(item, Mapping) and item.get("key")
             } if isinstance(refreshed_plan, Mapping) else set()
+            refreshed_suggested = (
+                refreshed_plan.get("suggested_branches", [])
+                if isinstance(refreshed_plan, Mapping) else []
+            )
+            refreshed_providers = {
+                str(branch.get("operation", {}).get("operation_id")):
+                branch.get("operation", {})
+                for branch in refreshed_suggested
+                if isinstance(branch, Mapping)
+                and isinstance(branch.get("operation"), Mapping)
+            } if isinstance(refreshed_suggested, Sequence) else {}
             refreshed_evidence_requests = [
                 {
                     **requirement,
                     "status": (
                         "verified" if requirement.get("key") in refreshed_verified
+                        else "provider_available"
+                        if any(
+                            str(provider_id) in refreshed_providers
+                            for provider_id in requirement.get("providers", [])
+                        )
                         else "operator_evidence_required"
                     ),
-                    "provider_candidates": [],
+                    "provider_candidates": [
+                        {
+                            "operation_id": str(provider_id),
+                            "title": refreshed_providers[str(provider_id)].get("title"),
+                            "phase": refreshed_providers[str(provider_id)].get("phase"),
+                            "missing_inputs": list(
+                                refreshed_providers[str(provider_id)].get(
+                                    "provider_missing_inputs", []
+                                )
+                            ),
+                            "missing_evidence": list(
+                                refreshed_providers[str(provider_id)].get(
+                                    "provider_missing_evidence", []
+                                )
+                            ),
+                        }
+                        for provider_id in requirement.get("providers", [])
+                        if str(provider_id) in refreshed_providers
+                    ],
                 }
                 for requirement in prerequisites["required_evidence"]
             ]
@@ -440,8 +484,10 @@ def build_worker_feedback_candidates(
                 ),
                 "verified_evidence": list(refreshed_plan.get("verified_evidence", []))
                 if isinstance(refreshed_plan, Mapping) else [],
-                "suggested_branches": [],
-                "forward_candidates": [],
+                "suggested_branches": list(refreshed_suggested)
+                if isinstance(refreshed_suggested, Sequence) else [],
+                "forward_candidates": list(refreshed_plan.get("forward_candidates", []))
+                if isinstance(refreshed_plan, Mapping) else [],
                 "requires_operator_selection": True,
                 "planner_review_required": True,
                 "automatic_task_creation": False,
