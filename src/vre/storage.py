@@ -85,7 +85,8 @@ from vre.core.stage_progress import (
     EngagementStageProgress,
     validate_stage_id,
     validate_stage_transition,
-)\nfrom vre.core.tasks import (
+)
+from vre.core.tasks import (
     TaskAction,
     TaskEventRecord,
     TaskRecord,
