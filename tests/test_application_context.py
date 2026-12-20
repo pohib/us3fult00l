@@ -78,6 +78,27 @@ def test_context_service_persists_stage_and_preserves_it_for_same_engagement(tmp
     assert switched.context.stage_id is None
 
 
+def test_context_service_recovers_selection_after_corrupt_context_file(tmp_path) -> None:
+    project = SimpleNamespace(project_id="project-1")
+    engagement = SimpleNamespace(
+        engagement_id="engagement-1", project_id="project-1"
+    )
+    store = WorkspaceContextStore(tmp_path / "workspace-context.json")
+    store.path.write_text("{invalid json", encoding="utf-8")
+    service = WorkspaceContextService(
+        store=store,
+        get_project=lambda _project_id: project,
+        get_engagement=lambda _engagement_id: engagement,
+    )
+
+    selected = service.select("project-1", "engagement-1")
+
+    assert selected.project is project
+    assert selected.engagement is engagement
+    assert selected.context.stage_id is None
+    assert store.load() == WorkspaceContext("project-1", "engagement-1")
+
+
 def test_context_service_rejects_stage_without_current_engagement(tmp_path) -> None:
     project = SimpleNamespace(project_id="project-1")
     store = WorkspaceContextStore(tmp_path / "workspace-context.json")

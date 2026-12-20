@@ -1857,7 +1857,11 @@ The parser computes a canonical JSON SHA-256 for the validated payload. This is 
 - [x] Move persisted context model/store into the application layer.
 - [x] Add shared service for select, restore, stale-reference repair, and clear.
 - [x] Route interactive workspace and `aptt context` commands through the shared service.
+- [x] Persist and restore the selected assessment stage across TUI and CLI Shell with schema-v1 compatibility.
+- [ ] Implement database-backed campaign route progress, stage completion/revisit/skip/repeat, and standalone-work linking.
 - [ ] Add GUI consumption when the Core and CLI operator workflows are ready.
+
+**2026-12-20 implementation boundary:** the local Workspace Context stores the selected stage for cross-interface session resume. It does not claim that a stage is complete, enforce route order, or persist per-stage progress in the Engagement database.
 - [ ] Add name-based selection and context-aware defaults for all applicable CLI operations.
 
 

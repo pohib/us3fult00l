@@ -82,7 +82,13 @@ class WorkspaceContextService:
                 raise ValueError(
                     "Engagement was not found in the selected Project."
                 )
-        previous = self.store.load()
+        # A corrupt local context must not prevent the operator from selecting
+        # a valid Project/Engagement and recovering the workspace.
+        try:
+            previous = self.store.load()
+        except ValueError:
+            self.store.clear()
+            previous = WorkspaceContext()
         selected_engagement_id = engagement.engagement_id if engagement else None
         stage_id = (
             previous.stage_id
