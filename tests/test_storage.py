@@ -3910,6 +3910,9 @@ def test_core_operation_refresh_event_is_append_only_idempotent_and_engagement_s
     )
     assert len(refreshes) == 1
     assert refreshes[0]["payload"]["summary"]["ready_count"] == 2
+    assert refreshes[0]["task_type"] == "network_discovery"
+    assert refreshes[0]["task_status"] == "succeeded"
+    assert refreshes[0]["task_attempt"] == claimed.attempt
 
     other_project = create_project("Other refresh event project")
     other_engagement = create_engagement(
