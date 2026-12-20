@@ -246,10 +246,6 @@ def build_campaign_discovery_snapshot(
                 str(value) for value in item.get("matched_entry_points", [])
             )
             operation = operation_by_id.get(operation_id, {})
-            requirements = [
-                value for value in operation.get("prerequisites", [])
-                if isinstance(value, Mapping)
-            ]
             prerequisite_summary = describe_operation_prerequisites(operation)
             required_inputs = prerequisite_summary["required_inputs"]
             required_evidence = prerequisite_summary["required_evidence"]
