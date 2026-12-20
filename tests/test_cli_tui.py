@@ -5945,6 +5945,9 @@ def test_tui_worker_completion_refreshes_campaign_discovery(tmp_path) -> None:
 
     async def scenario() -> None:
         async with app.run_test(size=(140, 50)):
+            # App startup refreshes the Tasks view before the Worker action.
+            # Isolate calls made by the Worker cycle itself.
+            calls.clear()
             await app._run_worker_once()
             assert calls == ["tasks", "discovery"]
 
