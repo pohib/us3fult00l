@@ -749,6 +749,7 @@ def build_campaign_discovery_snapshot(
                         ),
                     }
                     for provider_id in requirement.get("providers", [])
+                    if str(provider_id) in branch_by_operation
                 ]
                 evidence_requests.append({
                     **requirement,
