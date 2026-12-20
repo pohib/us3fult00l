@@ -7890,9 +7890,13 @@ class OperatorWorkspaceApp(App[None]):
 
             self.query_one("#tasks-worker-run-once", Button).disabled = self._worker_run_active
             tasks = self.task_loader(engagement_id, limit=200)
+            task_statuses = [
+                (task, str(getattr(task.status, "value", task.status)))
+                for task in tasks
+            ]
             counts = {status.value: 0 for status in TaskStatus}
-            for task in tasks:
-                counts[task.status.value] = counts.get(task.status.value, 0) + 1
+            for _task, status_value in task_statuses:
+                counts[status_value] = counts.get(status_value, 0) + 1
             self.query_one("#tasks-overview", Static).update(
                 f"{self._tr('Queue overview')} · {len(tasks)}\n"
                 + "  ".join(
@@ -7902,14 +7906,15 @@ class OperatorWorkspaceApp(App[None]):
             )
             filter_value = self.query_one("#tasks-status-filter", Select).value
             visible_tasks = [
-                task for task in tasks
+                (task, status_value)
+                for task, status_value in task_statuses
                 if filter_value in (Select.NULL, "all")
-                or task.status.value == str(filter_value)
+                or status_value == str(filter_value)
             ]
             options = [
                 (f"P{getattr(task, 'priority', 50)} · {task.task_type} · {task.target} · "
-                 f"{self._tr(task.status.value)} · #{task.attempt}", task.task_id)
-                for task in visible_tasks
+                 f"{self._tr(status_value)} · #{task.attempt}", task.task_id)
+                for task, status_value in visible_tasks
             ]
             self._set_select_options_preserving_value(select, options)
             if options:
