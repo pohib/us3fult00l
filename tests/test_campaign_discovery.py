@@ -301,6 +301,76 @@ def test_campaign_discovery_explains_missing_evidence_provider_and_inputs() -> N
     assert action["automatic_execution"] is False
 
 
+
+def test_worker_feedback_branches_are_replanned_against_current_evidence() -> None:
+    from vre.core.campaign_discovery import build_worker_feedback_candidates
+    from vre.core.operations import build_campaign_operation_candidates
+
+    task_id = "task-00000000-0000-0000-0000-000000000099"
+    engagement = {
+        "engagement_id": ENGAGEMENT,
+        "assessment_profile": "black_box",
+        "operating_mode": "manual",
+        "execution_impact_profile": "passive",
+        "scope_mode": "scoped",
+    }
+    event = {
+        "task_id": task_id,
+        "event_type": "core_operation_candidates_refreshed",
+        "payload": {
+            "engagement_id": ENGAGEMENT,
+            "source_task_id": task_id,
+            "source_attempt": 1,
+            "source_plan_id": "plan-00000000-0000-0000-0000-000000000099",
+            "source_plan_sha256": "c" * 64,
+            "status": "completed",
+            "candidates": [{
+                "candidate_key": "source-follow-up",
+                "operation_id": "source.dependency_review",
+                "entry_point": "source_repository",
+                "phase": "vulnerability_research",
+                "status": "needs_prerequisites",
+                "suggested_branches": [{
+                    "branch_type": "backward",
+                    "operation": {
+                        "operation_id": "source.sbom_import",
+                        "provider_missing_inputs": ["stale.input.from.worker"],
+                        "provider_missing_evidence": ["stale.evidence.from.worker"],
+                    },
+                }],
+            }],
+        },
+    }
+    verified = {}
+    actions = build_worker_feedback_candidates(
+        engagement_id=ENGAGEMENT,
+        events=[event],
+        engagement=engagement,
+        verified_evidence=verified,
+    )
+    branch = next(item for item in actions if item["kind"] == "worker_feedback_branch")
+    expected = build_campaign_operation_candidates(
+        engagement=engagement,
+        inputs_by_operation={
+            "source.sbom_import": {"entry_point": branch["inputs"]["entry_point"]}
+        },
+        verified_evidence=verified,
+    )
+    expected_branch = next(
+        item for item in expected["candidates"]
+        if item["operation_id"] == "source.sbom_import"
+        and item["entry_point"] == branch["inputs"]["entry_point"]
+    )
+
+    assert branch["planner_status"] == expected_branch["status"]
+    assert branch["missing_prerequisites"] == expected_branch["missing_prerequisites"]
+    assert branch["verified_evidence"] == expected_branch["plan"]["verified_evidence"]
+    assert "stale.input.from.worker" not in str(branch["missing_prerequisites"])
+    assert "stale.evidence.from.worker" not in str(branch["evidence_requests"])
+    assert branch["automatic_task_creation"] is False
+    assert branch["automatic_execution"] is False
+
+
 def test_worker_feedback_events_become_reviewable_campaign_follow_ups() -> None:
     from vre.core.campaign_discovery import build_worker_feedback_candidates
 
