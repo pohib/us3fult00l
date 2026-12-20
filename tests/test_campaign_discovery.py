@@ -522,3 +522,43 @@ def test_campaign_discovery_does_not_advertise_unavailable_evidence_providers() 
 
     assert request["status"] == "operator_evidence_required"
     assert request["provider_candidates"] == []
+
+
+def test_worker_feedback_does_not_invent_missing_evidence_providers() -> None:
+    from vre.core.campaign_discovery import build_worker_feedback_candidates
+
+    task_id = "task-00000000-0000-0000-0000-000000000131"
+    actions = build_worker_feedback_candidates(
+        engagement_id=ENGAGEMENT,
+        events=[{
+            "task_id": task_id,
+            "event_type": "core_operation_candidates_refreshed",
+            "payload": {
+                "engagement_id": ENGAGEMENT,
+                "source_task_id": task_id,
+                "source_attempt": 1,
+                "source_plan_id": "plan-00000000-0000-0000-0000-000000000131",
+                "source_plan_sha256": "d" * 64,
+                "status": "completed",
+                "candidates": [{
+                    "candidate_key": "source-follow-up-no-provider",
+                    "operation_id": "source.dependency_review",
+                    "entry_point": "source_repository",
+                    "phase": "vulnerability_research",
+                    "status": "needs_prerequisites",
+                    "suggested_branches": [],
+                    "forward_candidates": [],
+                }],
+            },
+        }],
+    )
+    action = next(
+        item for item in actions if item["kind"] == "worker_feedback_candidate"
+    )
+    request = next(
+        item for item in action["evidence_requests"]
+        if item["key"] == "source.components"
+    )
+
+    assert request["status"] == "operator_evidence_required"
+    assert request["provider_candidates"] == []
