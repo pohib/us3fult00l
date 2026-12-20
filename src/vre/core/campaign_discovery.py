@@ -61,6 +61,8 @@ def build_worker_feedback_candidates(
     events: Sequence[Mapping[str, object]],
     registry: Sequence[Mapping[str, object]] | None = None,
     current_attempts: Mapping[str, int] | None = None,
+    engagement: Mapping[str, Any] | None = None,
+    verified_evidence: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> list[dict[str, object]]:
     """Project immutable refresh events into reviewable actions.
 
@@ -252,6 +254,50 @@ def build_worker_feedback_candidates(
                     *({"kind": "input", "key": str(key)} for key in missing_inputs),
                     *({"kind": "evidence", "key": str(key)} for key in missing_evidence),
                 ]
+            branch_inputs = {"entry_point": branch_entry_point}
+            branch_plan_candidate: Mapping[str, Any] | None = None
+            if engagement is not None:
+                refreshed = build_campaign_operation_candidates(
+                    engagement=engagement,
+                    inputs_by_operation={branch_operation_id: branch_inputs},
+                    verified_evidence=verified_evidence,
+                )
+                branch_plan_candidate = next(
+                    (
+                        item for item in refreshed.get("candidates", [])
+                        if isinstance(item, Mapping)
+                        and item.get("operation_id") == branch_operation_id
+                        and item.get("context_key") == _context_key(branch_inputs)
+                    ),
+                    None,
+                )
+            refreshed_plan = (
+                branch_plan_candidate.get("plan", {})
+                if isinstance(branch_plan_candidate, Mapping)
+                and isinstance(branch_plan_candidate.get("plan"), Mapping)
+                else {}
+            )
+            refreshed_missing = (
+                list(branch_plan_candidate.get("missing_prerequisites", []))
+                if isinstance(branch_plan_candidate, Mapping)
+                else missing_prerequisites
+            )
+            refreshed_verified = {
+                str(item.get("key"))
+                for item in refreshed_plan.get("verified_evidence", [])
+                if isinstance(item, Mapping) and item.get("key")
+            } if isinstance(refreshed_plan, Mapping) else set()
+            refreshed_evidence_requests = [
+                {
+                    **requirement,
+                    "status": (
+                        "verified" if requirement.get("key") in refreshed_verified
+                        else "operator_evidence_required"
+                    ),
+                    "provider_candidates": [],
+                }
+                for requirement in prerequisites["required_evidence"]
+            ]
             branch_action_id = _stable_id(
                 str(parent.get("action_id") or ""),
                 branch_type,
@@ -273,21 +319,24 @@ def build_worker_feedback_candidates(
                     "Select it to re-evaluate its own prerequisites and Evidence."
                 ),
                 "matched_entry_points": [branch_entry_point],
-                "inputs": {"entry_point": branch_entry_point},
+                "inputs": branch_inputs,
                 "required_inputs": prerequisites["required_inputs"],
                 "required_evidence": prerequisites["required_evidence"],
-                "evidence_requests": [
-                    {
-                        **requirement,
-                        "status": "operator_evidence_required",
-                        "provider_candidates": [],
-                    }
-                    for requirement in prerequisites["required_evidence"]
-                ],
+                "evidence_requests": refreshed_evidence_requests,
                 "expected_evidence": list(branch_operation.get("expected_evidence", [])),
-                "planner_status": "not_evaluated",
-                "missing_prerequisites": missing_prerequisites,
-                "operator_input_requests": prerequisites["required_inputs"],
+                "planner_status": (
+                    branch_plan_candidate.get("status", "not_evaluated")
+                    if isinstance(branch_plan_candidate, Mapping)
+                    else "not_evaluated"
+                ),
+                "missing_prerequisites": refreshed_missing,
+                "operator_input_requests": (
+                    list(branch_plan_candidate.get("operator_input_requests", []))
+                    if isinstance(branch_plan_candidate, Mapping)
+                    else prerequisites["required_inputs"]
+                ),
+                "verified_evidence": list(refreshed_plan.get("verified_evidence", []))
+                if isinstance(refreshed_plan, Mapping) else [],
                 "suggested_branches": [],
                 "forward_candidates": [],
                 "requires_operator_selection": True,
@@ -628,6 +677,8 @@ def build_campaign_discovery_snapshot(
         engagement_id=engagement_id,
         events=worker_feedback_events,
         registry=operation_records,
+        engagement=engagement,
+        verified_evidence=verified_evidence,
     )
     context_bound_evidence_categories = sorted({
         str(record.get("key"))
