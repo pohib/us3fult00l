@@ -79,7 +79,13 @@ from vre.core.scope import (
     evaluate_scope,
     evaluate_unscoped_scope,
 )
-from vre.core.stage_progress import (\n    ASSESSMENT_STAGE_IDS,\n    EngagementStageEvent,\n    EngagementStageProgress,\n    validate_stage_id,\n    validate_stage_transition,\n)\nfrom vre.core.tasks import (
+from vre.core.stage_progress import (
+    ASSESSMENT_STAGE_IDS,
+    EngagementStageEvent,
+    EngagementStageProgress,
+    validate_stage_id,
+    validate_stage_transition,
+)\nfrom vre.core.tasks import (
     TaskAction,
     TaskEventRecord,
     TaskRecord,
