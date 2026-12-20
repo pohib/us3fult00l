@@ -10454,6 +10454,42 @@ class OperatorWorkspaceApp(App[None]):
             for item in action.get("missing_prerequisites", [])
         ]
         expected_lines = [str(item) for item in action.get("expected_evidence", [])]
+        branch_lines = []
+        seen_branches = set()
+        for branch in action.get("suggested_branches", []):
+            if not isinstance(branch, dict):
+                continue
+            operation = branch.get("operation", {})
+            if not isinstance(operation, dict):
+                continue
+            operation_id = str(operation.get("operation_id") or "")
+            if not operation_id or operation_id in seen_branches:
+                continue
+            seen_branches.add(operation_id)
+            branch_type = str(branch.get("branch_type") or "related")
+            missing_inputs = ", ".join(
+                map(str, operation.get("provider_missing_inputs", []))
+            ) or self._tr("none")
+            missing_evidence = ", ".join(
+                map(str, operation.get("provider_missing_evidence", []))
+            ) or self._tr("none")
+            branch_lines.append(
+                f"{branch_type}: {operation_id} · {operation.get('title') or ''} "
+                f"({operation.get('phase') or '—'}) · "
+                f"{self._tr('missing inputs')}: {missing_inputs} · "
+                f"{self._tr('missing evidence')}: {missing_evidence}"
+            )
+        for candidate in action.get("forward_candidates", []):
+            if not isinstance(candidate, dict):
+                continue
+            operation_id = str(candidate.get("operation_id") or "")
+            if not operation_id or operation_id in seen_branches:
+                continue
+            seen_branches.add(operation_id)
+            branch_lines.append(
+                f"forward: {operation_id} · {candidate.get('title') or ''} "
+                f"({candidate.get('phase') or '—'})"
+            )
         worker_feedback = action.get("worker_feedback")
         subject_line = (
             f"{self._tr('Source Task')}: {worker_feedback.get('source_task_id')} "
@@ -10477,6 +10513,7 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Required Evidence')}: {'; '.join(evidence_lines) or '—'}\n"
             f"Missing: {'; '.join(missing_lines) or '—'}\n"
             f"{self._tr('Expected Evidence')}: {', '.join(expected_lines) or '—'}\n"
+            f"{self._tr('Suggested branches')}: {'; '.join(branch_lines) or '—'}\n"
             f"{self._tr('Evidence references')}: "
             f"{', '.join(map(str, evidence_refs)) or '—'}\n"
             f"{self._tr('Planner review required')}: yes"

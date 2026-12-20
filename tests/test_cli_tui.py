@@ -5719,3 +5719,118 @@ def test_tui_poc_context_preview_keeps_explicit_cve_and_cwe_independent(
             assert app._poc_context_preview["cwe"]["ids"] == []
 
     asyncio.run(scenario())
+
+
+def test_tui_worker_feedback_shows_branch_dependencies_and_opens_planner(tmp_path) -> None:
+    project = SimpleNamespace(
+        project_id="feedback-project",
+        name="Feedback project",
+        status="active",
+        description="",
+    )
+    engagement_id = "00000000-0000-0000-0000-000000000101"
+    engagement = SimpleNamespace(
+        engagement_id=engagement_id,
+        project_id=project.project_id,
+        name="Feedback campaign",
+        status="active",
+        objective="",
+        assessment_profile="black_box",
+        operating_mode="manual",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+        model_dump=lambda mode="python": {
+            "engagement_id": engagement_id,
+            "assessment_profile": "black_box",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "passive",
+            "stealth_strategy": {},
+            "stealth_strategy_version": 1,
+        },
+    )
+    context = _ContextService({"feedback-project": project})
+    context.project = project
+    context.engagement = engagement
+    task_id = "task-00000000-0000-0000-0000-000000000101"
+    task = SimpleNamespace(
+        task_id=task_id,
+        status="succeeded",
+        attempt=3,
+        input={"aptt_core_operation": {"operation_id": "source.sbom_import"}},
+    )
+    event = SimpleNamespace(
+        task_id=task_id,
+        event_type="core_operation_candidates_refreshed",
+        payload={
+            "engagement_id": engagement_id,
+            "source_task_id": task_id,
+            "source_attempt": 3,
+            "source_plan_id": "plan-00000000-0000-0000-0000-000000000101",
+            "source_plan_sha256": "b" * 64,
+            "status": "completed",
+            "candidates": [{
+                "candidate_key": "source-follow-up",
+                "operation_id": "source.dependency_review",
+                "title": "Source dependency review",
+                "domain": "source",
+                "phase": "vulnerability_research",
+                "entry_point": "source_repository",
+                "status": "needs_prerequisites",
+                "missing_prerequisites": [
+                    {"kind": "evidence", "key": "source.components"}
+                ],
+                "operator_input_requests": [],
+                "suggested_branches": [{
+                    "branch_type": "backward",
+                    "operation": {
+                        "operation_id": "source.sbom_import",
+                        "title": "Import source inventory",
+                        "phase": "external_reconnaissance",
+                        "provider_missing_inputs": ["source_ref"],
+                        "provider_missing_evidence": [],
+                    },
+                }],
+                "forward_candidates": [{
+                    "operation_id": "source.dependency_review",
+                    "title": "Dependency review",
+                    "phase": "vulnerability_research",
+                }],
+                "expected_evidence": ["source.dependencies"],
+            }],
+        },
+    )
+    app = OperatorWorkspaceApp(
+        context_service=context,
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        asset_loader=lambda _engagement_id: [],
+        engagement_observation_loader=lambda _engagement_id: [],
+        relationship_loader=lambda _engagement_id: [],
+        operation_evidence_resolver=lambda *_args, **_kwargs: {},
+        operation_reviewed_evidence_loader=lambda _engagement_id: {},
+    )
+    app.task_loader = lambda _engagement_id, limit=100: [task]
+    app.task_events_loader = lambda _task_id, limit=200: [event]
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)):
+            app._refresh_campaign_discovery()
+            action_id = next(
+                key for key, item in app._campaign_discovery_actions_by_id.items()
+                if item.get("kind") == "worker_feedback_candidate"
+            )
+            app._select_campaign_discovery_action(action_id)
+            details = app.query_one("#campaign-discovery-details", Static).render().plain
+            assert "backward: source.sbom_import" in details
+            assert "missing inputs: source_ref" in details
+            assert "forward: source.dependency_review" in details
+            app._open_selected_campaign_discovery_action()
+            assert app.query_one("#planner-operation", Select).value == (
+                "source.dependency_review"
+            )
+            assert app.query_one("#planner-entry-point", Select).value == (
+                "source_repository"
+            )
+            assert app.pending_operation_plan is not None
+
+    asyncio.run(scenario())
