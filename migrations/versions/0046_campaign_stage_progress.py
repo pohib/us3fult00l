@@ -75,14 +75,10 @@ def upgrade() -> None:
         "engagement_stage_events", ["engagement_id", "stage_id", "event_id"],
     )
     op.execute(
-        """
-        CREATE FUNCTION prevent_engagement_stage_event_mutation() RETURNS trigger
-        LANGUAGE plpgsql AS $
-        BEGIN
-            RAISE EXCEPTION 'Engagement stage events are append-only';
-        END;
-        $;
-        """
+        "CREATE FUNCTION prevent_engagement_stage_event_mutation() RETURNS trigger "
+        "LANGUAGE plpgsql AS 'BEGIN "
+        "RAISE EXCEPTION ''Engagement stage events are append-only''; "
+        "RETURN OLD; END'"
     )
     op.execute(
         "CREATE TRIGGER engagement_stage_events_append_only "
