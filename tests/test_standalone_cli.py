@@ -154,9 +154,10 @@ def test_cli_stage_progress_uses_active_engagement_and_returns_all_stages(
 
 def test_cli_stage_start_records_explicit_operator_transition(monkeypatch, capsys) -> None:
     from types import SimpleNamespace
+
+    from vre import storage
     from vre.application import context
     from vre.main import run
-    from vre import storage
 
     engagement = SimpleNamespace(
         engagement_id="engagement-00000000-0000-0000-000000000001",
