@@ -152,7 +152,9 @@ def build_worker_feedback_candidates(
             for requirement in prerequisites["required_evidence"]:
                 providers = []
                 for provider_id in requirement.get("providers", []):
-                    provider = branch_by_operation.get(str(provider_id), {})
+                    provider = branch_by_operation.get(str(provider_id))
+                    if provider is None:
+                        continue
                     providers.append({
                         "operation_id": str(provider_id),
                         "title": provider.get("title"),
@@ -160,7 +162,6 @@ def build_worker_feedback_candidates(
                         "missing_inputs": list(provider.get("provider_missing_inputs", [])),
                         "missing_evidence": list(provider.get("provider_missing_evidence", [])),
                     })
-                    if str(provider_id) in branch_by_operation
                 evidence_requests.append({
                     **requirement,
                     "status": "provider_available" if providers else "operator_evidence_required",
