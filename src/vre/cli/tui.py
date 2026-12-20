@@ -10422,10 +10422,6 @@ class OperatorWorkspaceApp(App[None]):
             )
         if previous_selection in self._campaign_discovery_actions_by_id:
             self._select_campaign_discovery_action(previous_selection)
-            actions_table.move_cursor(row=next(
-                index for index, key in enumerate(actions_table.rows)
-                if str(key) == previous_selection
-            ))
         else:
             details.update(
                 self._tr(
