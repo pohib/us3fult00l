@@ -669,6 +669,51 @@ def test_shell_guides_evidence_add_with_human_readable_subject_selection(monkeyp
     assert arguments[arguments.index("--context-json") + 1] == "{}"
 
 
+def test_shell_restores_and_persists_campaign_stage_across_sessions(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from vre.application import context
+    from vre.cli import shell as shell_module
+
+    state = {"stage_id": None}
+    engagement = SimpleNamespace(status="active", engagement_id="engagement-1")
+
+    class FakeContextService:
+        def restore(self):
+            return SimpleNamespace(
+                engagement=engagement,
+                context=SimpleNamespace(stage_id=state["stage_id"]),
+            )
+
+        def select_stage(self, stage_id):
+            state["stage_id"] = stage_id
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, prompt_parts, **_kwargs):
+            prompts.append(prompt_parts)
+            return next(commands)
+
+    monkeypatch.setattr(context, "WorkspaceContextService", FakeContextService)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+
+    prompts = []
+    commands = iter(["stage open reporting", "exit"])
+    shell_module.run_shell(_build_parser(), lambda _args: None)
+    assert state["stage_id"] == "reporting"
+    assert ("class:context", "[reporting]") in prompts[1]
+
+    prompts.clear()
+    commands = iter(["exit"])
+    shell_module.run_shell(_build_parser(), lambda _args: None)
+    assert ("class:context", "[reporting]") in prompts[0]
+
+
 def test_shell_stage_context_is_persisted_in_prompt_until_back(monkeypatch, tmp_path):
     from vre.cli import shell as shell_module
 

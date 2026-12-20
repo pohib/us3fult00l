@@ -73,7 +73,7 @@ The following is already present:
 | Planner | `core/planner.py`, prerequisites, evidence gaps, forward/backward candidates and CWE follow-ups | Evidence-driven multi-domain iterative planning and parallel branches |
 | Worker feedback | `core/operation_feedback.py`, verified result-to-candidate refresh | Follow-up Task creation, policy-aware queueing, deduplication and resume |
 | Task handoff | `core/task_handoff.py`, lineage, source plan/evidence and idempotency | Complete recommendation lifecycle and branch continuation |
-| Campaign workflow | Shared Engagement/Stage context, read-only Campaign discovery snapshot and TUI next-action selection | Persistent stage routing, revisit/skip/repeat/resume and standalone linking |
+| Campaign workflow | Shared Engagement/Stage context, read-only Campaign discovery snapshot, TUI next-action selection, and schema-v2 local persistence/restoration of the selected stage in TUI and CLI Shell | Database-backed stage routing, revisit/skip/repeat, durable campaign progress, and standalone linking |
 
 The M7 roadmap section currently has **29 checked and 80 unchecked acceptance items**. This is checklist progress only, not a weighted implementation percentage.
 

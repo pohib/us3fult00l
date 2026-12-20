@@ -123,6 +123,8 @@ class WorkspaceContextService:
             self.clear()
             return
         self.select(context.project_id, context.engagement_id)
+        if context.stage_id is not None:
+            self.select_stage(context.stage_id)
 
     def clear(self) -> None:
         """Clear the active context from local user configuration."""

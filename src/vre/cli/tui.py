@@ -4928,7 +4928,13 @@ class OperatorWorkspaceApp(App[None]):
         self.active_project = selected.project
         self.active_engagement = selected.engagement
         self.selected_engagement_id = str(selected.engagement.engagement_id)
-        self.selected_assessment_stage_id = "external_reconnaissance"
+        selected_context = getattr(selected, "context", None)
+        selected_stage = getattr(selected_context, "stage_id", None)
+        self.selected_assessment_stage_id = (
+            selected_stage
+            if selected_stage in {item["stage_id"] for item in _ASSESSMENT_STAGES}
+            else "external_reconnaissance"
+        )
         self._update_context_label()
         self._refresh_dashboard()
         self._render_engagement_details(selected.project, selected.engagement)

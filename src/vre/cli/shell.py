@@ -4255,7 +4255,41 @@ def run_shell(
     tree.setdefault("settings", {})
     tree.setdefault("config", None)
     command_names = set(tree)
+    from vre.application.context import WorkspaceContextService
+
+    workspace_context_service = WorkspaceContextService()
     active_stage_id: str | None = None
+
+    def restore_saved_stage() -> str | None:
+        try:
+            restored = workspace_context_service.restore()
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(f"Could not restore saved assessment stage: {exc}")
+            return None
+        engagement = restored.engagement
+        if engagement is None or getattr(engagement, "status", "active") != "active":
+            return None
+        context = getattr(restored, "context", None)
+        stage_id = getattr(context, "stage_id", None)
+        return stage_id if stage_id in _ASSESSMENT_STAGE_IDS else None
+
+    def activate_stage(stage_id: str) -> None:
+        nonlocal active_stage_id
+        active_stage_id = stage_id
+        try:
+            restored = workspace_context_service.restore()
+            engagement = restored.engagement
+            persist_stage = getattr(workspace_context_service, "select_stage", None)
+            if (
+                engagement is not None
+                and getattr(engagement, "status", "active") == "active"
+                and callable(persist_stage)
+            ):
+                persist_stage(stage_id)
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(f"Could not save current assessment stage: {exc}")
+
+    active_stage_id = restore_saved_stage()
     config_home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
     history_file = config_home / "aptt" / "shell_history"
     history_file.parent.mkdir(parents=True, exist_ok=True)
@@ -4296,6 +4330,7 @@ def run_shell(
             return
         if command == "campaign":
             run_shell_action(dispatch, ["campaign", "start"])
+            active_stage_id = restore_saved_stage()
             continue
         if command == "manual" or command.startswith("manual "):
             manual_arguments = shlex.split(command)[1:]
@@ -4338,10 +4373,13 @@ def run_shell(
             if active_stage_id != stage_id:
                 if not run_shell_action(dispatch, ["stages", "open", stage_id]):
                     continue
-                active_stage_id = stage_id
-            run_shell_action(
+                activate_stage(stage_id)
+            if run_shell_action(
                 _guided_manual_operator_mode, stage_id, session, dispatch
-            )
+            ):
+                # Manual entry may have prepared a standalone Engagement after
+                # the stage was opened; persist the stage against that context.
+                activate_stage(stage_id)
             continue
         if command == "settings":
             run_shell_action(_guided_workspace_settings, session, active_stage_id)
@@ -4426,23 +4464,23 @@ def run_shell(
                     run_shell_action(dispatch, ["stages", "list"])
                 elif len(stage_arguments) == 2:
                     if run_shell_action(dispatch, ["stages", "open", stage_arguments[1]]):
-                        active_stage_id = stage_arguments[1]
+                        activate_stage(stage_arguments[1])
                 else:
                     run_shell_action(dispatch, ["stages", *stage_arguments])
                 continue
             if len(stage_arguments) == 2 and stage_arguments[1] in {"activity", "history"}:
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
-                    active_stage_id = stage_arguments[0]
+                    activate_stage(stage_arguments[0])
                     _list_stage_activity(active_stage_id)
                 continue
             if len(stage_arguments) == 2 and stage_arguments[1] == "operations":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
-                    active_stage_id = stage_arguments[0]
+                    activate_stage(stage_arguments[0])
                     _list_stage_operations(active_stage_id)
                 continue
             if len(stage_arguments) == 2 and stage_arguments[1] == "run":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
-                    active_stage_id = stage_arguments[0]
+                    activate_stage(stage_arguments[0])
                     selected_plan: list[str] = []
                     if run_shell_action(
                         _guided_stage_plan, active_stage_id, session, dispatch,
@@ -4460,36 +4498,36 @@ def run_shell(
                             )
             elif len(stage_arguments) == 2 and stage_arguments[1] == "plan":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
-                    active_stage_id = stage_arguments[0]
+                    activate_stage(stage_arguments[0])
                     run_shell_action(_guided_stage_plan, active_stage_id, session, dispatch)
             elif len(stage_arguments) == 2 and stage_arguments[1] == "task":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
-                    active_stage_id = stage_arguments[0]
+                    activate_stage(stage_arguments[0])
                     run_shell_action(
                         _guided_task_action, "list", session, dispatch,
                         stage_id=active_stage_id,
                     )
             elif len(stage_arguments) == 2 and stage_arguments[0] == "plan":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[1]]):
-                    active_stage_id = stage_arguments[1]
+                    activate_stage(stage_arguments[1])
                     run_shell_action(_guided_stage_plan, active_stage_id, session, dispatch)
             elif len(stage_arguments) == 2 and stage_arguments[0] == "task":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[1]]):
-                    active_stage_id = stage_arguments[1]
+                    activate_stage(stage_arguments[1])
                     run_shell_action(
                         _guided_task_action, "list", session, dispatch,
                         stage_id=active_stage_id,
                     )
             elif len(stage_arguments) == 1 and stage_arguments[0] != "list":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
-                    active_stage_id = stage_arguments[0]
+                    activate_stage(stage_arguments[0])
             else:
                 run_shell_action(dispatch, ["stages", *stage_arguments])
             continue
         if command == "followups" and active_stage_id is None:
             selected_stage = _guided_stage_followups(None, session, dispatch)
             if selected_stage is not None:
-                active_stage_id = selected_stage
+                activate_stage(selected_stage)
             continue
         if command == "operations configure" or command.startswith("operations configure "):
             operation_arguments = shlex.split(command)[2:]
