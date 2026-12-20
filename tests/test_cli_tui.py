@@ -5937,7 +5937,7 @@ def test_tui_worker_completion_refreshes_campaign_discovery(tmp_path) -> None:
     app = OperatorWorkspaceApp(
         context_service=context,
         preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
-        worker_once_runner=lambda _engagement_id: True,
+        worker_once_runner=lambda _engagement_id: asyncio.sleep(0, result=True),
     )
     calls = []
     app._refresh_tasks = lambda: calls.append("tasks")
