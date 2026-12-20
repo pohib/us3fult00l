@@ -161,6 +161,80 @@ def build_worker_feedback_candidates(
                     "status": "provider_available" if providers else "operator_evidence_required",
                     "provider_candidates": providers,
                 })
+            feedback_inputs = {"entry_point": entry_point}
+            feedback_plan_candidate: Mapping[str, Any] | None = None
+            if engagement is not None:
+                refreshed = build_campaign_operation_candidates(
+                    engagement=engagement,
+                    inputs_by_operation={operation_id: feedback_inputs},
+                    verified_evidence=verified_evidence,
+                )
+                feedback_plan_candidate = next(
+                    (
+                        item for item in refreshed.get("candidates", [])
+                        if isinstance(item, Mapping)
+                        and item.get("operation_id") == operation_id
+                        and item.get("context_key") == _context_key(feedback_inputs)
+                    ),
+                    None,
+                )
+            feedback_plan = (
+                feedback_plan_candidate.get("plan", {})
+                if isinstance(feedback_plan_candidate, Mapping)
+                and isinstance(feedback_plan_candidate.get("plan"), Mapping)
+                else {}
+            )
+            if isinstance(feedback_plan_candidate, Mapping):
+                refreshed_missing = list(
+                    feedback_plan_candidate.get("missing_prerequisites", [])
+                )
+                refreshed_verified = {
+                    str(item.get("key"))
+                    for item in feedback_plan.get("verified_evidence", [])
+                    if isinstance(item, Mapping) and item.get("key")
+                }
+                current_suggested = feedback_plan.get("suggested_branches", [])
+                current_providers = {
+                    str(branch.get("operation", {}).get("operation_id")):
+                    branch.get("operation", {})
+                    for branch in current_suggested
+                    if isinstance(branch, Mapping)
+                    and isinstance(branch.get("operation"), Mapping)
+                } if isinstance(current_suggested, Sequence) else {}
+                evidence_requests = [
+                    {
+                        **requirement,
+                        "status": (
+                            "verified" if requirement.get("key") in refreshed_verified
+                            else "provider_available"
+                            if any(
+                                str(provider_id) in current_providers
+                                for provider_id in requirement.get("providers", [])
+                            )
+                            else "operator_evidence_required"
+                        ),
+                        "provider_candidates": [
+                            {
+                                "operation_id": str(provider_id),
+                                "title": current_providers[str(provider_id)].get("title"),
+                                "phase": current_providers[str(provider_id)].get("phase"),
+                                "missing_inputs": list(
+                                    current_providers[str(provider_id)].get(
+                                        "provider_missing_inputs", []
+                                    )
+                                ),
+                                "missing_evidence": list(
+                                    current_providers[str(provider_id)].get(
+                                        "provider_missing_evidence", []
+                                    )
+                                ),
+                            }
+                            for provider_id in requirement.get("providers", [])
+                            if str(provider_id) in current_providers
+                        ],
+                    }
+                    for requirement in prerequisites["required_evidence"]
+                ]
             projected[action_id] = {
                 "action_id": action_id,
                 "kind": "worker_feedback_candidate",
@@ -176,17 +250,28 @@ def build_worker_feedback_candidates(
                     "Recheck inputs and verified Evidence before planning."
                 ),
                 "matched_entry_points": [entry_point],
-                "inputs": {"entry_point": entry_point},
+                "inputs": feedback_inputs,
                 "required_inputs": prerequisites["required_inputs"],
                 "required_evidence": prerequisites["required_evidence"],
                 "evidence_requests": evidence_requests,
                 "expected_evidence": list(candidate.get("expected_evidence", [])),
-                "planner_status": status,
-                "missing_prerequisites": list(candidate.get("missing_prerequisites", [])),
-                "operator_input_requests": list(candidate.get("operator_input_requests", [])),
+                "planner_status": (
+                    feedback_plan_candidate.get("status", status)
+                    if isinstance(feedback_plan_candidate, Mapping) else status
+                ),
+                "missing_prerequisites": (
+                    refreshed_missing if isinstance(feedback_plan_candidate, Mapping)
+                    else list(candidate.get("missing_prerequisites", []))
+                ),
+                "operator_input_requests": (
+                    list(feedback_plan_candidate.get("operator_input_requests", []))
+                    if isinstance(feedback_plan_candidate, Mapping)
+                    else list(candidate.get("operator_input_requests", []))
+                ),
                 "suggested_branches": list(branches) if isinstance(branches, Sequence) else [],
                 "forward_candidates": list(candidate.get("forward_candidates", [])),
-                "verified_evidence": [],
+                "verified_evidence": list(feedback_plan.get("verified_evidence", []))
+                if isinstance(feedback_plan, Mapping) else [],
                 "evidence_refs": [],
                 "worker_feedback": {
                     "source_task_id": source_task_id,
