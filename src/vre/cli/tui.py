@@ -2017,6 +2017,7 @@ class OperatorWorkspaceApp(App[None]):
         operation_plan_getter: Callable[..., Any] | None = None,
         operation_plan_history_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
         task_loader: Callable[..., Sequence[Any]] | None = None,
+        operation_refresh_event_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
         operation_evidence_resolver: Callable[..., dict[str, Any]] | None = None,
         operation_reviewed_evidence_loader: Callable[..., dict[str, Any]] | None = None,
         operation_handoff: Callable[..., Any] | None = None,
@@ -2118,6 +2119,7 @@ class OperatorWorkspaceApp(App[None]):
             list_scope_policy_history,
             list_task_artifacts,
             list_task_events,
+            list_engagement_core_operation_refreshes,
             list_tasks,
             record_scope_decision,
             resolve_core_task_artifact_evidence,
@@ -2298,6 +2300,9 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_report_id: int | None = None
         self.selected_timeline_event_id: str | None = None
         self.task_loader = task_loader or list_tasks
+        self.operation_refresh_event_loader = (
+            operation_refresh_event_loader or list_engagement_core_operation_refreshes
+        )
         self.task_getter = get_task
         self.task_transition = transition_task_record
         self.task_events_loader = list_task_events
@@ -10341,31 +10346,25 @@ class OperatorWorkspaceApp(App[None]):
                 engagement_data = vars(engagement)
             engagement_data.setdefault("engagement_id", engagement_id)
             worker_feedback_events = []
-            for task in self.task_loader(engagement_id, limit=100):
-                task_status = getattr(task.status, "value", task.status)
-                task_input = getattr(task, "input", {})
+            for event in self.operation_refresh_event_loader(engagement_id, limit=200):
+                payload = event.get("payload", {})
+                task_id = str(event.get("task_id") or "")
                 if (
-                    task_status != "succeeded"
-                    or not isinstance(task_input, dict)
-                    or not isinstance(task_input.get("aptt_core_operation"), dict)
+                    event.get("event_type") != "core_operation_candidates_refreshed"
+                    or event.get("task_type") != "core_operation"
+                    or event.get("task_status") != "succeeded"
+                    or not task_id
+                    or not isinstance(payload, dict)
+                    or payload.get("source_attempt") != event.get("task_attempt")
+                    or payload.get("source_task_id") != task_id
+                    or payload.get("engagement_id") != engagement_id
                 ):
                     continue
-                for event in self.task_events_loader(str(task.task_id), limit=200):
-                    event_type = getattr(event, "event_type", "")
-                    payload = getattr(event, "payload", {})
-                    if (
-                        event_type != "core_operation_candidates_refreshed"
-                        or not isinstance(payload, dict)
-                        or payload.get("source_attempt") != task.attempt
-                        or payload.get("source_task_id") != str(task.task_id)
-                        or payload.get("engagement_id") != engagement_id
-                    ):
-                        continue
-                    worker_feedback_events.append({
-                        "task_id": str(task.task_id),
-                        "event_type": event_type,
-                        "payload": payload,
-                    })
+                worker_feedback_events.append({
+                    "task_id": task_id,
+                    "event_type": str(event["event_type"]),
+                    "payload": payload,
+                })
             snapshot = build_campaign_discovery_snapshot(
                 engagement=engagement_data,
                 assets=list(self.asset_loader(engagement_id)),
