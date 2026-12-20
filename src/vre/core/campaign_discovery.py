@@ -54,6 +54,146 @@ def _asset_evidence_refs(node: Any) -> list[str]:
     return sorted(refs)
 
 
+
+def build_worker_feedback_candidates(
+    *,
+    engagement_id: str,
+    events: Sequence[Mapping[str, object]],
+    registry: Sequence[Mapping[str, object]] | None = None,
+) -> list[dict[str, object]]:
+    """Project immutable successful Worker refresh events into reviewable actions."""
+    operations = {
+        str(item.get("operation_id")): item
+        for item in (registry if registry is not None else list_core_operations())
+        if item.get("operation_id")
+    }
+    projected: dict[str, dict[str, object]] = {}
+    for event in events:
+        payload = event.get("payload")
+        if (
+            event.get("event_type") != "core_operation_candidates_refreshed"
+            or not isinstance(payload, Mapping)
+            or payload.get("status") != "completed"
+            or payload.get("engagement_id") != engagement_id
+        ):
+            continue
+        source_task_id = str(payload.get("source_task_id") or event.get("task_id") or "")
+        source_attempt = payload.get("source_attempt")
+        source_plan_id = str(payload.get("source_plan_id") or "")
+        source_plan_sha256 = str(payload.get("source_plan_sha256") or "")
+        if (
+            not source_task_id
+            or isinstance(source_attempt, bool)
+            or not isinstance(source_attempt, int)
+            or source_attempt < 1
+            or not source_plan_id
+            or len(source_plan_sha256) != 64
+        ):
+            continue
+        if event.get("task_id") and str(event["task_id"]) != source_task_id:
+            continue
+        raw_candidates = payload.get("candidates")
+        if not isinstance(raw_candidates, Sequence) or isinstance(
+            raw_candidates, (str, bytes, bytearray)
+        ):
+            continue
+        for candidate in raw_candidates:
+            if not isinstance(candidate, Mapping):
+                continue
+            operation_id = str(candidate.get("operation_id") or "")
+            operation = operations.get(operation_id)
+            entry_point = str(candidate.get("entry_point") or "")
+            status = str(candidate.get("status") or "")
+            if (
+                operation is None
+                or not entry_point
+                or entry_point not in operation.get("entry_points", ())
+                and "*" not in operation.get("entry_points", ())
+                or str(candidate.get("phase") or "") != str(operation.get("phase") or "")
+                or status not in {"ready_for_analysis", "needs_prerequisites"}
+            ):
+                continue
+            candidate_key = str(candidate.get("candidate_key") or "")
+            if not candidate_key:
+                candidate_key = _stable_id(
+                    operation_id, entry_point, str(candidate.get("context_key") or "")
+                )
+            action_id = _stable_id(
+                engagement_id, source_task_id, str(source_attempt), candidate_key
+            )
+            prerequisites = describe_operation_prerequisites(operation)
+            branches = candidate.get("suggested_branches", [])
+            branch_by_operation = {
+                str(branch.get("operation", {}).get("operation_id")): branch.get("operation", {})
+                for branch in branches
+                if isinstance(branch, Mapping)
+                and isinstance(branch.get("operation"), Mapping)
+            } if isinstance(branches, Sequence) else {}
+            evidence_requests = []
+            for requirement in prerequisites["required_evidence"]:
+                providers = []
+                for provider_id in requirement.get("providers", []):
+                    provider = branch_by_operation.get(str(provider_id), {})
+                    providers.append({
+                        "operation_id": str(provider_id),
+                        "title": provider.get("title"),
+                        "phase": provider.get("phase"),
+                        "missing_inputs": list(provider.get("provider_missing_inputs", [])),
+                        "missing_evidence": list(provider.get("provider_missing_evidence", [])),
+                    })
+                evidence_requests.append({
+                    **requirement,
+                    "status": "provider_available" if providers else "operator_evidence_required",
+                    "provider_candidates": providers,
+                })
+            projected[action_id] = {
+                "action_id": action_id,
+                "kind": "worker_feedback_candidate",
+                "asset_id": source_task_id,
+                "asset_type": "worker_result",
+                "asset_value": f"Task {source_task_id[:8]} · attempt {source_attempt}",
+                "domain": candidate.get("domain", operation.get("domain")),
+                "phase": operation.get("phase"),
+                "operation_id": operation_id,
+                "title": f"Follow-up: {candidate.get('title') or operation.get('title')}",
+                "reason": (
+                    "Suggested by the immutable refresh event for a successful Worker Task. "
+                    "Recheck inputs and verified Evidence before planning."
+                ),
+                "matched_entry_points": [entry_point],
+                "inputs": {"entry_point": entry_point},
+                "required_inputs": prerequisites["required_inputs"],
+                "required_evidence": prerequisites["required_evidence"],
+                "evidence_requests": evidence_requests,
+                "expected_evidence": list(candidate.get("expected_evidence", [])),
+                "planner_status": status,
+                "missing_prerequisites": list(candidate.get("missing_prerequisites", [])),
+                "operator_input_requests": list(candidate.get("operator_input_requests", [])),
+                "suggested_branches": list(branches) if isinstance(branches, Sequence) else [],
+                "forward_candidates": list(candidate.get("forward_candidates", [])),
+                "verified_evidence": [],
+                "evidence_refs": [],
+                "worker_feedback": {
+                    "source_task_id": source_task_id,
+                    "source_attempt": source_attempt,
+                    "source_plan_id": source_plan_id,
+                    "source_plan_sha256": source_plan_sha256,
+                },
+                "requires_operator_selection": True,
+                "planner_review_required": True,
+                "automatic_task_creation": False,
+                "automatic_execution": False,
+            }
+    return sorted(
+        projected.values(),
+        key=lambda item: (
+            str(item.get("phase") or ""),
+            str(item.get("operation_id") or ""),
+            str(item.get("worker_feedback", {}).get("source_task_id") or ""),
+            str(item.get("action_id") or ""),
+        ),
+    )
+
 def build_campaign_discovery_snapshot(
     *,
     engagement: Mapping[str, Any],
@@ -66,6 +206,7 @@ def build_campaign_discovery_snapshot(
     evidence: Sequence[str] = (),
     verified_evidence: Mapping[str, Mapping[str, Any]] | None = None,
     registry: Sequence[Mapping[str, object]] | None = None,
+    worker_feedback_events: Sequence[Mapping[str, object]] = (),
 ) -> dict[str, object]:
     """Build one campaign discovery snapshot from the current engagement state.
 
@@ -371,6 +512,11 @@ def build_campaign_discovery_snapshot(
     ))
 
     gap_count = sum(item["gap_id"] is not None for item in coverage)
+    worker_feedback_candidates = build_worker_feedback_candidates(
+        engagement_id=engagement_id,
+        events=worker_feedback_events,
+        registry=operation_records,
+    )
     context_bound_evidence_categories = sorted({
         str(record.get("key"))
         for candidate in planner.get("candidates", [])
@@ -387,6 +533,7 @@ def build_campaign_discovery_snapshot(
         "campaign_operation_candidates": planner,
         "coverage": coverage,
         "next_actions": next_actions,
+        "worker_feedback_candidates": worker_feedback_candidates,
         "summary": {
             "asset_count": len(surface.nodes),
             "classified_asset_count": sum(
@@ -398,6 +545,7 @@ def build_campaign_discovery_snapshot(
             "unsupported_asset_count": len(workflows.unsupported_asset_ids),
             "coverage_gap_count": gap_count,
             "asset_operation_candidate_count": len(next_actions),
+            "worker_feedback_candidate_count": len(worker_feedback_candidates),
             "campaign_operation_count": planner["summary"]["operation_count"],
             "campaign_ready_operation_count": planner["summary"]["ready_count"],
             "verified_evidence_category_count": len(context_bound_evidence_categories),

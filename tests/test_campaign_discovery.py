@@ -299,3 +299,70 @@ def test_campaign_discovery_explains_missing_evidence_provider_and_inputs() -> N
     assert provider["missing_inputs"] == ["source_ref"]
     assert action["automatic_task_creation"] is False
     assert action["automatic_execution"] is False
+
+
+def test_worker_feedback_events_become_reviewable_campaign_follow_ups() -> None:
+    from vre.core.campaign_discovery import build_worker_feedback_candidates
+
+    event = {
+        "task_id": "task-00000000-0000-0000-0000-000000000010",
+        "event_type": "core_operation_candidates_refreshed",
+        "payload": {
+            "engagement_id": ENGAGEMENT,
+            "source_task_id": "task-00000000-0000-0000-0000-000000000010",
+            "source_attempt": 2,
+            "source_plan_id": "plan-00000000-0000-0000-0000-000000000010",
+            "source_plan_sha256": "a" * 64,
+            "status": "completed",
+            "candidates": [{
+                "candidate_key": "candidate-1",
+                "operation_id": "source.dependency_review",
+                "title": "Source and dependency review",
+                "domain": "source",
+                "phase": "vulnerability_research",
+                "entry_point": "source_repository",
+                "status": "needs_prerequisites",
+                "missing_prerequisites": [{"kind": "evidence", "key": "source.components"}],
+                "operator_input_requests": [],
+                "suggested_branches": [{
+                    "branch_type": "backward",
+                    "operation": {
+                        "operation_id": "source.sbom_import",
+                        "title": "Import source/SBOM inventory",
+                        "phase": "external_reconnaissance",
+                        "provider_missing_inputs": ["source_ref"],
+                        "provider_missing_evidence": [],
+                    },
+                }],
+                "forward_candidates": [],
+                "expected_evidence": ["source.dependencies"],
+            }],
+        },
+    }
+    actions = build_worker_feedback_candidates(
+        engagement_id=ENGAGEMENT,
+        events=[event],
+    )
+    assert len(actions) == 1
+    action = actions[0]
+    assert action["kind"] == "worker_feedback_candidate"
+    assert action["inputs"] == {"entry_point": "source_repository"}
+    assert action["evidence_requests"][0]["provider_candidates"][0]["missing_inputs"] == [
+        "source_ref"
+    ]
+    assert action["worker_feedback"]["source_attempt"] == 2
+    assert action["automatic_task_creation"] is False
+    assert action["automatic_execution"] is False
+
+    stale = {
+        **event,
+        "payload": {**event["payload"], "source_attempt": 1},
+    }
+    foreign = {
+        **event,
+        "payload": {**event["payload"], "engagement_id": "other-engagement"},
+    }
+    assert build_worker_feedback_candidates(
+        engagement_id=ENGAGEMENT,
+        events=[stale, foreign],
+    ) == []

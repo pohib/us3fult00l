@@ -122,6 +122,9 @@ _RU = {
     "Attack Paths": "Пути атаки",
     "Attack Graph": "Граф атак",
     "Campaign discovery": "Разведка кампании",
+    "Worker feedback": "Обратная связь Worker",
+    "Source Task": "Исходная задача",
+    "Asset / Task": "Актив / задача",
     "Preview CVE/CWE context": "Просмотреть контекст CVE/CWE",
     "CVE/CWE context is read-only and independently sourced.": (
         "Контекст CVE/CWE доступен только для чтения и имеет независимые источники."
@@ -4586,7 +4589,7 @@ class OperatorWorkspaceApp(App[None]):
             "Asset type", "Asset", "Domain", "Coverage", "Gap"
         )
         self.query_one("#campaign-discovery-actions-table", DataTable).add_columns(
-            "Stage", "Operation", "Asset", "Operation ID"
+            "Stage", "Operation", "Asset / Task", "Operation ID"
         )
         self.query_one("#attack-graph-nodes-table", DataTable).add_columns(
             "Asset type", "Asset", "Observations"
@@ -10325,12 +10328,39 @@ class OperatorWorkspaceApp(App[None]):
             else:
                 engagement_data = vars(engagement)
             engagement_data.setdefault("engagement_id", engagement_id)
+            worker_feedback_events = []
+            for task in self.task_loader(engagement_id, limit=100):
+                task_status = getattr(task.status, "value", task.status)
+                task_input = getattr(task, "input", {})
+                if (
+                    task_status != "succeeded"
+                    or not isinstance(task_input, dict)
+                    or not isinstance(task_input.get("aptt_core_operation"), dict)
+                ):
+                    continue
+                for event in self.task_events_loader(str(task.task_id), limit=200):
+                    event_type = getattr(event, "event_type", "")
+                    payload = getattr(event, "payload", {})
+                    if (
+                        event_type != "core_operation_candidates_refreshed"
+                        or not isinstance(payload, dict)
+                        or payload.get("source_attempt") != task.attempt
+                        or payload.get("source_task_id") != str(task.task_id)
+                        or payload.get("engagement_id") != engagement_id
+                    ):
+                        continue
+                    worker_feedback_events.append({
+                        "task_id": str(task.task_id),
+                        "event_type": event_type,
+                        "payload": payload,
+                    })
             snapshot = build_campaign_discovery_snapshot(
                 engagement=engagement_data,
                 assets=list(self.asset_loader(engagement_id)),
                 observations=list(self.engagement_observation_loader(engagement_id)),
                 relationships=list(self.relationship_loader(engagement_id)),
                 verified_evidence=self.operation_reviewed_evidence_loader(engagement_id),
+                worker_feedback_events=worker_feedback_events,
             )
         except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
             self._campaign_discovery_snapshot = None
@@ -10349,7 +10379,9 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Next actions')}: {summary['asset_operation_candidate_count']} · "
             f"{self._tr('Campaign operations')}: "
             f"{summary['campaign_operation_count']} "
-            f"({summary['campaign_ready_operation_count']} ready)"
+            f"({summary['campaign_ready_operation_count']} ready) · "
+            f"{self._tr('Worker feedback')}: "
+            f"{summary['worker_feedback_candidate_count']}"
         )
         for item in snapshot["coverage"]:
             coverage_table.add_row(
@@ -10360,13 +10392,17 @@ class OperatorWorkspaceApp(App[None]):
                 str(item["gap_type"] or "—"),
                 key=str(item["asset_id"]),
             )
-        for item in snapshot["next_actions"]:
+        for item in [*snapshot["next_actions"], *snapshot["worker_feedback_candidates"]]:
             action_id = str(item["action_id"])
             self._campaign_discovery_actions_by_id[action_id] = item
             actions_table.add_row(
                 str(item["phase"]),
                 str(item["title"]),
-                str(item["asset_id"])[:8],
+                (
+                    f"Task {str(item['asset_id'])[:8]}"
+                    if item.get("kind") == "worker_feedback_candidate"
+                    else str(item["asset_id"])[:8]
+                ),
                 str(item["operation_id"]),
                 key=action_id,
             )
@@ -10418,10 +10454,20 @@ class OperatorWorkspaceApp(App[None]):
             for item in action.get("missing_prerequisites", [])
         ]
         expected_lines = [str(item) for item in action.get("expected_evidence", [])]
+        worker_feedback = action.get("worker_feedback")
+        subject_line = (
+            f"{self._tr('Source Task')}: {worker_feedback.get('source_task_id')} "
+            f"· attempt {worker_feedback.get('source_attempt')} "
+            f"· plan {worker_feedback.get('source_plan_id')}"
+            if isinstance(worker_feedback, dict)
+            else (
+                f"{self._tr('Asset')}: {action.get('asset_id')} "
+                f"({action.get('asset_type')}) · {action.get('asset_value', 'unknown')}"
+            )
+        )
         details = (
             f"{action.get('title')} · {action.get('operation_id')}\n"
-            f"{self._tr('Asset')}: {action.get('asset_id')} "
-            f"({action.get('asset_type')}) · {action.get('asset_value', 'unknown')}\n"
+            f"{subject_line}\n"
             f"{self._tr('Stage')}: {action.get('phase')}\n"
             f"{self._tr('Reason')}: {action.get('reason')}\n"
             f"{self._tr('Entry points')}: {', '.join(map(str, matched)) or '—'}\n"
@@ -10496,13 +10542,20 @@ class OperatorWorkspaceApp(App[None]):
         ]
         supplied_inputs = action.get("inputs", {})
         for index, requirement in enumerate(requirements):
+            field = self.query_one(f"#planner-input-{index}", Input)
+            field.value = ""
             value = supplied_inputs.get(str(requirement.get("key") or ""))
             if value not in (None, ""):
-                self.query_one(f"#planner-input-{index}", Input).value = str(value)
+                field.value = str(value)
         self._preview_operation_plan()
+        subject = (
+            "Worker follow-up candidate"
+            if action.get("kind") == "worker_feedback_candidate"
+            else "selected asset"
+        )
         self._set_notice(
-            "Core Planner opened with the selected asset and prefilled supported inputs. "
-            "Review prerequisites and verified Evidence; no Task was created."
+            f"Core Planner opened with the {subject}. Review prerequisites and "
+            "verified Evidence; no Task was created."
         )
 
     def _refresh_attack_graph(self) -> None:
