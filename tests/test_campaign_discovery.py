@@ -263,3 +263,39 @@ def test_campaign_discovery_prefers_declared_entry_point_order_for_ambiguous_ass
     assert action["inputs"]["entry_point"] == "web_url"
     assert action["required_inputs"][0]["key"] == "base_url"
     assert "base_url" not in action["inputs"]
+
+
+def test_campaign_discovery_explains_missing_evidence_provider_and_inputs() -> None:
+    result = build_campaign_discovery_snapshot(
+        engagement={
+            "engagement_id": ENGAGEMENT,
+            "assessment_profile": "black_box",
+            "operating_mode": "manual",
+            "execution_impact_profile": "passive",
+            "scope_mode": "scoped",
+        },
+        assets=[_asset(
+            "asset-00000000-0000-0000-0000-000000000005",
+            "source_repository",
+            "https://example.test/repository.git",
+        )],
+        observations=[],
+        relationships=[],
+    )
+    action = next(
+        item for item in result["next_actions"]
+        if item["operation_id"] == "source.dependency_review"
+    )
+    request = next(
+        item for item in action["evidence_requests"]
+        if item["key"] == "source.components"
+    )
+    provider = next(
+        item for item in request["provider_candidates"]
+        if item["operation_id"] == "source.sbom_import"
+    )
+    assert request["status"] == "provider_available"
+    assert provider["phase"] == "external_reconnaissance"
+    assert provider["missing_inputs"] == ["source_ref"]
+    assert action["automatic_task_creation"] is False
+    assert action["automatic_execution"] is False

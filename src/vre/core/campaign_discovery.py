@@ -263,6 +263,50 @@ def build_campaign_discovery_snapshot(
                 if isinstance(planner_candidate, Mapping)
                 else {}
             )
+            suggested_branches = (
+                list(planner_candidate.get("suggested_branches", []))
+                if isinstance(planner_candidate, Mapping) else []
+            )
+            branch_by_operation = {
+                str(branch.get("operation", {}).get("operation_id")): branch.get("operation", {})
+                for branch in suggested_branches
+                if isinstance(branch, Mapping)
+                and isinstance(branch.get("operation"), Mapping)
+            }
+            evidence_requests = []
+            for requirement in required_evidence:
+                provider_records = [
+                    {
+                        "operation_id": provider_id,
+                        "title": branch_by_operation.get(provider_id, {}).get("title"),
+                        "phase": branch_by_operation.get(provider_id, {}).get("phase"),
+                        "missing_inputs": list(
+                            branch_by_operation.get(provider_id, {}).get(
+                                "provider_missing_inputs", []
+                            )
+                        ),
+                        "missing_evidence": list(
+                            branch_by_operation.get(provider_id, {}).get(
+                                "provider_missing_evidence", []
+                            )
+                        ),
+                    }
+                    for provider_id in requirement.get("providers", [])
+                ]
+                evidence_requests.append({
+                    **requirement,
+                    "status": (
+                        "verified" if requirement.get("key") in {
+                            item.get("key") for item in (
+                                planner_plan.get("verified_evidence", [])
+                                if isinstance(planner_plan, Mapping) else []
+                            ) if isinstance(item, Mapping)
+                        }
+                        else "provider_available" if provider_records
+                        else "operator_evidence_required"
+                    ),
+                    "provider_candidates": provider_records,
+                })
             next_actions.append({
                 "action_id": _stable_id(
                     engagement_id, node.asset_id, operation_id, *matched
@@ -283,6 +327,7 @@ def build_campaign_discovery_snapshot(
                 "inputs": dict(action_inputs),
                 "required_inputs": required_inputs,
                 "required_evidence": required_evidence,
+                "evidence_requests": evidence_requests,
                 "expected_evidence": list(operation.get("expected_evidence") or []),
                 "planner_status": (
                     planner_candidate.get("status")
@@ -297,10 +342,7 @@ def build_campaign_discovery_snapshot(
                     list(planner_candidate.get("operator_input_requests", []))
                     if isinstance(planner_candidate, Mapping) else []
                 ),
-                "suggested_branches": (
-                    list(planner_candidate.get("suggested_branches", []))
-                    if isinstance(planner_candidate, Mapping) else []
-                ),
+                "suggested_branches": suggested_branches,
                 "forward_candidates": (
                     list(planner_candidate.get("forward_candidates", []))
                     if isinstance(planner_candidate, Mapping) else []
