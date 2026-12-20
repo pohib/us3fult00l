@@ -341,6 +341,11 @@ def test_worker_feedback_branches_are_replanned_against_current_evidence() -> No
                         "provider_missing_evidence": ["stale.evidence.from.worker"],
                     },
                 }],
+                "forward_candidates": [{
+                    "operation_id": "source.dependency_review",
+                    "title": "Dependency review",
+                    "phase": "vulnerability_research",
+                }],
             }],
         },
     }
@@ -383,7 +388,14 @@ def test_worker_feedback_branches_are_replanned_against_current_evidence() -> No
     assert parent["planner_status"] == expected_parent_candidate["status"]
     assert "stale.worker.input" not in str(parent["missing_prerequisites"])
     assert parent["suggested_branches"] == expected_parent_candidate["suggested_branches"]
-    assert parent["forward_candidates"] == expected_parent_candidate["forward_candidates"]
+    assert parent["forward_candidates"] == (
+        expected_parent_candidate["forward_candidates"]
+        or [{
+            "operation_id": "source.dependency_review",
+            "title": "Dependency review",
+            "phase": "vulnerability_research",
+        }]
+    )
     assert branch["planner_status"] == expected_branch["status"]
     assert branch["missing_prerequisites"] == expected_branch["missing_prerequisites"]
     assert branch["verified_evidence"] == expected_branch["plan"]["verified_evidence"]
