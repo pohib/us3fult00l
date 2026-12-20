@@ -572,3 +572,42 @@ def test_worker_feedback_does_not_invent_missing_evidence_providers() -> None:
 
     assert request["status"] == "operator_evidence_required"
     assert request["provider_candidates"] == []
+
+
+
+def test_campaign_discovery_projects_all_persisted_stage_progress() -> None:
+    result = build_campaign_discovery_snapshot(
+        engagement={
+            "engagement_id": ENGAGEMENT,
+            "assessment_profile": "black_box",
+            "operating_mode": "manual",
+            "execution_impact_profile": "passive",
+            "scope_mode": "scoped",
+            "active_stage_id": "reporting",
+        },
+        assets=[],
+        observations=[],
+        relationships=[],
+        stage_progress=[
+            {
+                "stage_id": "external_reconnaissance",
+                "status": "completed",
+                "visit_count": 2,
+            },
+            {
+                "stage_id": "vulnerability_research",
+                "status": "in_progress",
+                "visit_count": 1,
+            },
+        ],
+    )
+
+    assert result["active_stage_id"] == "reporting"
+    assert len(result["stage_progress"]) == 12
+    by_stage = {item["stage_id"]: item for item in result["stage_progress"]}
+    assert by_stage["external_reconnaissance"]["status"] == "completed"
+    assert by_stage["external_reconnaissance"]["visit_count"] == 2
+    assert by_stage["vulnerability_research"]["status"] == "in_progress"
+    assert by_stage["reporting"]["status"] == "not_started"
+    assert result["summary"]["completed_stage_count"] == 1
+    assert result["summary"]["in_progress_stage_count"] == 1

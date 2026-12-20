@@ -93,3 +93,96 @@ def test_cli_operations_list_maps_lateral_movement_stage_to_core_phase(capsys):
     run(["operations", "list", "--stage", "lateral_movement_pivot_research"])
     operations = json.loads(capsys.readouterr().out)
     assert any(item["operation_id"] == "lateral_movement.path_review" for item in operations)
+
+
+
+def test_cli_exposes_campaign_stage_progress_commands() -> None:
+    parser = _build_parser()
+    progress = parser.parse_args(["stages", "progress", "--json"])
+    history = parser.parse_args(["stages", "history", "reporting"])
+    start = parser.parse_args(["stages", "start", "external_reconnaissance"])
+    complete = parser.parse_args(["stages", "complete", "external_reconnaissance"])
+    skip = parser.parse_args(["stages", "skip", "reporting"])
+
+    assert progress.stage_action == "progress" and progress.json is True
+    assert history.stage_action == "history" and history.stage_id == "reporting"
+    assert start.stage_action == "start"
+    assert complete.stage_action == "complete"
+    assert skip.stage_action == "skip"
+
+
+def test_cli_stage_progress_uses_active_engagement_and_returns_all_stages(
+    monkeypatch, capsys
+) -> None:
+    from types import SimpleNamespace
+    from vre.application import context
+    from vre.main import run
+    from vre import storage
+
+    engagement = SimpleNamespace(
+        engagement_id="engagement-00000000-0000-0000-000000000001",
+        name="Campaign",
+        active_stage_id="reporting",
+    )
+
+    class ContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+
+    records = [
+        SimpleNamespace(
+            stage_id="external_reconnaissance",
+            status="in_progress",
+            visit_count=1,
+            model_dump=lambda mode="json": {
+                "stage_id": "external_reconnaissance",
+                "status": "in_progress",
+                "visit_count": 1,
+            },
+        )
+    ]
+    monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
+    monkeypatch.setattr(storage, "list_engagement_stage_progress", lambda _id: records)
+
+    run(["stages", "progress", "--json"])
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["active_stage_id"] == "reporting"
+    assert payload["stages"][0]["status"] == "in_progress"
+
+
+def test_cli_stage_start_records_explicit_operator_transition(monkeypatch, capsys) -> None:
+    from types import SimpleNamespace
+    from vre.application import context
+    from vre.main import run
+    from vre import storage
+
+    engagement = SimpleNamespace(
+        engagement_id="engagement-00000000-0000-0000-000000000001",
+        name="Campaign",
+    )
+    calls = []
+
+    class ContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+
+    def transition(*args, **kwargs):
+        calls.append((args, kwargs))
+        return SimpleNamespace(model_dump=lambda mode="json": {
+            "stage_id": args[1], "status": "in_progress", "visit_count": 1,
+        })
+
+    monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
+    monkeypatch.setattr(storage, "transition_engagement_stage", transition)
+
+    run([
+        "stages", "start", "external_reconnaissance",
+        "--actor", "analyst", "--reason", "Begin recon",
+        "--json",
+    ])
+
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "in_progress"
+    assert calls[0][0] == (engagement.engagement_id, "external_reconnaissance", "start")
+    assert calls[0][1]["actor"] == "analyst"

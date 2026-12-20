@@ -102,6 +102,14 @@ def _command_tree(
             ) if isinstance(open_tree, dict) else ()
             result["stage"] = {
                 "list": None,
+                "progress": {"--engagement-id": None, "--json": None},
+                "history": {
+                    "--engagement-id": None, "--json": None,
+                    **{name: None for name in stage_ids},
+                },
+                "start": {name: None for name in stage_ids},
+                "complete": {name: None for name in stage_ids},
+                "skip": {name: None for name in stage_ids},
                 "open": {
                     name: {
                         option: value for option, value in open_tree.items()
@@ -3968,6 +3976,11 @@ def _format_shell_result(arguments: Sequence[str], output: str) -> str:
         "operations refresh": "Rebuild follow-up candidates from verified Engagement evidence.",
         "stages list": "Browse all available lifecycle stages.",
         "stages open": "Enter a lifecycle stage and switch the Shell context.",
+        "stage progress": "Show durable progress for all twelve campaign stages.",
+        "stage start": "Explicitly start or revisit a campaign stage.",
+        "stage complete": "Mark a started campaign stage complete.",
+        "stage skip": "Explicitly skip a campaign stage with an optional reason.",
+        "stage history": "Inspect immutable campaign stage transition events.",
         "projects list": "List saved projects.",
         "operations task-results": "Inspect results and artifact integrity for a saved plan.",
     }.get(" ".join(str(item) for item in arguments[:2]), "")
@@ -4456,6 +4469,9 @@ def run_shell(
             continue
         if command.startswith(("stage ", "stages ")):
             stage_arguments = shlex.split(command)[1:]
+            if stage_arguments[:1] in (["progress"], ["history"], ["start"], ["complete"], ["skip"]):
+                run_shell_action(dispatch, ["stages", *stage_arguments])
+                continue
             # Accept both the explicit CLI grammar (stage open <id>) and the
             # concise shell form (stage <id>). Never treat the word "open"
             # itself as a lifecycle stage identifier.

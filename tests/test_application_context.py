@@ -64,6 +64,7 @@ def test_context_service_persists_stage_and_preserves_it_for_same_engagement(tmp
         store=store,
         get_project=projects.get,
         get_engagement=engagements.get,
+        set_engagement_active_stage=lambda _engagement_id, _stage_id: None,
     )
 
     service.select("project-1", "engagement-1")
@@ -89,6 +90,7 @@ def test_context_service_recovers_selection_after_corrupt_context_file(tmp_path)
         store=store,
         get_project=lambda _project_id: project,
         get_engagement=lambda _engagement_id: engagement,
+        set_engagement_active_stage=lambda _engagement_id, _stage_id: None,
     )
 
     selected = service.select("project-1", "engagement-1")
@@ -110,3 +112,26 @@ def test_context_service_rejects_stage_without_current_engagement(tmp_path) -> N
     service.select("project-1")
     with pytest.raises(ValueError, match="Select an active Engagement"):
         service.select_stage("reporting")
+
+
+
+def test_context_restore_prefers_database_stage_and_syncs_local_context(tmp_path) -> None:
+    project = SimpleNamespace(project_id="project-1")
+    engagement = SimpleNamespace(
+        engagement_id="engagement-1",
+        project_id="project-1",
+        active_stage_id="reporting",
+    )
+    store = WorkspaceContextStore(tmp_path / "workspace-context.json")
+    store.save(WorkspaceContext("project-1", "engagement-1", "external_reconnaissance"))
+    service = WorkspaceContextService(
+        store=store,
+        get_project=lambda _project_id: project,
+        get_engagement=lambda _engagement_id: engagement,
+        set_engagement_active_stage=lambda _engagement_id, _stage_id: None,
+    )
+
+    restored = service.restore()
+
+    assert restored.context.stage_id == "reporting"
+    assert store.load().stage_id == "reporting"

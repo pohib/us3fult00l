@@ -3227,6 +3227,7 @@ def get_engagement(engagement_id: str) -> EngagementRecord | None:
         ),
         stealth_strategy_version=row["stealth_strategy_version"],
         lifecycle_entry_point=LifecycleEntryPoint(row["lifecycle_entry_point"]),
+        active_stage_id=row["active_stage_id"],
         scope=_json_load(row["scope_json"]) if row["scope_json"] else None,
         created_at=row["created_at"],
         updated_at=row["updated_at"],
@@ -7886,6 +7887,27 @@ def get_kubernetes_assessment_analysis(
     )
 
 
+
+def set_engagement_active_stage(
+    engagement_id: str, stage_id: str | None
+) -> EngagementRecord:
+    """Persist the selected stage on an active Engagement for cross-client resume."""
+    normalized_stage = validate_stage_id(stage_id) if stage_id is not None else None
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        result = connection.execute(
+            "UPDATE engagements SET active_stage_id = ?, updated_at = ? "
+            "WHERE engagement_id = ? AND status = 'active'",
+            (normalized_stage, now, engagement_id),
+        )
+        if result.rowcount != 1:
+            raise ValueError("Only an active Engagement can store its selected stage.")
+    updated = get_engagement(engagement_id)
+    if updated is None:
+        raise ValueError("Engagement not found.")
+    return updated
+
+
 def list_engagement_stage_progress(engagement_id: str) -> list[EngagementStageProgress]:
     """Return all twelve stages in canonical order, including untouched stages."""
     with _connect() as connection:
@@ -7946,11 +7968,18 @@ def transition_engagement_stage(
             (engagement_id, stage_id),
         ).fetchone()
         current = row["status"] if row is not None else "not_started"
-        next_status, event_type = validate_stage_transition(current, action)
         visit_count = int(row["visit_count"]) if row is not None else 0
         started_at = row["started_at"] if row is not None else None
         completed_at = row["completed_at"] if row is not None else None
         skipped_at = row["skipped_at"] if row is not None else None
+        if current == "in_progress" and action == "start":
+            return EngagementStageProgress(
+                engagement_id=engagement_id, stage_id=stage_id, status=current,
+                visit_count=visit_count, started_at=started_at,
+                completed_at=completed_at, skipped_at=skipped_at,
+                updated_at=row["updated_at"],
+            )
+        next_status, event_type = validate_stage_transition(current, action)
         if action == "start":
             visit_count += 1
             started_at = now

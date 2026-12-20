@@ -1104,6 +1104,14 @@ _RU = {
         "если есть необходимые контекст и доказательства."
     ),
     "Stage": "Этап",
+    "Campaign progress": "Прогресс кампании",
+    "Start stage": "Начать этап",
+    "Complete stage": "Завершить этап",
+    "Skip stage": "Пропустить этап",
+    "Stage progress updated": "Прогресс этапа обновлён",
+    "Stage progress could not be updated": "Не удалось обновить прогресс этапа",
+    "Visit count": "Количество посещений",
+    "Stage transition history": "История переходов этапа",
     "Available operations": "Доступные операции",
     "Entry points": "Точки входа",
     "Required inputs": "Обязательные входные данные",
@@ -2017,6 +2025,9 @@ class OperatorWorkspaceApp(App[None]):
         operation_plan_getter: Callable[..., Any] | None = None,
         operation_plan_history_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
         task_loader: Callable[..., Sequence[Any]] | None = None,
+        stage_progress_loader: Callable[[str], Sequence[Any]] | None = None,
+        stage_progress_transition: Callable[..., Any] | None = None,
+        stage_progress_events_loader: Callable[..., Sequence[Any]] | None = None,
         operation_refresh_event_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
         operation_evidence_resolver: Callable[..., dict[str, Any]] | None = None,
         operation_reviewed_evidence_loader: Callable[..., dict[str, Any]] | None = None,
@@ -2110,6 +2121,8 @@ class OperatorWorkspaceApp(App[None]):
             list_engagement_attack_path_claims,
             list_engagement_core_operation_refreshes,
             list_engagement_evidence_records,
+            list_engagement_stage_events,
+            list_engagement_stage_progress,
             list_engagement_stealth_strategy_events,
             list_engagements,
             list_finding_events,
@@ -2130,6 +2143,7 @@ class OperatorWorkspaceApp(App[None]):
             set_engagement_status,
             set_project_status,
             transition_access_context,
+            transition_engagement_stage,
             transition_task_record,
             update_engagement,
             update_engagement_stealth_strategy,
@@ -2300,6 +2314,11 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_report_id: int | None = None
         self.selected_timeline_event_id: str | None = None
         self.task_loader = task_loader or list_tasks
+        self.stage_progress_loader = stage_progress_loader or list_engagement_stage_progress
+        self.stage_progress_transition = stage_progress_transition or transition_engagement_stage
+        self.stage_progress_events_loader = (
+            stage_progress_events_loader or list_engagement_stage_events
+        )
         self.operation_refresh_event_loader = (
             operation_refresh_event_loader or list_engagement_core_operation_refreshes
         )
@@ -2832,6 +2851,13 @@ class OperatorWorkspaceApp(App[None]):
                             variant="primary")
                         yield Button(self._tr("Open selected operation in Core Planner"),
                             id="stage-open-planner", disabled=True)
+                    with Horizontal(classes="workflow-actions"):
+                        yield Button(self._tr("Start stage"), id="stage-progress-start",
+                            disabled=True)
+                        yield Button(self._tr("Complete stage"), id="stage-progress-complete",
+                            disabled=True)
+                        yield Button(self._tr("Skip stage"), id="stage-progress-skip",
+                            disabled=True)
                     with Horizontal(classes="workflow-actions"):
                         yield Button(self._tr("Tasks"), id="stage-open-tasks")
                         yield Button(self._tr("Findings"), id="stage-open-findings")
@@ -4946,14 +4972,25 @@ class OperatorWorkspaceApp(App[None]):
         table = self.query_one("#assessment-stages-table", DataTable)
         table.clear(columns=True)
         table.add_columns(
-            self._tr("Stage"), self._tr("Status"), self._tr("Available operations")
+            self._tr("Stage"), self._tr("Status"), self._tr("Campaign progress"),
+            self._tr("Available operations")
         )
+        progress_by_stage = {}
+        engagement_id = self._active_engagement_id()
+        if engagement_id is not None:
+            try:
+                progress_by_stage = {
+                    item.stage_id: item for item in self.stage_progress_loader(engagement_id)
+                }
+            except (OSError, RuntimeError, TypeError, ValueError):
+                progress_by_stage = {}
         registered_operations = self.operation_loader()
         for index, stage in enumerate(_ASSESSMENT_STAGES, start=1):
             available = _stage_operation_records(stage, registered_operations)
             table.add_row(
                 f"{index:02d} · {self._tr(stage['title'])}",
                 self._tr(stage["status"]),
+                self._tr(str(getattr(progress_by_stage.get(stage["stage_id"]), "status", "—"))),
                 ", ".join(
                     self._tr(str(item["title"])) for item in available
                 ) if available else "—",
@@ -5126,6 +5163,27 @@ class OperatorWorkspaceApp(App[None]):
         if available and stage_operation.value in (None, Select.NULL):
             stage_operation.value = str(available[0]["operation_id"])
         self.query_one("#stage-open-planner", Button).disabled = not available
+        progress = None
+        engagement_id = self._active_engagement_id()
+        if engagement_id is not None:
+            try:
+                progress = next(
+                    (item for item in self.stage_progress_loader(engagement_id)
+                     if item.stage_id == stage["stage_id"]),
+                    None,
+                )
+            except (OSError, RuntimeError, TypeError, ValueError):
+                progress = None
+        status = getattr(progress, "status", "not_started")
+        self.query_one("#stage-progress-start", Button).disabled = (
+            engagement_id is None or status == "in_progress"
+        )
+        self.query_one("#stage-progress-complete", Button).disabled = (
+            engagement_id is None or status != "in_progress"
+        )
+        self.query_one("#stage-progress-skip", Button).disabled = (
+            engagement_id is None or status not in {"not_started", "in_progress"}
+        )
 
     def _render_stage_activity(
         self,
@@ -5197,7 +5255,53 @@ class OperatorWorkspaceApp(App[None]):
                     for status, count in sorted(statuses.items())
                 )
             )
+        try:
+            progress = next(
+                (item for item in self.stage_progress_loader(engagement_id)
+                 if item.stage_id == stage["stage_id"]),
+                None,
+            )
+            if progress is not None:
+                lines.append(
+                    f"{self._tr('Campaign progress')}: {self._tr(str(progress.status))} · "
+                    f"{self._tr('Visit count')}: {progress.visit_count}"
+                )
+            events = self.stage_progress_events_loader(
+                engagement_id, str(stage["stage_id"])
+            )
+            if events:
+                lines.append(self._tr("Stage transition history") + ":")
+                for event in events[-5:]:
+                    lines.append(
+                        f"  {event.created_at.isoformat()} · {event.event_type} · "
+                        f"{event.previous_status or '—'} → {event.new_status} · {event.actor}"
+                        + (f" · {event.reason}" if event.reason else "")
+                    )
+        except (OSError, RuntimeError, TypeError, ValueError):
+            lines.append(self._tr("Campaign progress") + ": unavailable")
         panel.update("\n".join(lines))
+
+    def _transition_selected_stage(self, action: str) -> None:
+        engagement_id = self._active_engagement_id()
+        if engagement_id is None:
+            self._set_notice(self._tr("Select an active Engagement first."))
+            return
+        try:
+            updated = self.stage_progress_transition(
+                engagement_id, self.selected_assessment_stage_id, action,
+                actor="operator", reason="",
+            )
+        except (OSError, RuntimeError, TypeError, ValueError) as exc:
+            self._set_notice(
+                f"{self._tr('Stage progress could not be updated')}: {exc}"
+            )
+            return
+        self._refresh_assessment_stages()
+        self._set_notice(
+            f"{self._tr('Stage progress updated')}: "
+            f"{self._tr(self.selected_assessment_stage_id)} · "
+            f"{self._tr(str(updated.status))}"
+        )
 
     def _prepare_standalone_stage_context(self, stage: dict[str, Any]) -> bool:
         """Prepare the shared internal context for direct entry into a stage."""
@@ -9057,6 +9161,12 @@ class OperatorWorkspaceApp(App[None]):
             self._open_selected_stage_workspace()
         elif button_id == "stage-open-planner":
             self._open_selected_stage_operation()
+        elif button_id == "stage-progress-start":
+            self._transition_selected_stage("start")
+        elif button_id == "stage-progress-complete":
+            self._transition_selected_stage("complete")
+        elif button_id == "stage-progress-skip":
+            self._transition_selected_stage("skip")
         elif button_id == "stage-open-tasks":
             self.action_show_tasks()
         elif button_id == "stage-open-findings":
@@ -10393,6 +10503,10 @@ class OperatorWorkspaceApp(App[None]):
                     "event_type": str(event["event_type"]),
                     "payload": payload,
                 })
+            try:
+                stage_progress = self.stage_progress_loader(engagement_id)
+            except (OSError, RuntimeError, TypeError, ValueError):
+                stage_progress = []
             snapshot = build_campaign_discovery_snapshot(
                 engagement=engagement_data,
                 assets=list(self.asset_loader(engagement_id)),
@@ -10400,6 +10514,7 @@ class OperatorWorkspaceApp(App[None]):
                 relationships=list(self.relationship_loader(engagement_id)),
                 verified_evidence=self.operation_reviewed_evidence_loader(engagement_id),
                 worker_feedback_events=worker_feedback_events,
+                stage_progress=stage_progress,
             )
         except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
             self._campaign_discovery_snapshot = None
@@ -10420,7 +10535,12 @@ class OperatorWorkspaceApp(App[None]):
             f"{summary['campaign_operation_count']} "
             f"({summary['campaign_ready_operation_count']} ready) · "
             f"{self._tr('Worker feedback')}: "
-            f"{summary['worker_feedback_candidate_count']}"
+            f"{summary['worker_feedback_candidate_count']} · "
+            f"{self._tr('Campaign progress')}: "
+            f"{summary['completed_stage_count']}/{summary['stage_count']} "
+            f"{self._tr('completed')} · "
+            f"{summary['in_progress_stage_count']} {self._tr('in progress')} · "
+            f"{summary['skipped_stage_count']} {self._tr('skipped')}"
         )
         for item in snapshot["coverage"]:
             coverage_table.add_row(

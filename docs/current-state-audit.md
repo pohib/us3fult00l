@@ -73,9 +73,9 @@ The following is already present:
 | Planner | `core/planner.py`, prerequisites, evidence gaps, forward/backward candidates and CWE follow-ups | Evidence-driven multi-domain iterative planning and parallel branches |
 | Worker feedback | `core/operation_feedback.py`, verified result-to-candidate refresh | Follow-up Task creation, policy-aware queueing, deduplication and resume |
 | Task handoff | `core/task_handoff.py`, lineage, source plan/evidence and idempotency | Complete recommendation lifecycle and branch continuation |
-| Campaign workflow | Shared Engagement/Stage context, read-only Campaign discovery snapshot, TUI next-action selection, and schema-v2 local persistence/restoration of the selected stage in TUI and CLI Shell | Database-backed stage routing, revisit/skip/repeat, durable campaign progress, and standalone linking |
+| Campaign workflow | Engagement-backed active-stage selection; twelve per-stage status records; explicit start/complete/skip/reopen transitions; visit counts and append-only event history; CLI, CLI Shell, TUI Stage Hub and Campaign Discovery progress views | Standalone-work linking, custom route definitions, and full iterative route orchestration |
 
-The M7 roadmap section currently has **29 checked and 80 unchecked acceptance items**. This is checklist progress only, not a weighted implementation percentage.
+The M7 roadmap section currently has **31 checked and 80 unchecked acceptance items**. This is checklist progress only, not a weighted implementation percentage.
 
 ## CLI Shell and TUI status
 
@@ -83,7 +83,7 @@ The M7 roadmap section currently has **29 checked and 80 unchecked acceptance it
 - Stage navigation uses `stage open <stage_id>` / `stages open <stage_id>`; the obsolete root `use` selector is not part of the current Shell grammar.
 - `operations configure [operation_id]` opens the mapped Worker-backed tool profile. Stage operation previews expose inputs, evidence, adapter, effective profile and argv where an executable adapter exists.
 - The Shell retains argparse commands, subcommands, flags, help, history and non-interactive dispatch. Live completion resolves supported Project, Engagement, Task, Operation, Plan, Finding, Recommendation, Asset, Relationship, Attack Path Claim, Evidence, Artifact, PoC, report, Kubernetes-analysis, CVE and CWE identifiers from the active or explicitly supplied Engagement; Task/Operation suggestions are stage-aware where applicable.
-- The Stage Hub exposes all twelve stages, operation selection, stage activity, findings, tools, reports and related workspaces. Campaign discovery now displays asset coverage and next-operation candidates, opens a selected candidate in Core Planner, and keeps Task creation/execution separate. PoC workspace also previews independently sourced CVE/CWE context. This is navigation and visibility, not proof that all stages have executable adapters.
+- The Stage Hub exposes all twelve stages, operation selection, durable campaign progress controls/history, stage activity, findings, tools, reports and related workspaces. Campaign discovery now displays asset coverage and next-operation candidates, opens a selected candidate in Core Planner, and keeps Task creation/execution separate. PoC workspace also previews independently sourced CVE/CWE context. This is navigation and visibility, not proof that all stages have executable adapters.
 
 See [CLI UX coverage](cli-ux-coverage.md) for the interface inventory and [operator stage navigation](lifecycle/operator-stage-navigation.md) for stage routing.
 

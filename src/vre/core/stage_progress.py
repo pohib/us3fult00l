@@ -53,11 +53,9 @@ def validate_stage_transition(
 ) -> tuple[StageStatus, StageEventType]:
     transitions = {
         ("not_started", "start"): ("in_progress", "started"),
-        ("in_progress", "start"): ("in_progress", "started"),
         ("completed", "start"): ("in_progress", "reopened"),
         ("skipped", "start"): ("in_progress", "reopened"),
         ("in_progress", "complete"): ("completed", "completed"),
-        ("not_started", "complete"): ("completed", "completed"),
         ("in_progress", "skip"): ("skipped", "skipped"),
         ("not_started", "skip"): ("skipped", "skipped"),
     }

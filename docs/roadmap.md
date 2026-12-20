@@ -1858,10 +1858,13 @@ The parser computes a canonical JSON SHA-256 for the validated payload. This is 
 - [x] Add shared service for select, restore, stale-reference repair, and clear.
 - [x] Route interactive workspace and `aptt context` commands through the shared service.
 - [x] Persist and restore the selected assessment stage across TUI and CLI Shell with schema-v1 compatibility.
-- [ ] Implement database-backed campaign route progress, stage completion/revisit/skip/repeat, and standalone-work linking.
+- [x] Persist the active stage and per-stage `not_started` / `in_progress` / `completed` / `skipped` state on the Engagement; retain visit counts and append-only transition history.
+- [x] Expose explicit start, complete, skip, revisit, progress and history workflows through CLI, CLI Shell, TUI Stage Hub and Campaign Discovery without automatic execution or forced stage ordering.
+- [ ] Link prior standalone assessment work and Evidence into a campaign without copying records or losing provenance.
+
 - [ ] Add GUI consumption when the Core and CLI operator workflows are ready.
 
-**2026-12-20 implementation boundary:** the local Workspace Context stores the selected stage for cross-interface session resume. It does not claim that a stage is complete, enforce route order, or persist per-stage progress in the Engagement database.
+**2026-12-20 implementation boundary:** the Engagement database is authoritative for the selected stage and per-stage progress. Local Workspace Context mirrors the selected stage for fast per-user resume. Stage selection does not mark a stage complete; transitions are explicit and append-only, revisits are allowed, and no stage ordering or tool execution is imposed. Linking existing standalone assessments into a campaign remains open.
 - [ ] Add name-based selection and context-aware defaults for all applicable CLI operations.
 
 

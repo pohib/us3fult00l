@@ -32,6 +32,7 @@ class WorkspaceContextService:
         store: WorkspaceContextStore | None = None,
         get_project: Callable[[str], Any | None] | None = None,
         get_engagement: Callable[[str], Any | None] | None = None,
+        set_engagement_active_stage: Callable[[str, str | None], Any] | None = None,
     ) -> None:
         self.store = store or WorkspaceContextStore()
         if get_project is None or get_engagement is None:
@@ -40,8 +41,13 @@ class WorkspaceContextService:
 
             get_project = get_project or storage_get_project
             get_engagement = get_engagement or storage_get_engagement
+        if set_engagement_active_stage is None:
+            from vre.storage import set_engagement_active_stage as storage_set_active_stage
+
+            set_engagement_active_stage = storage_set_active_stage
         self._get_project = get_project
         self._get_engagement = get_engagement
+        self._set_engagement_active_stage = set_engagement_active_stage
 
     def restore(self) -> ResolvedWorkspaceContext:
         """Load persisted IDs and safely resolve or repair stale references."""
@@ -66,6 +72,24 @@ class WorkspaceContextService:
                 "Saved Engagement is unavailable or belongs to another Project; "
                 "restored Project only.",
             )
+        database_stage = getattr(engagement, "active_stage_id", None)
+        if database_stage in ASSESSMENT_STAGE_IDS:
+            if context.stage_id != database_stage:
+                context = WorkspaceContext(
+                    project_id=project.project_id,
+                    engagement_id=engagement.engagement_id,
+                    stage_id=database_stage,
+                )
+                self.store.save(context)
+        elif (
+            context.stage_id is not None
+            and getattr(engagement, "status", "active") == "active"
+        ):
+            updated_engagement = self._set_engagement_active_stage(
+                engagement.engagement_id, context.stage_id
+            )
+            if updated_engagement is not None:
+                engagement = updated_engagement
         return ResolvedWorkspaceContext(context, project, engagement)
 
     def select(
@@ -115,11 +139,18 @@ class WorkspaceContextService:
         engagement = self._get_engagement(context.engagement_id)
         if project is None or engagement is None or engagement.project_id != project.project_id:
             raise ValueError("The active Engagement is unavailable; select it again.")
+        if getattr(engagement, "status", "active") != "active":
+            raise ValueError("Only an active Engagement can change its selected stage.")
         updated = WorkspaceContext(
             project_id=project.project_id,
             engagement_id=engagement.engagement_id,
             stage_id=stage_id,
         )
+        persisted_engagement = self._set_engagement_active_stage(
+            engagement.engagement_id, stage_id
+        )
+        if persisted_engagement is not None:
+            engagement = persisted_engagement
         self.store.save(updated)
         return ResolvedWorkspaceContext(updated, project, engagement)
 

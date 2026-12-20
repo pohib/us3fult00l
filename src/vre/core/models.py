@@ -339,6 +339,7 @@ class EngagementRecord(BaseModel):
     stealth_strategy: StealthStrategy = Field(default_factory=StealthStrategy)
     stealth_strategy_version: int = Field(default=1, ge=1)
     lifecycle_entry_point: LifecycleEntryPoint = LifecycleEntryPoint.EXTERNAL_RECONNAISSANCE
+    active_stage_id: str | None = None
     scope: dict[str, list[str]] | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

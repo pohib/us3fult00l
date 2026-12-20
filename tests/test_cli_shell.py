@@ -3379,3 +3379,39 @@ def test_shell_completion_prefers_explicit_engagement_id_over_workspace_context(
 
     assert calls == ["explicit-engagement"]
     assert any(item.text == analysis_id for item in completions)
+
+
+
+def test_shell_stage_progress_actions_dispatch_to_regular_cli(monkeypatch, tmp_path):
+    from vre.cli import shell as shell_module
+
+    commands = iter([
+        "stage start external_reconnaissance --reason begin",
+        "stage progress --json",
+        "stage history reporting",
+        "exit",
+    ])
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "campaign")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+    dispatched = []
+
+    shell_module.run_shell(
+        _build_parser(),
+        lambda arguments: dispatched.append(list(arguments or [])),
+    )
+
+    assert dispatched == [
+        ["stages", "start", "external_reconnaissance", "--reason", "begin"],
+        ["stages", "progress", "--json"],
+        ["stages", "history", "reporting"],
+    ]

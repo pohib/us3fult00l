@@ -50,7 +50,7 @@ def upgrade() -> None:
         "engagement_stage_events",
         sa.Column("event_id", sa.BigInteger(), sa.Identity(), primary_key=True),
         sa.Column("engagement_id", sa.String(36),
-                  sa.ForeignKey("engagements.engagement_id", ondelete="CASCADE"),
+                  sa.ForeignKey("engagements.engagement_id", ondelete="RESTRICT"),
                   nullable=False),
         sa.Column("stage_id", sa.String(64), nullable=False),
         sa.Column("previous_status", sa.String(16), nullable=True),
@@ -74,9 +74,29 @@ def upgrade() -> None:
         "idx_engagement_stage_events_history",
         "engagement_stage_events", ["engagement_id", "stage_id", "event_id"],
     )
+    op.execute(
+        """
+        CREATE FUNCTION prevent_engagement_stage_event_mutation() RETURNS trigger
+        LANGUAGE plpgsql AS $
+        BEGIN
+            RAISE EXCEPTION 'Engagement stage events are append-only';
+        END;
+        $;
+        """
+    )
+    op.execute(
+        "CREATE TRIGGER engagement_stage_events_append_only "
+        "BEFORE UPDATE OR DELETE ON engagement_stage_events "
+        "FOR EACH ROW EXECUTE FUNCTION prevent_engagement_stage_event_mutation()"
+    )
 
 
 def downgrade() -> None:
+    op.execute(
+        "DROP TRIGGER IF EXISTS engagement_stage_events_append_only "
+        "ON engagement_stage_events"
+    )
+    op.execute("DROP FUNCTION IF EXISTS prevent_engagement_stage_event_mutation()")
     op.drop_index("idx_engagement_stage_events_history", table_name="engagement_stage_events")
     op.drop_table("engagement_stage_events")
     op.drop_index("idx_engagement_stage_progress_status", table_name="engagement_stage_progress")

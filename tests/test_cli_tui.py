@@ -3901,6 +3901,32 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context(monkeypat
     async def scenario() -> None:
         context = _ContextService()
         created = {"projects": [], "engagements": []}
+        stage_state = {"status": "not_started", "visit_count": 0}
+        stage_transitions = []
+
+        def load_stage_progress(_engagement_id):
+            return [SimpleNamespace(
+                stage_id="external_reconnaissance",
+                status=stage_state["status"],
+                visit_count=stage_state["visit_count"],
+                started_at=None,
+                completed_at=None,
+                skipped_at=None,
+            )]
+
+        def transition_stage(_engagement_id, stage_id, action, **_kwargs):
+            stage_transitions.append((stage_id, action))
+            if action == "start":
+                stage_state["status"] = "in_progress"
+                stage_state["visit_count"] += 1
+            elif action == "complete":
+                stage_state["status"] = "completed"
+            else:
+                stage_state["status"] = "skipped"
+            return SimpleNamespace(
+                status=stage_state["status"],
+                visit_count=stage_state["visit_count"],
+            )
 
         def create_project(name, description):
             project = SimpleNamespace(
@@ -3939,6 +3965,9 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context(monkeypat
             evidence_record_loader=lambda _engagement_id: [],
             operation_plan_history_loader=lambda *_args, **_kwargs: [],
             task_loader=lambda *_args, **_kwargs: [],
+            stage_progress_loader=load_stage_progress,
+            stage_progress_transition=transition_stage,
+            stage_progress_events_loader=lambda *_args, **_kwargs: [],
         )
         async with app.run_test(size=(140, 50)) as pilot:
             app.action_show_stages()
@@ -4008,6 +4037,9 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context(monkeypat
             assert app.query_one("#stage-open-timeline", Button)
             assert app.query_one("#stage-open-poc", Button)
             assert app.query_one("#stage-open-kb", Button)
+            assert app.query_one("#stage-progress-start", Button)
+            assert app.query_one("#stage-progress-complete", Button)
+            assert app.query_one("#stage-progress-skip", Button)
             for stage_id in (
                 "external_reconnaissance", "vulnerability_research", "poc_engineering",
                 "initial_access", "internal_reconnaissance",
@@ -4056,6 +4088,9 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context(monkeypat
             assert "Evidence records: 0" in stage_activity
             assert app.query_one("#planner-view").display
             assert "not authorization" in app.notice
+            app._transition_selected_stage("start")
+            assert stage_state == {"status": "in_progress", "visit_count": 1}
+            assert stage_transitions == [("external_reconnaissance", "start")]
 
     asyncio.run(scenario())
 

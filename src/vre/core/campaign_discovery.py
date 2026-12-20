@@ -22,6 +22,7 @@ from vre.core.operations import (
     build_operation_plan,
     list_core_operations,
 )
+from vre.core.stage_progress import ASSESSMENT_STAGE_IDS
 from vre.core.surface_workflows import build_surface_workflow_registry
 
 
@@ -525,6 +526,7 @@ def build_campaign_discovery_snapshot(
     verified_evidence: Mapping[str, Mapping[str, Any]] | None = None,
     registry: Sequence[Mapping[str, object]] | None = None,
     worker_feedback_events: Sequence[Mapping[str, object]] = (),
+    stage_progress: Sequence[Mapping[str, Any] | object] = (),
 ) -> dict[str, object]:
     """Build one campaign discovery snapshot from the current engagement state.
 
@@ -537,6 +539,42 @@ def build_campaign_discovery_snapshot(
     if not engagement_id:
         raise ValueError("Campaign discovery requires an Engagement identifier.")
     profile = str(engagement.get("assessment_profile") or "black_box").strip().lower()
+    progress_by_stage: dict[str, dict[str, Any]] = {}
+    for record in stage_progress:
+        if isinstance(record, Mapping):
+            record_data = dict(record)
+        elif hasattr(record, "model_dump"):
+            record_data = record.model_dump(mode="json")
+        else:
+            record_data = {
+                "stage_id": getattr(record, "stage_id", None),
+                "status": getattr(record, "status", None),
+                "visit_count": getattr(record, "visit_count", 0),
+                "started_at": getattr(record, "started_at", None),
+                "completed_at": getattr(record, "completed_at", None),
+                "skipped_at": getattr(record, "skipped_at", None),
+            }
+        stage_id = str(record_data.get("stage_id") or "")
+        if stage_id not in ASSESSMENT_STAGE_IDS:
+            continue
+        status = str(record_data.get("status") or "not_started")
+        if status not in {"not_started", "in_progress", "completed", "skipped"}:
+            status = "not_started"
+        progress_by_stage[stage_id] = {
+            "stage_id": stage_id,
+            "status": status,
+            "visit_count": max(0, int(record_data.get("visit_count") or 0)),
+            "started_at": record_data.get("started_at"),
+            "completed_at": record_data.get("completed_at"),
+            "skipped_at": record_data.get("skipped_at"),
+        }
+    stage_progress_projection = [
+        progress_by_stage.get(stage_id, {
+            "stage_id": stage_id, "status": "not_started", "visit_count": 0,
+            "started_at": None, "completed_at": None, "skipped_at": None,
+        })
+        for stage_id in ASSESSMENT_STAGE_IDS
+    ]
     if not profile:
         raise ValueError("Campaign discovery requires an assessment profile.")
 
@@ -906,6 +944,8 @@ def build_campaign_discovery_snapshot(
     })
     return {
         "engagement_id": engagement_id,
+        "active_stage_id": engagement.get("active_stage_id"),
+        "stage_progress": stage_progress_projection,
         "entry_point": "campaign_discovery",
         "attack_surface": surface.model_dump(mode="json"),
         "surface_workflows": workflows.model_dump(mode="json"),
@@ -915,6 +955,16 @@ def build_campaign_discovery_snapshot(
         "worker_feedback_candidates": worker_feedback_candidates,
         "summary": {
             "asset_count": len(surface.nodes),
+            "stage_count": len(stage_progress_projection),
+            "in_progress_stage_count": sum(
+                item["status"] == "in_progress" for item in stage_progress_projection
+            ),
+            "completed_stage_count": sum(
+                item["status"] == "completed" for item in stage_progress_projection
+            ),
+            "skipped_stage_count": sum(
+                item["status"] == "skipped" for item in stage_progress_projection
+            ),
             "classified_asset_count": sum(
                 item["classification_status"] == "classified" for item in coverage
             ),

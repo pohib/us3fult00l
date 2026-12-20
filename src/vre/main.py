@@ -603,6 +603,33 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     stages_open.add_argument("--json", action="store_true")
+    stage_id_choices = (
+        "engagement_setup", "external_reconnaissance", "vulnerability_research",
+        "poc_engineering", "initial_access", "internal_reconnaissance",
+        "privilege_escalation_research", "persistence_research",
+        "post_exploitation_research", "lateral_movement_pivot_research",
+        "cleanup_recovery", "reporting",
+    )
+    stages_progress = stages_sub.add_parser(
+        "progress", help="Show persisted progress for all campaign stages."
+    )
+    stages_progress.add_argument("--engagement-id")
+    stages_progress.add_argument("--json", action="store_true")
+    stages_history = stages_sub.add_parser(
+        "history", help="Show immutable stage transition history."
+    )
+    stages_history.add_argument("stage_id", nargs="?", choices=stage_id_choices)
+    stages_history.add_argument("--engagement-id")
+    stages_history.add_argument("--json", action="store_true")
+    for stage_action in ("start", "complete", "skip"):
+        action_parser = stages_sub.add_parser(
+            stage_action, help=f"Explicitly {stage_action} a campaign stage."
+        )
+        action_parser.add_argument("stage_id", choices=stage_id_choices)
+        action_parser.add_argument("--engagement-id")
+        action_parser.add_argument("--actor", default="operator")
+        action_parser.add_argument("--reason", default="")
+        action_parser.add_argument("--json", action="store_true")
 
     projects = subparsers.add_parser("projects", help="Manage project workspaces.")
     project_sub = projects.add_subparsers(dest="project_action")
@@ -3028,6 +3055,77 @@ def run(argv: Sequence[str] | None = None) -> None:
             "cleanup_recovery": "Cleanup & Recovery",
             "reporting": "Reporting",
         }
+        if args.stage_action in {"progress", "history", "start", "complete", "skip"}:
+            try:
+                if args.engagement_id:
+                    progress_engagement = get_engagement(args.engagement_id)
+                else:
+                    from vre.application.context import WorkspaceContextService
+
+                    progress_engagement = WorkspaceContextService().restore().engagement
+                if progress_engagement is None:
+                    raise ValueError(
+                        "Open or select an Engagement, or pass --engagement-id."
+                    )
+                engagement_id = str(progress_engagement.engagement_id)
+                from vre.storage import (
+                    list_engagement_stage_events,
+                    list_engagement_stage_progress,
+                    transition_engagement_stage,
+                )
+                if args.stage_action == "progress":
+                    records = list_engagement_stage_progress(engagement_id)
+                    payload = {
+                        "engagement_id": engagement_id,
+                        "active_stage_id": getattr(progress_engagement, "active_stage_id", None),
+                        "stages": [item.model_dump(mode="json") for item in records],
+                    }
+                    if args.json:
+                        print(json.dumps(payload, ensure_ascii=False, indent=2))
+                    else:
+                        print("CAMPAIGN STAGE PROGRESS")
+                        print(f"Engagement: {progress_engagement.name} [{engagement_id}]")
+                        if payload["active_stage_id"]:
+                            print(f"Active stage: {payload['active_stage_id']}")
+                        for item in records:
+                            print(
+                                f"{item.stage_id:<38} {item.status:<12} visits={item.visit_count}"
+                            )
+                    return
+                if args.stage_action == "history":
+                    events = list_engagement_stage_events(
+                        engagement_id, args.stage_id
+                    )
+                    payload = [item.model_dump(mode="json") for item in events]
+                    if args.json:
+                        print(json.dumps(payload, ensure_ascii=False, indent=2))
+                    else:
+                        print("CAMPAIGN STAGE HISTORY")
+                        for item in events:
+                            previous_status = item.previous_status or "—"
+                            print(
+                                f"{item.created_at.isoformat()} · {item.stage_id} · "
+                                f"{previous_status} → {item.new_status} · "
+                                f"{item.event_type} · {item.actor}"
+                                + (f" · {item.reason}" if item.reason else "")
+                            )
+                    return
+                updated = transition_engagement_stage(
+                    engagement_id, args.stage_id, args.stage_action,
+                    actor=args.actor, reason=args.reason,
+                )
+                payload = updated.model_dump(mode="json")
+                if args.json:
+                    print(json.dumps(payload, ensure_ascii=False, indent=2))
+                else:
+                    print(
+                        f"Stage {args.stage_id}: {updated.status} · "
+                        f"visits={updated.visit_count}"
+                    )
+            except (OSError, RuntimeError, TypeError, ValueError) as exc:
+                print(f"aptt stages: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            return
         if args.stage_action == "list":
             stages = [
                 {"stage_id": stage_id, "title": title}
@@ -3064,6 +3162,9 @@ def run(argv: Sequence[str] | None = None) -> None:
                         "Standalone context prepared. Manual execution and low-impact ceiling. "
                         "Unscoped mode has no target allowlist and is not authorization."
                     )
+                if engagement is not None and getattr(engagement, "status", "active") == "active":
+                    selected_context = context_service.select_stage(args.stage_id)
+                    engagement = selected_context.engagement
             except (OSError, RuntimeError, ValueError, TypeError) as exc:
                 print(f"aptt stages: {exc}", file=sys.stderr)
                 raise SystemExit(2) from exc
@@ -3073,6 +3174,9 @@ def run(argv: Sequence[str] | None = None) -> None:
                 "project": project.name if project else None,
                 "engagement": engagement.name if engagement else None,
                 "engagement_id": engagement.engagement_id if engagement else None,
+                "active_stage_id": (
+                    getattr(engagement, "active_stage_id", None) if engagement else None
+                ),
                 "assessment_profile": (
                     engagement.assessment_profile if engagement else None
                 ),
@@ -3364,6 +3468,7 @@ def run(argv: Sequence[str] | None = None) -> None:
             raise SystemExit(2)
         try:
             from vre.core.campaign_discovery import build_campaign_discovery_snapshot
+            from vre.storage import list_engagement_stage_progress
 
             snapshot = build_campaign_discovery_snapshot(
                 engagement=engagement.model_dump(mode="python"),
@@ -3371,6 +3476,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                 observations=list_engagement_asset_observations(engagement_id),
                 relationships=list_asset_relationships(engagement_id),
                 verified_evidence=resolve_core_task_artifact_evidence(engagement_id),
+                stage_progress=list_engagement_stage_progress(engagement_id),
             )
         except (OSError, RuntimeError, TypeError, ValueError) as exc:
             print(f"aptt discovery: {exc}", file=sys.stderr)
@@ -3388,6 +3494,11 @@ def run(argv: Sequence[str] | None = None) -> None:
         print(
             f"Relationships: {summary['confirmed_relationship_count']} confirmed · "
             f"{summary['hypothesis_relationship_count']} hypotheses"
+        )
+        print(
+            f"Stages: {summary['completed_stage_count']}/{summary['stage_count']} "
+            f"completed · {summary['in_progress_stage_count']} in progress · "
+            f"{summary['skipped_stage_count']} skipped"
         )
         print("ASSET COVERAGE")
         for item in snapshot["coverage"]:

@@ -71,6 +71,7 @@ from vre.storage import (
     save_core_operation_plan,
     save_report,
     save_scope_policy,
+    set_engagement_active_stage,
     set_engagement_status,
     set_project_status,
     transition_access_context,
@@ -3942,6 +3943,11 @@ def test_campaign_stage_progress_requires_explicit_transitions_and_keeps_history
     assert started.status == "in_progress"
     assert started.visit_count == 1
     assert started.started_at is not None
+    repeated_start = transition_engagement_stage(
+        engagement.engagement_id, "external_reconnaissance", "start",
+        actor="analyst", reason="Repeated start must be idempotent",
+    )
+    assert repeated_start.visit_count == 1
 
     completed = transition_engagement_stage(
         engagement.engagement_id, "external_reconnaissance", "complete",
@@ -3983,3 +3989,50 @@ def test_campaign_stage_progress_rejects_invalid_transitions_and_closed_engageme
         transition_engagement_stage(
             engagement.engagement_id, "reporting", "start"
         )
+
+
+
+def test_engagement_active_stage_is_persisted_and_validated() -> None:
+    project = create_project("Active stage persistence")
+    engagement = create_engagement(project.project_id, "Active stage")
+    selected = set_engagement_active_stage(
+        engagement.engagement_id, "vulnerability_research"
+    )
+    assert selected.active_stage_id == "vulnerability_research"
+    assert get_engagement(engagement.engagement_id).active_stage_id == (
+        "vulnerability_research"
+    )
+    with pytest.raises(ValueError, match="Unknown assessment stage"):
+        set_engagement_active_stage(engagement.engagement_id, "invalid")
+    set_engagement_status(engagement.engagement_id, "closed")
+    with pytest.raises(ValueError, match="Only an active Engagement"):
+        set_engagement_active_stage(engagement.engagement_id, "reporting")
+
+
+
+def test_campaign_stage_event_history_is_append_only() -> None:
+    from sqlalchemy.exc import DBAPIError
+    from vre.storage import _connect
+
+    project = create_project("Immutable stage history")
+    engagement = create_engagement(project.project_id, "Immutable stage events")
+    transition_engagement_stage(
+        engagement.engagement_id, "external_reconnaissance", "start"
+    )
+    event = list_engagement_stage_events(engagement.engagement_id)[0]
+
+    with pytest.raises(DBAPIError, match="append-only"):
+        with _connect() as connection:
+            connection.execute(
+                "UPDATE engagement_stage_events SET reason = ? WHERE event_id = ?",
+                ("tampered", event.event_id),
+            )
+
+    with pytest.raises(DBAPIError, match="append-only"):
+        with _connect() as connection:
+            connection.execute(
+                "DELETE FROM engagement_stage_events WHERE event_id = ?",
+                (event.event_id,),
+            )
+
+    assert len(list_engagement_stage_events(engagement.engagement_id)) == 1
