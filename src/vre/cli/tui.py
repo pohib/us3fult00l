@@ -10454,8 +10454,11 @@ class OperatorWorkspaceApp(App[None]):
             entry_point = str(
                 action.get("inputs", {}).get("entry_point") or matched[0]
             )
-            self.query_one("#planner-entry-point", Select).value = entry_point
+            # Configure the operation's controls before applying the
+            # asset-specific entry point; reconfiguration otherwise restores
+            # the operation's generic default and loses discovery context.
             self._configure_planner_operation()
+            self.query_one("#planner-entry-point", Select).value = entry_point
         operation = next(
             (
                 item for item in self.operation_loader()
