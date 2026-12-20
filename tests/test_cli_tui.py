@@ -2326,6 +2326,8 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
                 or {"review_id": "review-1"}
             )
         )
+        discovery_refreshes = []
+        app._refresh_campaign_discovery = lambda: discovery_refreshes.append("refreshed")
 
         async with app.run_test(size=(140, 60)) as pilot:
             await pilot.click("#nav-planner")
@@ -2425,6 +2427,7 @@ def test_textual_core_planner_builds_and_saves_shared_core_plan(tmp_path) -> Non
             assert reviews[0][2] == "artifact-1"
             assert reviews[0][3]["decision"] == "accepted"
             assert reviews[0][3]["evidence_category"] == "network.hosts"
+            assert discovery_refreshes == ["refreshed"]
             assert "Campaign operation refresh" in str(
                 app.query_one("#planner-preview-details", Static).render()
             )
