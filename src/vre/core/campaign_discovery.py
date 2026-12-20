@@ -830,7 +830,65 @@ def build_campaign_discovery_snapshot(
         str(item.get("asset_id") or ""),
     ))
 
+    # Classification coverage alone is insufficient: an asset can be known while
+    # its applicable operations still lack required inputs or verified Evidence.
+    operation_gaps_by_asset: dict[str, dict[tuple[str, str, str], dict[str, object]]] = {}
+    for action in next_actions:
+        asset_id = str(action.get("asset_id") or "")
+        operation_id = str(action.get("operation_id") or "")
+        missing = action.get("missing_prerequisites", [])
+        if not asset_id or not operation_id or not isinstance(missing, Sequence):
+            continue
+        for prerequisite in missing:
+            if not isinstance(prerequisite, Mapping):
+                continue
+            kind = str(prerequisite.get("kind") or "unknown")
+            key = str(prerequisite.get("key") or "")
+            if not key:
+                continue
+            gap = {
+                "operation_id": operation_id,
+                "operation_title": str(action.get("title") or operation_id),
+                "kind": kind,
+                "key": key,
+            }
+            operation_gaps_by_asset.setdefault(asset_id, {})[(operation_id, kind, key)] = gap
+
+    for item in coverage:
+        asset_id = str(item.get("asset_id") or "")
+        operation_gaps = sorted(
+            operation_gaps_by_asset.get(asset_id, {}).values(),
+            key=lambda gap: (
+                str(gap["operation_id"]), str(gap["kind"]), str(gap["key"])
+            ),
+        )
+        item["operation_prerequisite_gaps"] = operation_gaps
+        item["operation_prerequisite_gap_count"] = len(operation_gaps)
+        item["missing_prerequisites"] = [
+            {"operation_id": gap["operation_id"], "kind": gap["kind"], "key": gap["key"]}
+            for gap in operation_gaps
+        ]
+        if operation_gaps:
+            if item.get("gap_type") is None:
+                item["gap_type"] = "operation_prerequisites_missing"
+            if item.get("status") == "assessed":
+                item["status"] = "assessed_with_gaps"
+            evidence_refs = item.get("evidence_refs", [])
+            item["gap_id"] = _stable_id(
+                engagement_id,
+                asset_id,
+                str(item.get("gap_type") or ""),
+                *(str(value) for value in evidence_refs),
+                *(
+                    f"{gap['operation_id']}:{gap['kind']}:{gap['key']}"
+                    for gap in operation_gaps
+                ),
+            )
+
     gap_count = sum(item["gap_id"] is not None for item in coverage)
+    operation_prerequisite_gap_count = sum(
+        item["operation_prerequisite_gap_count"] for item in coverage
+    )
     worker_feedback_candidates = build_worker_feedback_candidates(
         engagement_id=engagement_id,
         events=worker_feedback_events,
@@ -865,6 +923,7 @@ def build_campaign_discovery_snapshot(
             ),
             "unsupported_asset_count": len(workflows.unsupported_asset_ids),
             "coverage_gap_count": gap_count,
+            "operation_prerequisite_gap_count": operation_prerequisite_gap_count,
             "asset_operation_candidate_count": len(next_actions),
             "worker_feedback_candidate_count": len(worker_feedback_candidates),
             "campaign_operation_count": planner["summary"]["operation_count"],

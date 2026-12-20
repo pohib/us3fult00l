@@ -297,6 +297,16 @@ def test_campaign_discovery_explains_missing_evidence_provider_and_inputs() -> N
     assert request["status"] == "provider_available"
     assert provider["phase"] == "external_reconnaissance"
     assert provider["missing_inputs"] == ["source_ref"]
+    coverage = result["coverage"][0]
+    assert coverage["operation_prerequisite_gap_count"] >= 1
+    assert any(
+        gap["operation_id"] == "source.dependency_review"
+        and gap["kind"] == "evidence"
+        and gap["key"] == "source.components"
+        for gap in coverage["operation_prerequisite_gaps"]
+    )
+    assert result["summary"]["operation_prerequisite_gap_count"] >= 1
+    assert coverage["status"] in {"partial", "assessed_with_gaps"}
     assert action["automatic_task_creation"] is False
     assert action["automatic_execution"] is False
 
