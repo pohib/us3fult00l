@@ -5116,7 +5116,7 @@ def test_tui_discovery_filters_core_planner_by_entry_point_and_profile() -> None
             assert app.query_one("#planner-operation", Select).value == (
                 "network.service_inventory"
             )
-            assert app.query_one("#planner-entry-point", Select).value == "ip"
+            assert app.query_one("#planner-entry-point", Select).value == "network_target"
             assert app._tr("Discovery candidates") in str(
                 app.query_one("#planner-preview-details", Static).render()
             )
