@@ -8208,6 +8208,11 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#tasks-worker-status", Static).update(message)
             self._set_notice(message)
             self._refresh_tasks()
+            if processed:
+                # A completed Worker cycle may have produced new assets,
+                # reviewed-operation feedback, or artifacts. Rebuild the
+                # campaign projection from persisted state immediately.
+                self._refresh_campaign_discovery()
         except Exception as exc:
             message = f"{self._tr('Worker execution failed')}: {exc}"
             self.query_one("#tasks-worker-status", Static).update(message)
