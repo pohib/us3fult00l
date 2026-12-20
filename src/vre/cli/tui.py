@@ -10400,7 +10400,9 @@ class OperatorWorkspaceApp(App[None]):
                 str(item["title"]),
                 (
                     f"Task {str(item['asset_id'])[:8]}"
-                    if item.get("kind") == "worker_feedback_candidate"
+                    if item.get("kind") in {
+                        "worker_feedback_candidate", "worker_feedback_branch"
+                    }
                     else str(item["asset_id"])[:8]
                 ),
                 str(item["operation_id"]),

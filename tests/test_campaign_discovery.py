@@ -344,8 +344,14 @@ def test_worker_feedback_events_become_reviewable_campaign_follow_ups() -> None:
         events=[event],
         current_attempts={"task-00000000-0000-0000-0000-000000000010": 2},
     )
-    assert len(actions) == 1
-    action = actions[0]
+    assert len(actions) == 2
+    action = next(item for item in actions if item["kind"] == "worker_feedback_candidate")
+    branch = next(item for item in actions if item["kind"] == "worker_feedback_branch")
+    assert branch["operation_id"] == "source.sbom_import"
+    assert branch["branch_type"] == "backward"
+    assert branch["parent_operation_id"] == "source.dependency_review"
+    assert branch["automatic_task_creation"] is False
+    assert branch["automatic_execution"] is False
     assert action["kind"] == "worker_feedback_candidate"
     assert action["inputs"] == {"entry_point": "source_repository"}
     assert action["evidence_requests"][0]["provider_candidates"][0]["missing_inputs"] == [

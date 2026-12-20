@@ -197,6 +197,105 @@ def build_worker_feedback_candidates(
                 "automatic_task_creation": False,
                 "automatic_execution": False,
             }
+    # Expose every planner branch as its own selectable action. The parent
+    # recommendation remains available; branch actions are independently
+    # re-planned when opened and never inherit unverified Evidence.
+    branch_actions: dict[str, dict[str, object]] = {}
+    for parent in tuple(projected.values()):
+        parent_operation_id = str(parent.get("operation_id") or "")
+        feedback = parent.get("worker_feedback", {})
+        if not isinstance(feedback, Mapping):
+            continue
+        branches: list[tuple[str, Mapping[str, object]]] = []
+        for branch in parent.get("suggested_branches", []):
+            if not isinstance(branch, Mapping):
+                continue
+            operation_data = branch.get("operation")
+            if isinstance(operation_data, Mapping):
+                branches.append((str(branch.get("branch_type") or "backward"), operation_data))
+        for branch in parent.get("forward_candidates", []):
+            if isinstance(branch, Mapping):
+                branches.append(("forward", branch))
+
+        seen_operations: set[str] = set()
+        for branch_type, branch_data in branches:
+            branch_operation_id = str(branch_data.get("operation_id") or "")
+            branch_operation = operations.get(branch_operation_id)
+            if (
+                not branch_operation_id
+                or branch_operation is None
+                or branch_operation_id == parent_operation_id
+                or branch_operation_id in seen_operations
+            ):
+                continue
+            seen_operations.add(branch_operation_id)
+            declared_entry_points = tuple(
+                str(value) for value in branch_operation.get("entry_points", ())
+            )
+            parent_entry_point = str(
+                (parent.get("inputs") or {}).get("entry_point") or ""
+            )
+            if parent_entry_point in declared_entry_points:
+                branch_entry_point = parent_entry_point
+            else:
+                branch_entry_point = next(
+                    (value for value in declared_entry_points if value != "*"),
+                    "campaign_context",
+                )
+            prerequisites = describe_operation_prerequisites(branch_operation)
+            missing_inputs = list(branch_data.get("provider_missing_inputs", []))
+            missing_evidence = list(branch_data.get("provider_missing_evidence", []))
+            if not missing_inputs and not missing_evidence:
+                missing_prerequisites = list(branch_data.get("missing_prerequisites", []))
+            else:
+                missing_prerequisites = [
+                    *({"kind": "input", "key": str(key)} for key in missing_inputs),
+                    *({"kind": "evidence", "key": str(key)} for key in missing_evidence),
+                ]
+            branch_action_id = _stable_id(
+                str(parent.get("action_id") or ""),
+                branch_type,
+                branch_operation_id,
+            )
+            branch_actions[branch_action_id] = {
+                **parent,
+                "action_id": branch_action_id,
+                "kind": "worker_feedback_branch",
+                "parent_operation_id": parent_operation_id,
+                "branch_type": branch_type,
+                "operation_id": branch_operation_id,
+                "title": f"{branch_type.title()} branch: "
+                         f"{branch_operation.get('title') or branch_operation_id}",
+                "domain": branch_operation.get("domain"),
+                "phase": branch_operation.get("phase"),
+                "reason": (
+                    f"Suggested {branch_type} dependency of {parent_operation_id}. "
+                    "Select it to re-evaluate its own prerequisites and Evidence."
+                ),
+                "matched_entry_points": [branch_entry_point],
+                "inputs": {"entry_point": branch_entry_point},
+                "required_inputs": prerequisites["required_inputs"],
+                "required_evidence": prerequisites["required_evidence"],
+                "evidence_requests": [
+                    {
+                        **requirement,
+                        "status": "operator_evidence_required",
+                        "provider_candidates": [],
+                    }
+                    for requirement in prerequisites["required_evidence"]
+                ],
+                "expected_evidence": list(branch_operation.get("expected_evidence", [])),
+                "planner_status": "not_evaluated",
+                "missing_prerequisites": missing_prerequisites,
+                "operator_input_requests": prerequisites["required_inputs"],
+                "suggested_branches": [],
+                "forward_candidates": [],
+                "requires_operator_selection": True,
+                "planner_review_required": True,
+                "automatic_task_creation": False,
+                "automatic_execution": False,
+            }
+    projected.update(branch_actions)
     return sorted(
         projected.values(),
         key=lambda item: (

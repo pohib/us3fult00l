@@ -5833,4 +5833,18 @@ def test_tui_worker_feedback_shows_branch_dependencies_and_opens_planner(tmp_pat
             )
             assert app.pending_operation_plan is not None
 
+            branch_id = next(
+                key for key, item in app._campaign_discovery_actions_by_id.items()
+                if item.get("kind") == "worker_feedback_branch"
+            )
+            app._select_campaign_discovery_action(branch_id)
+            app._open_selected_campaign_discovery_action()
+            assert app.query_one("#planner-operation", Select).value == (
+                "source.sbom_import"
+            )
+            assert app.query_one("#planner-entry-point", Select).value == (
+                "source_repository"
+            )
+            assert app.pending_operation_plan is not None
+
     asyncio.run(scenario())
