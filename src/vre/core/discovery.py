@@ -110,8 +110,7 @@ def describe_operation_prerequisites(
         "required_inputs": required_inputs,
         "required_evidence": required_evidence,
         "expected_evidence": [
-            {"key": str(key), "description": "Expected output of this operation."}
-            for key in operation.get("expected_evidence", ())
+            str(key) for key in operation.get("expected_evidence", ())
         ],
     }
 
