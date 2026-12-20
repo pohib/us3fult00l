@@ -32,6 +32,7 @@ class _ContextService:
         return SimpleNamespace(
             project=self.project,
             engagement=self.engagement,
+            context=SimpleNamespace(stage_id=getattr(self, "stage_id", None)),
             notice=None,
         )
 
@@ -42,6 +43,7 @@ class _ContextService:
             status="active",
             description="",
         )
+        previous_engagement_id = getattr(self.engagement, "engagement_id", None)
         self.engagement = (
             self.engagements.get(engagement_id)
             or SimpleNamespace(
@@ -58,6 +60,8 @@ class _ContextService:
             if engagement_id
             else None
         )
+        if previous_engagement_id != engagement_id:
+            self.stage_id = None
         return SimpleNamespace(
             project=self.project,
             engagement=self.engagement,
@@ -67,6 +71,13 @@ class _ContextService:
         self.clear_calls += 1
         self.project = None
         self.engagement = None
+        self.stage_id = None
+
+    def select_stage(self, stage_id):
+        if self.engagement is None:
+            raise ValueError("No active Engagement.")
+        self.stage_id = stage_id
+        return SimpleNamespace(project=self.project, engagement=self.engagement)
 
 
 def test_planner_campaign_refresh_shows_operation_candidates(tmp_path) -> None:

@@ -4670,6 +4670,13 @@ class OperatorWorkspaceApp(App[None]):
             return
         self.active_project = restored.project
         self.active_engagement = restored.engagement
+        restored_context = getattr(restored, "context", None)
+        restored_stage = getattr(restored_context, "stage_id", None)
+        self.selected_assessment_stage_id = (
+            restored_stage
+            if restored_stage in {item["stage_id"] for item in _ASSESSMENT_STAGES}
+            else "external_reconnaissance"
+        )
         self.selected_engagement_id = (
             str(restored.engagement.engagement_id)
             if restored.engagement is not None
@@ -4892,6 +4899,7 @@ class OperatorWorkspaceApp(App[None]):
         self.active_project = selected.project
         self.active_engagement = selected.engagement
         self.selected_engagement_id = None
+        self.selected_assessment_stage_id = "external_reconnaissance"
         self._update_context_label()
         self._render_project_details(selected.project)
         self._refresh_dashboard()
@@ -4920,6 +4928,7 @@ class OperatorWorkspaceApp(App[None]):
         self.active_project = selected.project
         self.active_engagement = selected.engagement
         self.selected_engagement_id = str(selected.engagement.engagement_id)
+        self.selected_assessment_stage_id = "external_reconnaissance"
         self._update_context_label()
         self._refresh_dashboard()
         self._render_engagement_details(selected.project, selected.engagement)
@@ -4963,6 +4972,12 @@ class OperatorWorkspaceApp(App[None]):
     def _select_assessment_stage(self, stage_id: str) -> None:
         if not any(item["stage_id"] == stage_id for item in _ASSESSMENT_STAGES):
             return
+        if self.active_engagement is not None:
+            try:
+                self.context_service.select_stage(stage_id)
+            except (OSError, ValueError) as exc:
+                self._set_notice(f"Assessment stage could not be saved: {exc}")
+                return
         self.selected_assessment_stage_id = stage_id
         table = self.query_one("#assessment-stages-table", DataTable)
         selected_row = next(

@@ -6,7 +6,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from vre.application.context_store import WorkspaceContext, WorkspaceContextStore
+from vre.application.context_store import (
+    ASSESSMENT_STAGE_IDS,
+    WorkspaceContext,
+    WorkspaceContextStore,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,12 +82,40 @@ class WorkspaceContextService:
                 raise ValueError(
                     "Engagement was not found in the selected Project."
                 )
+        previous = self.store.load()
+        selected_engagement_id = engagement.engagement_id if engagement else None
+        stage_id = (
+            previous.stage_id
+            if previous.project_id == project.project_id
+            and previous.engagement_id == selected_engagement_id
+            else None
+        )
         context = WorkspaceContext(
             project_id=project.project_id,
-            engagement_id=engagement.engagement_id if engagement else None,
+            engagement_id=selected_engagement_id,
+            stage_id=stage_id,
         )
         self.store.save(context)
         return ResolvedWorkspaceContext(context, project, engagement)
+
+    def select_stage(self, stage_id: str) -> ResolvedWorkspaceContext:
+        """Persist the current campaign stage after validating its active Engagement."""
+        if stage_id not in ASSESSMENT_STAGE_IDS:
+            raise ValueError(f"Unknown assessment stage: {stage_id}")
+        context = self.store.load()
+        if context.project_id is None or context.engagement_id is None:
+            raise ValueError("Select an active Engagement before saving its assessment stage.")
+        project = self._get_project(context.project_id)
+        engagement = self._get_engagement(context.engagement_id)
+        if project is None or engagement is None or engagement.project_id != project.project_id:
+            raise ValueError("The active Engagement is unavailable; select it again.")
+        updated = WorkspaceContext(
+            project_id=project.project_id,
+            engagement_id=engagement.engagement_id,
+            stage_id=stage_id,
+        )
+        self.store.save(updated)
+        return ResolvedWorkspaceContext(updated, project, engagement)
 
     def save(self, context: WorkspaceContext) -> None:
         """Persist a context already selected by a trusted application workflow."""
