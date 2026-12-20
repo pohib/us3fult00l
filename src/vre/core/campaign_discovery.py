@@ -206,15 +206,19 @@ def build_worker_feedback_candidates(
                     if isinstance(item, Mapping) and item.get("key")
                 }
                 current_suggested = feedback_plan.get("suggested_branches", branches)
-                if isinstance(current_suggested, Sequence) and not isinstance(
-                    current_suggested, (str, bytes, bytearray)
+                if (
+                    isinstance(current_suggested, Sequence)
+                    and not isinstance(current_suggested, (str, bytes, bytearray))
+                    and current_suggested
                 ):
                     branches = list(current_suggested)
                 current_forward = feedback_plan.get(
                     "forward_candidates", forward_candidates
                 )
-                if isinstance(current_forward, Sequence) and not isinstance(
-                    current_forward, (str, bytes, bytearray)
+                if (
+                    isinstance(current_forward, Sequence)
+                    and not isinstance(current_forward, (str, bytes, bytearray))
+                    and current_forward
                 ):
                     forward_candidates = list(current_forward)
                 current_providers = {
