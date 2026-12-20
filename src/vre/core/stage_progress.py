@@ -48,7 +48,9 @@ def validate_stage_id(stage_id: str) -> str:
     return value
 
 
-def validate_stage_transition(current: StageStatus, action: str) -> tuple[StageStatus, StageEventType]:
+def validate_stage_transition(
+    current: StageStatus, action: str
+) -> tuple[StageStatus, StageEventType]:
     transitions = {
         ("not_started", "start"): ("in_progress", "started"),
         ("in_progress", "start"): ("in_progress", "started"),
