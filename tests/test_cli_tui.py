@@ -5656,6 +5656,7 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
     context = _ContextService({"discovery-project": project})
     context.project = project
     context.engagement = engagement
+    reviewed_evidence = {}
     app = OperatorWorkspaceApp(
         context_service=context,
         preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
@@ -5673,7 +5674,7 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
         engagement_observation_loader=lambda _engagement_id: [],
         relationship_loader=lambda _engagement_id: [],
         operation_evidence_resolver=lambda *_args, **_kwargs: {},
-        operation_reviewed_evidence_loader=lambda _engagement_id: {},
+        operation_reviewed_evidence_loader=lambda _engagement_id: reviewed_evidence,
     )
 
     async def scenario() -> None:
@@ -5691,6 +5692,16 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
             app._refresh_campaign_discovery()
             assert app.selected_campaign_discovery_action_id == action_id
             assert app.query_one("#campaign-discovery-open", Button).disabled is False
+            reviewed_evidence["network.services"] = {
+                "resolver": "accepted_artifact_review",
+                "sources": [{"target": "192.0.2.10"}],
+            }
+            app._refresh_campaign_discovery()
+            refreshed_action = app._campaign_discovery_actions_by_id[action_id]
+            assert any(
+                item["key"] == "network.services"
+                for item in refreshed_action["verified_evidence"]
+            )
             app._open_selected_campaign_discovery_action()
             assert app.query_one("#planner-operation", Select).value == (
                 "network.service_inventory"
