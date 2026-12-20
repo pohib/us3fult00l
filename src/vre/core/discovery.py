@@ -95,6 +95,8 @@ def preferred_entry_point_for_asset(
     for value in aliases:
         if value in matched:
             return value
+    if asset_type.strip().lower() not in _ENTRY_POINT_ALIASES:
+        return sorted(matched)[0]
     for value in declared_entry_points:
         if value in matched:
             return value

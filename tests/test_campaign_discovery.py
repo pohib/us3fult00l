@@ -342,6 +342,7 @@ def test_worker_feedback_events_become_reviewable_campaign_follow_ups() -> None:
     actions = build_worker_feedback_candidates(
         engagement_id=ENGAGEMENT,
         events=[event],
+        current_attempts={"task-00000000-0000-0000-0000-000000000010": 2},
     )
     assert len(actions) == 1
     action = actions[0]
@@ -365,4 +366,5 @@ def test_worker_feedback_events_become_reviewable_campaign_follow_ups() -> None:
     assert build_worker_feedback_candidates(
         engagement_id=ENGAGEMENT,
         events=[stale, foreign],
+        current_attempts={"task-00000000-0000-0000-0000-000000000010": 2},
     ) == []

@@ -60,8 +60,13 @@ def build_worker_feedback_candidates(
     engagement_id: str,
     events: Sequence[Mapping[str, object]],
     registry: Sequence[Mapping[str, object]] | None = None,
+    current_attempts: Mapping[str, int] | None = None,
 ) -> list[dict[str, object]]:
-    """Project immutable successful Worker refresh events into reviewable actions."""
+    """Project immutable refresh events into reviewable actions.
+
+    If authoritative Task records are available, current_attempts rejects events
+    from superseded attempts. Without that snapshot freshness is not asserted.
+    """
     operations = {
         str(item.get("operation_id")): item
         for item in (registry if registry is not None else list_core_operations())
@@ -92,6 +97,14 @@ def build_worker_feedback_candidates(
             continue
         if event.get("task_id") and str(event["task_id"]) != source_task_id:
             continue
+        if current_attempts is not None:
+            current_attempt = current_attempts.get(source_task_id)
+            if (
+                isinstance(current_attempt, bool)
+                or not isinstance(current_attempt, int)
+                or source_attempt != current_attempt
+            ):
+                continue
         raw_candidates = payload.get("candidates")
         if not isinstance(raw_candidates, Sequence) or isinstance(
             raw_candidates, (str, bytes, bytearray)
