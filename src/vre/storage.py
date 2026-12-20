@@ -79,7 +79,7 @@ from vre.core.scope import (
     evaluate_scope,
     evaluate_unscoped_scope,
 )
-from vre.core.tasks import (
+from vre.core.stage_progress import (\n    ASSESSMENT_STAGE_IDS,\n    EngagementStageEvent,\n    EngagementStageProgress,\n    validate_stage_id,\n    validate_stage_transition,\n)\nfrom vre.core.tasks import (
     TaskAction,
     TaskEventRecord,
     TaskRecord,
@@ -7877,3 +7877,131 @@ def get_kubernetes_assessment_analysis(
         _kubernetes_analysis_record(row, include_analysis=True)
         if row is not None else None
     )
+
+
+def list_engagement_stage_progress(engagement_id: str) -> list[EngagementStageProgress]:
+    """Return all twelve stages in canonical order, including untouched stages."""
+    with _connect() as connection:
+        if connection.execute(
+            "SELECT engagement_id FROM engagements WHERE engagement_id = ?", (engagement_id,)
+        ).fetchone() is None:
+            raise ValueError("Engagement not found.")
+        rows = connection.execute(
+            "SELECT * FROM engagement_stage_progress WHERE engagement_id = ?",
+            (engagement_id,),
+        ).fetchall()
+    by_stage = {row["stage_id"]: row for row in rows}
+    now = datetime.now(UTC)
+    return [
+        EngagementStageProgress(
+            engagement_id=engagement_id,
+            stage_id=stage_id,
+            status=by_stage[stage_id]["status"] if stage_id in by_stage else "not_started",
+            visit_count=by_stage[stage_id]["visit_count"] if stage_id in by_stage else 0,
+            started_at=by_stage[stage_id]["started_at"] if stage_id in by_stage else None,
+            completed_at=by_stage[stage_id]["completed_at"] if stage_id in by_stage else None,
+            skipped_at=by_stage[stage_id]["skipped_at"] if stage_id in by_stage else None,
+            updated_at=by_stage[stage_id]["updated_at"] if stage_id in by_stage else now,
+        )
+        for stage_id in ASSESSMENT_STAGE_IDS
+    ]
+
+
+def transition_engagement_stage(
+    engagement_id: str,
+    stage_id: str,
+    action: Literal["start", "complete", "skip"],
+    *,
+    actor: str = "operator",
+    reason: str = "",
+) -> EngagementStageProgress:
+    """Apply one explicit operator stage transition and append its audit event."""
+    stage_id = validate_stage_id(stage_id)
+    actor = actor.strip()
+    reason = reason.strip()
+    if not actor or len(actor) > 256:
+        raise ValueError("Stage transition actor must contain 1 to 256 characters.")
+    if len(reason) > 2000:
+        raise ValueError("Stage transition reason cannot exceed 2000 characters.")
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None:
+            raise ValueError("Engagement not found.")
+        if engagement["status"] != "active":
+            raise ValueError("Only active engagements can change stage progress.")
+        row = connection.execute(
+            "SELECT * FROM engagement_stage_progress "
+            "WHERE engagement_id = ? AND stage_id = ? FOR UPDATE",
+            (engagement_id, stage_id),
+        ).fetchone()
+        current = row["status"] if row is not None else "not_started"
+        next_status, event_type = validate_stage_transition(current, action)
+        visit_count = int(row["visit_count"]) if row is not None else 0
+        started_at = row["started_at"] if row is not None else None
+        completed_at = row["completed_at"] if row is not None else None
+        skipped_at = row["skipped_at"] if row is not None else None
+        if action == "start":
+            visit_count += 1
+            started_at = now
+            completed_at = None
+            skipped_at = None
+        elif action == "complete":
+            completed_at = now
+        else:
+            skipped_at = now
+        connection.execute(
+            """
+            INSERT INTO engagement_stage_progress (
+                engagement_id, stage_id, status, visit_count,
+                started_at, completed_at, skipped_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (engagement_id, stage_id) DO UPDATE SET
+                status = EXCLUDED.status, visit_count = EXCLUDED.visit_count,
+                started_at = EXCLUDED.started_at, completed_at = EXCLUDED.completed_at,
+                skipped_at = EXCLUDED.skipped_at, updated_at = EXCLUDED.updated_at
+            """,
+            (engagement_id, stage_id, next_status, visit_count, started_at,
+             completed_at, skipped_at, now),
+        )
+        connection.execute(
+            """
+            INSERT INTO engagement_stage_events (
+                engagement_id, stage_id, previous_status, new_status,
+                event_type, actor, reason, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (engagement_id, stage_id, current, next_status, event_type, actor, reason, now),
+        )
+    return EngagementStageProgress(
+        engagement_id=engagement_id, stage_id=stage_id, status=next_status,
+        visit_count=visit_count, started_at=started_at, completed_at=completed_at,
+        skipped_at=skipped_at, updated_at=now,
+    )
+
+
+def list_engagement_stage_events(
+    engagement_id: str, stage_id: str | None = None
+) -> list[EngagementStageEvent]:
+    """Return immutable stage transition history in event order."""
+    if stage_id is not None:
+        stage_id = validate_stage_id(stage_id)
+    with _connect() as connection:
+        if connection.execute(
+            "SELECT engagement_id FROM engagements WHERE engagement_id = ?", (engagement_id,)
+        ).fetchone() is None:
+            raise ValueError("Engagement not found.")
+        if stage_id is None:
+            rows = connection.execute(
+                "SELECT * FROM engagement_stage_events WHERE engagement_id = ? "
+                "ORDER BY event_id", (engagement_id,),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                "SELECT * FROM engagement_stage_events WHERE engagement_id = ? "
+                "AND stage_id = ? ORDER BY event_id", (engagement_id, stage_id),
+            ).fetchall()
+    return [EngagementStageEvent(**dict(row)) for row in rows]

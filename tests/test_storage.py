@@ -3921,3 +3921,62 @@ def test_core_operation_refresh_event_is_append_only_idempotent_and_engagement_s
     assert list_engagement_core_operation_refreshes(
         other_engagement.engagement_id
     ) == []
+
+
+
+def test_campaign_stage_progress_requires_explicit_transitions_and_keeps_history() -> None:
+    project = create_project("Stage progress")
+    engagement = create_engagement(project.project_id, "Campaign stage progress")
+    initial = list_engagement_stage_progress(engagement.engagement_id)
+    assert len(initial) == 12
+    assert {item.status for item in initial} == {"not_started"}
+    assert initial[0].stage_id == "engagement_setup"
+
+    started = transition_engagement_stage(
+        engagement.engagement_id, "external_reconnaissance", "start",
+        actor="analyst", reason="Begin external asset discovery",
+    )
+    assert started.status == "in_progress"
+    assert started.visit_count == 1
+    assert started.started_at is not None
+
+    completed = transition_engagement_stage(
+        engagement.engagement_id, "external_reconnaissance", "complete",
+        actor="analyst", reason="Evidence review completed",
+    )
+    assert completed.status == "completed"
+    assert completed.completed_at is not None
+
+    reopened = transition_engagement_stage(
+        engagement.engagement_id, "external_reconnaissance", "start",
+        actor="analyst", reason="Revisit after new evidence",
+    )
+    assert reopened.status == "in_progress"
+    assert reopened.visit_count == 2
+    assert reopened.completed_at is None
+
+    events = list_engagement_stage_events(
+        engagement.engagement_id, "external_reconnaissance"
+    )
+    assert [event.event_type for event in events] == [
+        "started", "completed", "reopened"
+    ]
+    assert [event.new_status for event in events] == [
+        "in_progress", "completed", "in_progress"
+    ]
+
+
+def test_campaign_stage_progress_rejects_invalid_transitions_and_closed_engagement() -> None:
+    project = create_project("Stage progress validation")
+    engagement = create_engagement(project.project_id, "Validation")
+    with pytest.raises(ValueError, match="Unknown assessment stage"):
+        transition_engagement_stage(engagement.engagement_id, "not-a-stage", "start")
+    with pytest.raises(ValueError, match="Cannot complete"):
+        transition_engagement_stage(
+            engagement.engagement_id, "reporting", "complete"
+        )
+    set_engagement_status(engagement.engagement_id, "closed")
+    with pytest.raises(ValueError, match="Only active engagements"):
+        transition_engagement_stage(
+            engagement.engagement_id, "reporting", "start"
+        )
