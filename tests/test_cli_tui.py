@@ -5755,6 +5755,9 @@ def test_tui_worker_feedback_shows_branch_dependencies_and_opens_planner(tmp_pat
     task_id = "task-00000000-0000-0000-0000-000000000101"
     task = SimpleNamespace(
         task_id=task_id,
+        task_type="core_operation",
+        target="source_repository",
+        priority=50,
         status="succeeded",
         attempt=3,
         input={"aptt_core_operation": {"operation_id": "source.sbom_import"}},
