@@ -7852,21 +7852,27 @@ def record_core_operation_handoff(
                     "Worker feedback candidate is no longer present in the current source snapshot."
                 )
         existing = connection.execute(
-            "SELECT * FROM core_operation_handoffs WHERE engagement_id = ? "
-            "AND (idempotency_key = ? OR plan_id = ?) "
-            "ORDER BY created_at LIMIT 1",
-            (engagement_id, key, plan_id),
+            "SELECT * FROM core_operation_handoffs "
+            "WHERE engagement_id = ? AND plan_id = ?",
+            (engagement_id, plan_id),
         ).fetchone()
         if existing is not None:
             if (
-                existing["plan_id"] != plan_id or existing["task_id"] != task_id
+                existing["task_id"] != task_id
                 or existing["source_task_id"] != source_task_id
                 or existing["source_attempt"] != source_attempt
                 or existing["source_candidate_key"] != candidate_key
             ):
-                raise ValueError("Core handoff idempotency key is bound to different lineage.")
+                raise ValueError("Core plan already has a handoff with different lineage.")
             record = dict(existing)
         else:
+            key_conflict = connection.execute(
+                "SELECT handoff_id FROM core_operation_handoffs "
+                "WHERE engagement_id = ? AND idempotency_key = ?",
+                (engagement_id, key),
+            ).fetchone()
+            if key_conflict is not None:
+                raise ValueError("Core handoff idempotency key is bound to another plan.")
             handoff_id = str(uuid4())
             connection.execute(
                 "INSERT INTO core_operation_handoffs "

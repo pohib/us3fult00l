@@ -4014,7 +4014,7 @@ def test_core_operation_handoff_lifecycle_validates_feedback_and_deduplicates() 
     )
     second = record_core_operation_handoff(
         engagement.engagement_id, plan_id=saved["plan_id"], task_id=task.task_id,
-        idempotency_key="handoff-lifecycle-key", created_by="operator",
+        idempotency_key="handoff-retry-with-different-key", created_by="operator",
         source_feedback=source_feedback,
     )
     assert first["duplicate"] is False

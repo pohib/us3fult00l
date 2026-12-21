@@ -71,11 +71,11 @@ The following is already present:
 | Attack Surface | `core/attack_surface.py`, confirmed and hypothesis relationships | Full Discovery/Planner integration |
 | Domain workflows | `core/surface_workflows.py` | Broader prerequisite-aware workflows |
 | Planner | `core/planner.py`, prerequisites, evidence gaps, forward/backward candidates and CWE follow-ups | Evidence-driven multi-domain iterative planning and parallel branches |
-| Worker feedback | `core/operation_feedback.py`, verified result-to-candidate refresh | Follow-up Task creation, policy-aware queueing, deduplication and resume |
-| Task handoff | `core/task_handoff.py`, lineage, source plan/evidence and idempotency | Complete recommendation lifecycle and branch continuation |
+| Worker feedback | `core/operation_feedback.py`, verified result-to-candidate refresh, source-attempt validation, current-candidate handoff lineage and durable handoff history | Policy-aware automatic queueing, branch continuation, and cross-domain resolvers |
+| Task handoff | `core/task_handoff.py`, immutable plan/source lineage, plan-level Task deduplication, PostgreSQL handoff history, live Task state, CLI/API/TUI visibility | Complete report-recommendation lifecycle and branch continuation |
 | Campaign workflow | Engagement-backed active-stage selection; twelve per-stage status records; explicit start/complete/skip/reopen transitions; visit counts and append-only event history; CLI, CLI Shell, TUI Stage Hub and Campaign Discovery progress views | Standalone-work linking, custom route definitions, and full iterative route orchestration |
 
-The M7 roadmap section currently has **31 checked and 80 unchecked acceptance items**. This is checklist progress only, not a weighted implementation percentage.
+The M7 roadmap section currently has **30 checked and 80 unchecked acceptance items**. This is checklist progress only, not a weighted implementation percentage.
 
 **2026-12-21 Worker-feedback freshness correction:** Campaign Discovery now consumes the authoritative current Task attempt already joined into Worker refresh-event rows. When callers omit a separate current-attempt snapshot, superseded refresh events are excluded instead of being projected as current follow-up actions. A regression test covers a successful refresh from attempt 1 after the Task has advanced to attempt 2. This corrects the existing feedback projection; it does not close recommendation-to-Task queue/resume.
 
@@ -100,3 +100,5 @@ The authoritative strategic order is **M7 → remaining required M0–M6 work in
 Physical-terminal qualification on supported Windows/Kali terminals and clean-deployment Worker/manual-import qualification remain release-quality tasks. They must be tracked, but they are not a reason to postpone M7 engineering. GUI work remains deferred until the standalone product is complete.
 
 Do not infer completion from a navigation entry, catalog item, knowledge-base article, or candidate recommendation. Update this audit only when source, tests and CI evidence support the stated boundary.
+
+**2026-12-22 durable Core handoff lifecycle:** PostgreSQL migration 0048 adds an engagement-scoped immutable link between a saved Core plan and its Task, including the original idempotency key and optional Worker-feedback source Task/attempt/candidate identity. The shared handoff service now uses a stable plan-derived Task idempotency key, validates the latest successful source snapshot at persistence time, rejects conflicting lineage, and returns the existing Task for repeat handoffs of the same plan. CLI `operations handoffs`, API `GET /v1/engagements/{engagement_id}/operation-handoffs`, and the TUI handoff notice expose the durable lifecycle. This is an explicit operator-selected handoff; it does not automatically enqueue or execute follow-up work. CI qualification is still pending.

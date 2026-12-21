@@ -161,7 +161,7 @@ def handoff_core_operation_plan(
         engagement_id, plan_id=plan_id, limit=1
     )
     if existing_handoffs:
-        lifecycle = existing_handoffs[0]
+        lifecycle = {**existing_handoffs[0], "duplicate": True}
         if (
             lifecycle.get("source_task_id") != (
                 source_feedback.get("source_task_id") if source_feedback else None
@@ -211,7 +211,7 @@ def handoff_core_operation_plan(
         target=target,
         action=operation["action_category"],
         tool_id=tool_id,
-        idempotency_key=idempotency_key,
+        idempotency_key=f"core-plan-{plan_id}",
         created_by=created_by,
         input_data=task_input,
         approval_required=approval_required,
