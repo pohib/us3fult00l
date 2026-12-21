@@ -49,7 +49,14 @@ def current_worker_feedback_events(
 ) -> list[dict[str, object]]:
     """Keep only refresh events tied to the current successful Core Task attempt."""
     current: list[dict[str, object]] = []
-    for event in events:
+    ordered_events = list(events)
+    if all(
+        isinstance(event.get("event_id"), int)
+        and not isinstance(event.get("event_id"), bool)
+        for event in ordered_events
+    ):
+        ordered_events.sort(key=lambda event: int(event["event_id"]))
+    for event in ordered_events:
         payload = event.get("payload")
         task_id = str(event.get("task_id") or "")
         task_attempt = event.get("task_attempt")

@@ -180,6 +180,23 @@ def test_current_worker_feedback_events_rejects_stale_or_untrusted_rows() -> Non
         "payload": valid["payload"],
     }]
 
+    older = {
+        **valid,
+        "event_id": 10,
+        "payload": {**valid["payload"], "revision": "older"},
+    }
+    newer = {
+        **valid,
+        "event_id": 11,
+        "payload": {**valid["payload"], "revision": "newer"},
+    }
+    ordered = current_worker_feedback_events(
+        engagement_id=ENGAGEMENT, events=[newer, older]
+    )
+    assert [item["payload"]["revision"] for item in ordered] == [
+        "older", "newer"
+    ]
+
 
 def test_campaign_discovery_requires_engagement_identity() -> None:
     with pytest.raises(ValueError, match="Engagement identifier"):
