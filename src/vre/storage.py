@@ -7804,7 +7804,7 @@ def record_core_operation_handoff(
             raise ValueError("Core handoff Task does not preserve saved plan/source lineage.")
         if source_feedback is not None:
             source_task = connection.execute(
-                "SELECT task_type, status, attempt FROM tasks "
+                "SELECT task_type, status, attempt, input_json FROM tasks "
                 "WHERE task_id = ? AND engagement_id = ? FOR UPDATE",
                 (source_task_id, engagement_id),
             ).fetchone()
@@ -7815,6 +7815,30 @@ def record_core_operation_handoff(
             ):
                 raise ValueError(
                     "Worker feedback source is not the current successful Task attempt."
+                )
+            source_plan = connection.execute(
+                "SELECT plan_sha256, operation_id, entry_point FROM core_operation_plans "
+                "WHERE engagement_id = ? AND plan_id = ?",
+                (engagement_id, source_plan_id),
+            ).fetchone()
+            source_input = _json_load(source_task["input_json"])
+            expected_source_lineage = (
+                {
+                    "plan_id": source_plan_id,
+                    "plan_sha256": source_plan_sha256,
+                    "operation_id": source_plan["operation_id"],
+                    "entry_point": source_plan["entry_point"],
+                }
+                if source_plan is not None else None
+            )
+            if (
+                source_plan is None
+                or source_plan["plan_sha256"] != source_plan_sha256
+                or not isinstance(source_input, dict)
+                or source_input.get("aptt_core_operation") != expected_source_lineage
+            ):
+                raise ValueError(
+                    "Worker feedback source Task does not match its immutable Core plan."
                 )
             rows = connection.execute(
                 "SELECT payload_json FROM task_events WHERE task_id = ? "

@@ -3936,11 +3936,35 @@ def test_core_operation_handoff_lifecycle_validates_feedback_and_deduplicates() 
         project.project_id, "Core handoff lifecycle",
         operating_mode="automated", scope_mode="unscoped",
     )
+    source_plan = save_core_operation_plan(
+        engagement.engagement_id,
+        request={"inputs": {"target": "198.51.100.40"}},
+        plan={
+            "engagement_id": engagement.engagement_id,
+            "selected_operation": "network.service_inventory",
+            "entry_point": "network_target", "status": "ready_for_analysis",
+            "missing_prerequisites": [], "stealth_strategy": {},
+            "stealth_strategy_version": 1, "verified_evidence": [],
+            "expected_evidence": ["network.services"],
+        },
+        created_by="operator",
+    )
     source_task = create_task(
         engagement_id=engagement.engagement_id, task_type="core_operation",
-        target="198.51.100.40", action="passive_collection",
-        tool_id="operator-review", idempotency_key="handoff-source-task",
-        created_by="operator", third_party=False,
+        target="198.51.100.40", action="active_scanning", tool_id="nmap",
+        idempotency_key="handoff-source-task", created_by="operator",
+        input_data={
+            "aptt_core_operation": {
+                "plan_id": source_plan["plan_id"],
+                "plan_sha256": source_plan["plan_sha256"],
+                "operation_id": source_plan["operation_id"],
+                "entry_point": source_plan["entry_point"],
+            },
+            "operator_inputs": {"target": "198.51.100.40"},
+            "verified_evidence": [], "expected_evidence": ["network.services"],
+            "source_feedback": None,
+        },
+        third_party=False,
     )
     claimed = claim_next_task(
         worker_id="handoff-source-worker", actor="handoff-source-worker",
@@ -3961,8 +3985,8 @@ def test_core_operation_handoff_lifecycle_validates_feedback_and_deduplicates() 
         "source_task_id": source_task.task_id,
         "source_attempt": claimed.attempt,
         "candidate_key": candidate["candidate_key"],
-        "source_plan_id": "source-plan",
-        "source_plan_sha256": "a" * 64,
+        "source_plan_id": source_plan["plan_id"],
+        "source_plan_sha256": source_plan["plan_sha256"],
     }
     record_core_operation_refresh_event(
         source_task.task_id, expected_attempt=claimed.attempt,

@@ -179,12 +179,17 @@ def handoff_core_operation_plan(
         existing_task = get_task(str(lifecycle["task_id"]))
         if existing_task is None:
             raise RuntimeError("Persisted Core handoff references a missing Task.")
+        legacy_compatible_input = dict(task_input)
+        if source_feedback is None:
+            legacy_compatible_input.pop("source_feedback", None)
         if (
             existing_task.task_type != "core_operation"
             or existing_task.target != target
             or existing_task.action != operation["action_category"]
             or existing_task.tool_id != tool_id
-            or existing_task.input != task_input
+            or existing_task.priority != priority
+            or existing_task.approval_required != approval_required
+            or existing_task.input not in (task_input, legacy_compatible_input)
         ):
             raise ValueError(
                 "Core plan already has a handoff: Task idempotency key is "
