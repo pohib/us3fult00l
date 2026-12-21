@@ -7891,6 +7891,7 @@ def record_core_operation_handoff(
     record["task_status"] = task["status"]
     record["task_attempt"] = task["attempt"]
     record["duplicate"] = record["created_at"] != now
+    record["automatic_execution"] = False
     return record
 
 

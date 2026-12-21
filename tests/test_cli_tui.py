@@ -3445,7 +3445,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "findings": {"list", "set-status", "events"},
         "recommendations": {"set-status", "list"},
         "operations": {
-            "list", "plan", "refresh", "history", "handoff", "task-results",
+            "list", "plan", "refresh", "history", "handoff", "handoffs", "task-results",
             "review-artifact", "reviews", "discover",
         },
         "tools": {"list", "status", "options", "configure", "preview", "presets"},
@@ -4709,9 +4709,25 @@ def test_tui_nuclei_core_handoff_requires_exact_planned_url(monkeypatch) -> None
 
     def create_task(**kwargs):
         captured.update(kwargs)
-        return SimpleNamespace(model_dump=lambda mode: {"task_id": "nuclei-task"})
+        return SimpleNamespace(
+            task_id="nuclei-task",
+            model_dump=lambda mode: {"task_id": "nuclei-task"},
+        )
 
     monkeypatch.setattr(handoff, "create_task", create_task)
+    monkeypatch.setattr(
+        handoff, "list_core_operation_handoffs", lambda *_args, **_kwargs: []
+    )
+    monkeypatch.setattr(
+        handoff,
+        "record_core_operation_handoff",
+        lambda engagement_id, **kwargs: {
+            "handoff_id": "handoff-test",
+            "engagement_id": engagement_id,
+            "task_id": kwargs["task_id"],
+            "automatic_execution": False,
+        },
+    )
     plan = {
         "engagement_id": "engagement-1",
         "selected_operation": "web.vulnerability_scan",
@@ -4791,9 +4807,25 @@ def test_tui_dns_core_handoff_requires_exact_planned_domain(monkeypatch) -> None
 
     def create_task(**kwargs):
         captured.update(kwargs)
-        return SimpleNamespace(model_dump=lambda mode: {"task_id": "dns-task"})
+        return SimpleNamespace(
+            task_id="dns-task",
+            model_dump=lambda mode: {"task_id": "dns-task"},
+        )
 
     monkeypatch.setattr(handoff, "create_task", create_task)
+    monkeypatch.setattr(
+        handoff, "list_core_operation_handoffs", lambda *_args, **_kwargs: []
+    )
+    monkeypatch.setattr(
+        handoff,
+        "record_core_operation_handoff",
+        lambda engagement_id, **kwargs: {
+            "handoff_id": "handoff-test",
+            "engagement_id": engagement_id,
+            "task_id": kwargs["task_id"],
+            "automatic_execution": False,
+        },
+    )
     plan = {
         "engagement_id": "engagement-1",
         "selected_operation": "network.dns_resolution",

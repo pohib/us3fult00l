@@ -187,7 +187,8 @@ def handoff_core_operation_plan(
             or existing_task.input != task_input
         ):
             raise ValueError(
-                "Core plan already has a handoff with different Task parameters."
+                "Core plan already has a handoff: Task idempotency key is "
+                "already associated with different parameters."
             )
         return {
             "task": existing_task.model_dump(mode="json"),

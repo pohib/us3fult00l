@@ -2039,7 +2039,7 @@ def test_cli_discovery_show_includes_current_worker_feedback_candidates(
         },
     }
     monkeypatch.setattr(
-        "vre.storage.list_engagement_core_operation_refreshes",
+        "vre.main.list_engagement_core_operation_refreshes",
         lambda _engagement_id, limit=200: [event],
     )
 

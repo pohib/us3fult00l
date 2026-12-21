@@ -99,6 +99,7 @@ def test_wildcard_core_operation_accepts_post_access_entry_point(monkeypatch) ->
     def create_task(**kwargs):
         created.update(kwargs)
         return _namespace(
+            task_id="task-1",
             model_dump=lambda mode="json": {
                 "task_id": "task-1",
                 "status": "awaiting_operator",
@@ -456,6 +457,7 @@ def test_integrity_verified_plan_with_advisory_status_can_be_handed_off(
     def create_task(**kwargs):
         created.update(kwargs)
         return _namespace(
+            task_id="task-advisory-status",
             model_dump=lambda mode="json": {
                 "task_id": "task-advisory-status",
                 "status": "awaiting_operator",
