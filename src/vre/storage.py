@@ -4803,7 +4803,7 @@ def record_core_operation_refresh_event(
             raise ValueError("Core refresh key must bind the exact Task attempt.")
         revision_suffix = refresh_key[len(expected_refresh_prefix):]
         if len(revision_suffix) > 160 or any(
-            not (character.isalnum() or character in "-_:." )
+            not (character.isalnum() or character in "-_:.")
             for character in revision_suffix
         ):
             raise ValueError("Core refresh revision key contains unsupported characters.")
