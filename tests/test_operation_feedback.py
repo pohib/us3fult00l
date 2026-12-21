@@ -179,7 +179,7 @@ def test_worker_feedback_resolves_target_bound_report_and_deduplicates_candidate
     )
 
     result = operation_feedback.refresh_core_operation_candidates_after_task(
-        task.task_id, actor="worker-test"
+        task.task_id, actor="worker-test", refresh_revision="review-123"
     )
 
     assert result["event_id"] == 7
@@ -200,6 +200,7 @@ def test_worker_feedback_resolves_target_bound_report_and_deduplicates_candidate
     assert captured["payload"]["automatic_execution"] is False
     assert captured["payload"]["discovery_refresh"]["status"] == "refreshed"
     assert captured["payload"]["discovery_refresh"]["summary"]["asset_count"] == 1
+    assert captured["payload"]["refresh_key"].endswith(":review:review-123")
 
 
 def test_worker_feedback_does_not_promote_unreviewed_task_artifacts(monkeypatch):

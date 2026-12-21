@@ -84,7 +84,7 @@ def _refresh_discovery_projection(
 
 
 def refresh_core_operation_candidates_after_task(
-    task_id: str, *, actor: str
+    task_id: str, *, actor: str, refresh_revision: str | None = None
 ) -> dict[str, object] | None:
     """Refresh and append planner candidates after one successful Core Worker Task.
 
@@ -102,6 +102,15 @@ def refresh_core_operation_candidates_after_task(
         return None
 
     refresh_key = f"{task.task_id}:{task.attempt}"
+    if refresh_revision is not None:
+        revision = refresh_revision.strip()
+        if (
+            not revision
+            or len(revision) > 128
+            or not revision.replace("-", "").replace("_", "").isalnum()
+        ):
+            raise ValueError("Planner refresh revision must be a short stable identifier.")
+        refresh_key = f"{refresh_key}:review:{revision}"
     try:
         engagement_id = str(task.engagement_id)
         plan_id = str(lineage.get("plan_id") or "")

@@ -1840,6 +1840,16 @@ def run(argv: Sequence[str] | None = None) -> None:
                     actor=args.actor, rationale=args.rationale,
                 )
                 result = {"review": review}
+                from vre.core.operation_feedback import (
+                    refresh_core_operation_candidates_after_task,
+                )
+                result["feedback_refresh"] = (
+                    refresh_core_operation_candidates_after_task(
+                        str(review["task_id"]),
+                        actor=args.actor,
+                        refresh_revision=str(review["review_id"]),
+                    )
+                )
                 if args.decision == "accepted":
                     verified_evidence = resolve_core_evidence_sources(
                         args.engagement_id,
