@@ -7895,12 +7895,13 @@ def set_engagement_active_stage(
     normalized_stage = validate_stage_id(stage_id) if stage_id is not None else None
     now = datetime.now(UTC)
     with _connect() as connection:
-        result = connection.execute(
+        row = connection.execute(
             "UPDATE engagements SET active_stage_id = ?, updated_at = ? "
-            "WHERE engagement_id = ? AND status = 'active'",
+            "WHERE engagement_id = ? AND status = 'active' "
+            "RETURNING engagement_id",
             (normalized_stage, now, engagement_id),
-        )
-        if result.rowcount != 1:
+        ).fetchone()
+        if row is None:
             raise ValueError("Only an active Engagement can store its selected stage.")
     updated = get_engagement(engagement_id)
     if updated is None:

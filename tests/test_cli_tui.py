@@ -3469,7 +3469,9 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "evidence": {"add", "list"},
         "scope": {"set", "show", "history", "evaluate", "decisions"},
         "recon": {"start"},
-        "stages": {"list", "open"},
+        "stages": {
+            "list", "open", "progress", "history", "start", "complete", "skip",
+        },
     }
     for family, expected_actions in nested_coverage.items():
         nested_action = next(
