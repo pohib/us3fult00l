@@ -2065,6 +2065,9 @@ def test_cli_discovery_show_includes_current_worker_feedback_candidates(
     assert "WORKER FEEDBACK FOLLOW-UP CANDIDATES (1)" in rendered
     assert "Source Task: task-feedback-00000001" in rendered
     assert "operations plan" in rendered
+    assert "--source-task-id task-feedback-00000001" in rendered
+    assert "--source-attempt 1" in rendered
+    assert "--candidate-key candidate-feedback-1" in rendered
 
 
 def test_cli_operations_handoffs_lists_live_task_state(capsys, monkeypatch) -> None:

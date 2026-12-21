@@ -107,6 +107,10 @@ def test_wildcard_core_operation_accepts_post_access_entry_point(monkeypatch) ->
 
     monkeypatch.setattr("vre.core.task_handoff.create_task", create_task)
     monkeypatch.setattr(
+        "vre.core.task_handoff.list_core_operation_handoffs",
+        lambda *_args, **_kwargs: [],
+    )
+    monkeypatch.setattr(
         "vre.core.task_handoff.record_core_operation_handoff",
         lambda engagement_id, **kwargs: {
             "handoff_id": "handoff-1", "engagement_id": engagement_id,
@@ -459,6 +463,10 @@ def test_integrity_verified_plan_with_advisory_status_can_be_handed_off(
         )
 
     monkeypatch.setattr("vre.core.task_handoff.create_task", create_task)
+    monkeypatch.setattr(
+        "vre.core.task_handoff.list_core_operation_handoffs",
+        lambda *_args, **_kwargs: [],
+    )
     monkeypatch.setattr(
         "vre.core.task_handoff.record_core_operation_handoff",
         lambda engagement_id, **kwargs: {
