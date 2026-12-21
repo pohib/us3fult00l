@@ -7749,6 +7749,170 @@ def resolve_core_task_artifact_evidence(
     return resolved
 
 
+def record_core_operation_handoff(
+    engagement_id: str, *, plan_id: str, task_id: str,
+    idempotency_key: str, created_by: str,
+    source_feedback: dict[str, object] | None = None,
+) -> dict[str, object]:
+    """Persist an idempotent, lineage-checked Core plan-to-Task handoff."""
+    actor, key = created_by.strip(), idempotency_key.strip()
+    if not actor or len(actor) > 256 or not key or len(key) > 128:
+        raise ValueError("Core handoff requires a valid actor and idempotency key.")
+    source_task_id = source_attempt = candidate_key = None
+    if source_feedback is not None:
+        source_task_id = str(source_feedback.get("source_task_id") or "")
+        source_attempt = source_feedback.get("source_attempt")
+        candidate_key = str(source_feedback.get("candidate_key") or "")
+        if (
+            not source_task_id or isinstance(source_attempt, bool)
+            or not isinstance(source_attempt, int) or source_attempt < 1
+            or not candidate_key or len(candidate_key) > 128
+        ):
+            raise ValueError("Core handoff source feedback lineage is incomplete.")
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None or engagement["status"] != "active":
+            raise ValueError("Core handoff requires an active Engagement.")
+        plan = connection.execute(
+            "SELECT operation_id, entry_point, plan_sha256 FROM core_operation_plans "
+            "WHERE engagement_id = ? AND plan_id = ?", (engagement_id, plan_id),
+        ).fetchone()
+        task = connection.execute(
+            "SELECT engagement_id, input_json, status, attempt FROM tasks WHERE task_id = ?",
+            (task_id,),
+        ).fetchone()
+        if plan is None or task is None or task["engagement_id"] != engagement_id:
+            raise ValueError("Core handoff plan or Task was not found in this Engagement.")
+        task_input = _json_load(task["input_json"])
+        expected = {
+            "plan_id": plan_id, "plan_sha256": plan["plan_sha256"],
+            "operation_id": plan["operation_id"], "entry_point": plan["entry_point"],
+        }
+        if (
+            not isinstance(task_input, dict)
+            or task_input.get("aptt_core_operation") != expected
+            or task_input.get("source_feedback") != source_feedback
+        ):
+            raise ValueError("Core handoff Task does not preserve saved plan/source lineage.")
+        if source_feedback is not None:
+            source_task = connection.execute(
+                "SELECT task_type, status, attempt FROM tasks "
+                "WHERE task_id = ? AND engagement_id = ? FOR UPDATE",
+                (source_task_id, engagement_id),
+            ).fetchone()
+            if (
+                source_task is None or source_task["task_type"] != "core_operation"
+                or source_task["status"] != TaskStatus.SUCCEEDED.value
+                or source_task["attempt"] != source_attempt
+            ):
+                raise ValueError("Worker feedback source is not the current successful Task attempt.")
+            rows = connection.execute(
+                "SELECT payload_json FROM task_events WHERE task_id = ? "
+                "AND event_type = 'core_operation_candidates_refreshed' "
+                "ORDER BY event_id DESC LIMIT 50", (source_task_id,),
+            ).fetchall()
+            valid_candidate = False
+            for row in rows:
+                payload = _json_load(row["payload_json"])
+                candidates = payload.get("candidates", []) if isinstance(payload, dict) else []
+                if (
+                    isinstance(payload, dict)
+                    and payload.get("status") == "completed"
+                    and payload.get("source_attempt") == source_attempt
+                    and payload.get("source_task_id") == source_task_id
+                    and payload.get("engagement_id") == engagement_id
+                    and isinstance(candidates, list)
+                    and any(
+                        isinstance(item, dict)
+                        and item.get("candidate_key") == candidate_key
+                        and item.get("operation_id") == plan["operation_id"]
+                        and item.get("entry_point") == plan["entry_point"]
+                        for item in candidates
+                    )
+                ):
+                    valid_candidate = True
+                    break
+            if not valid_candidate:
+                raise ValueError("Worker feedback candidate is no longer present in the current source snapshot.")
+        existing = connection.execute(
+            "SELECT * FROM core_operation_handoffs WHERE engagement_id = ? "
+            "AND (idempotency_key = ? OR (plan_id = ? AND task_id = ?)) "
+            "ORDER BY created_at LIMIT 1",
+            (engagement_id, key, plan_id, task_id),
+        ).fetchone()
+        if existing is not None:
+            if (
+                existing["plan_id"] != plan_id or existing["task_id"] != task_id
+                or existing["source_task_id"] != source_task_id
+                or existing["source_attempt"] != source_attempt
+                or existing["source_candidate_key"] != candidate_key
+            ):
+                raise ValueError("Core handoff idempotency key is bound to different lineage.")
+            record = dict(existing)
+        else:
+            handoff_id = str(uuid4())
+            connection.execute(
+                "INSERT INTO core_operation_handoffs "
+                "(handoff_id, engagement_id, plan_id, task_id, idempotency_key, "
+                "created_by, created_at, source_task_id, source_attempt, source_candidate_key) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (handoff_id, engagement_id, plan_id, task_id, key, actor, now,
+                 source_task_id, source_attempt, candidate_key),
+            )
+            record = {
+                "handoff_id": handoff_id, "engagement_id": engagement_id,
+                "plan_id": plan_id, "task_id": task_id, "idempotency_key": key,
+                "created_by": actor, "created_at": now, "source_task_id": source_task_id,
+                "source_attempt": source_attempt, "source_candidate_key": candidate_key,
+            }
+    record["task_status"] = task["status"]
+    record["task_attempt"] = task["attempt"]
+    record["duplicate"] = record["created_at"] != now
+    return record
+
+
+def list_core_operation_handoffs(
+    engagement_id: str, *, plan_id: str | None = None, limit: int = 100
+) -> list[dict[str, object]]:
+    """List durable Core handoffs with live Task state and artifact counts."""
+    bounded = max(1, min(limit, 500))
+    query = (
+        "SELECT h.handoff_id, h.engagement_id, h.plan_id, h.task_id, "
+        "h.idempotency_key, h.created_by, h.created_at, h.source_task_id, "
+        "h.source_attempt, h.source_candidate_key, p.operation_id, p.entry_point, "
+        "t.task_type, t.target, t.tool_id, t.status AS task_status, "
+        "t.attempt AS task_attempt, t.error_text, t.updated_at, "
+        "(SELECT COUNT(*) FROM task_artifacts a WHERE a.task_id = t.task_id) AS artifact_count "
+        "FROM core_operation_handoffs h JOIN core_operation_plans p "
+        "ON p.plan_id = h.plan_id AND p.engagement_id = h.engagement_id "
+        "JOIN tasks t ON t.task_id = h.task_id AND t.engagement_id = h.engagement_id "
+        "WHERE h.engagement_id = ?"
+    )
+    params: list[object] = [engagement_id]
+    if plan_id is not None:
+        query += " AND h.plan_id = ?"
+        params.append(plan_id)
+    query += " ORDER BY h.created_at DESC, h.handoff_id DESC LIMIT ?"
+    params.append(bounded)
+    with _connect() as connection:
+        rows = connection.execute(query, params).fetchall()
+    return [
+        {
+            **dict(row),
+            "created_at": row["created_at"].isoformat()
+            if isinstance(row["created_at"], datetime) else row["created_at"],
+            "updated_at": row["updated_at"].isoformat()
+            if isinstance(row["updated_at"], datetime) else row["updated_at"],
+            "resume_supported": True, "automatic_execution": False,
+        }
+        for row in rows
+    ]
+
+
 def list_core_operation_task_results(
     engagement_id: str, plan_id: str
 ) -> list[dict[str, object]]:
