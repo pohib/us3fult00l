@@ -190,12 +190,22 @@ def test_current_worker_feedback_events_rejects_stale_or_untrusted_rows() -> Non
         "event_id": 11,
         "payload": {**valid["payload"], "revision": "newer"},
     }
-    ordered = current_worker_feedback_events(
+    latest = current_worker_feedback_events(
         engagement_id=ENGAGEMENT, events=[newer, older]
     )
-    assert [item["payload"]["revision"] for item in ordered] == [
-        "older", "newer"
-    ]
+    assert len(latest) == 1
+    assert latest[0]["payload"]["revision"] == "newer"
+
+    empty_revision = {
+        **newer,
+        "event_id": 12,
+        "payload": {**newer["payload"], "candidates": []},
+    }
+    cleared = current_worker_feedback_events(
+        engagement_id=ENGAGEMENT, events=[empty_revision, older]
+    )
+    assert len(cleared) == 1
+    assert cleared[0]["payload"]["candidates"] == []
 
 
 def test_campaign_discovery_requires_engagement_identity() -> None:

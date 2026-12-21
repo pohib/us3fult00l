@@ -48,7 +48,7 @@ def current_worker_feedback_events(
     events: Sequence[Mapping[str, object]],
 ) -> list[dict[str, object]]:
     """Keep only refresh events tied to the current successful Core Task attempt."""
-    current: list[dict[str, object]] = []
+    current_by_task_attempt: dict[tuple[str, int], dict[str, object]] = {}
     ordered_events = list(events)
     if all(
         isinstance(event.get("event_id"), int)
@@ -74,12 +74,12 @@ def current_worker_feedback_events(
             or payload.get("engagement_id") != engagement_id
         ):
             continue
-        current.append({
+        current_by_task_attempt[(task_id, task_attempt)] = {
             "task_id": task_id,
             "event_type": str(event["event_type"]),
             "payload": dict(payload),
-        })
-    return current
+        }
+    return list(current_by_task_attempt.values())
 
 
 def _asset_evidence_refs(node: Any) -> list[str]:
