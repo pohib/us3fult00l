@@ -81,6 +81,8 @@ The M7 roadmap section currently has **31 checked and 80 unchecked acceptance it
 
 **2026-12-22 Worker-to-Discovery integration:** Successful Core Worker completion now triggers a second, read-only Campaign Discovery projection after the trusted evidence/planner refresh. It reuses engagement-scoped assets, observations, relationships, and stage progress; refreshes classification, Attack Surface, surface workflows, coverage gaps, and next actions; and stores a bounded projection (up to 200 coverage rows and 200 actions) in the append-only refresh event. Discovery projection failure is recorded as unavailable and does not change the successful Task outcome. No follow-up Task is automatically created or executed; operator selection and normal Task policy remain required.
 
+**2026-12-22 reviewed-artifact feedback:** Accepting or rejecting a current-attempt Core Task artifact now starts a new idempotent feedback revision for that review. The Planner re-resolves the current accepted-artifact set and the Campaign Discovery projection is rebuilt and appended to the Task event history. This avoids the previous one-refresh-per-attempt limitation: evidence reviewed after the initial Worker completion can update the durable follow-up view without rewriting prior events. Revisions remain bound to the succeeded Task attempt; no Task is auto-queued or executed.
+
 ## CLI Shell and TUI status
 
 - `config` edits local workspace preferences (language, theme and output density); `settings` edits assessment settings (profile, operating mode, impact, Scope and Stealth Strategy). They are separate commands.
