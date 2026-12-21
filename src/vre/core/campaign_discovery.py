@@ -72,8 +72,26 @@ def build_worker_feedback_candidates(
     """Project immutable refresh events into reviewable actions.
 
     If authoritative Task records are available, current_attempts rejects events
-    from superseded attempts. Without that snapshot freshness is not asserted.
+    from superseded attempts. Rows returned by
+    list_engagement_core_operation_refreshes include the current Task attempt;
+    use that joined value automatically when an explicit snapshot is omitted.
     """
+    if current_attempts is None:
+        observed_attempts: dict[str, int] = {}
+        for event in events:
+            task_id = str(event.get("task_id") or "")
+            task_attempt = event.get("task_attempt")
+            if (
+                task_id
+                and isinstance(task_attempt, int)
+                and not isinstance(task_attempt, bool)
+                and task_attempt > 0
+            ):
+                observed_attempts[task_id] = max(
+                    observed_attempts.get(task_id, 0), task_attempt
+                )
+        current_attempts = observed_attempts or None
+
     operations = {
         str(item.get("operation_id")): item
         for item in (registry if registry is not None else list_core_operations())

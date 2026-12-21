@@ -611,3 +611,34 @@ def test_campaign_discovery_projects_all_persisted_stage_progress() -> None:
     assert by_stage["reporting"]["status"] == "not_started"
     assert result["summary"]["completed_stage_count"] == 1
     assert result["summary"]["in_progress_stage_count"] == 1
+
+
+def test_worker_feedback_uses_joined_current_task_attempt_when_snapshot_is_omitted() -> None:
+    from vre.core.campaign_discovery import build_worker_feedback_candidates
+
+    task_id = "task-00000000-0000-0000-0000-000000000141"
+    event = {
+        "task_id": task_id,
+        "task_attempt": 2,
+        "event_type": "core_operation_candidates_refreshed",
+        "payload": {
+            "engagement_id": ENGAGEMENT,
+            "source_task_id": task_id,
+            "source_attempt": 1,
+            "source_plan_id": "plan-00000000-0000-0000-0000-000000000141",
+            "source_plan_sha256": "e" * 64,
+            "status": "completed",
+            "candidates": [{
+                "candidate_key": "stale-source-follow-up",
+                "operation_id": "source.dependency_review",
+                "entry_point": "source_repository",
+                "phase": "vulnerability_research",
+                "status": "needs_prerequisites",
+            }],
+        },
+    }
+
+    assert build_worker_feedback_candidates(
+        engagement_id=ENGAGEMENT,
+        events=[event],
+    ) == []

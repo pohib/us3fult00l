@@ -1,10 +1,10 @@
 # APTT current-state audit
 
-**Audit date:** 2026-12-20  
+**Audit date:** 2026-12-21  
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
-**Source audit base:** `14cb0b64e08f54f62151189acd9051f56e46fac2`  
-**CI:** run [50541970829](https://github.com/pohib/us3fult00l/actions/runs/50541970829) passed for this source base: 1649 tests, Ruff, PostgreSQL schema/migrations, Windows Installer, fuzz-smoke, and container build. GUI build/publish jobs remain intentionally skipped.
+**Source audit base:** `0e731888cc41d6b0f20cb25f48b997a1329fa69a`  
+**CI:** run [50784318228](https://github.com/pohib/us3fult00l/actions/runs/50784318228) passed for source base `0e731888cc41d6b0f20cb25f48b997a1329fa69a`: Ruff, tests, PostgreSQL migrations, Windows installer, fuzz-smoke, and non-root container builds plus TCP/UDP Worker checks. GUI build/publish jobs remain intentionally skipped.
 
 The roadmap remains authoritative for milestone scope, acceptance criteria and delivery order. This document reports implementation evidence and must not redefine milestone gates.
 
@@ -76,6 +76,8 @@ The following is already present:
 | Campaign workflow | Engagement-backed active-stage selection; twelve per-stage status records; explicit start/complete/skip/reopen transitions; visit counts and append-only event history; CLI, CLI Shell, TUI Stage Hub and Campaign Discovery progress views | Standalone-work linking, custom route definitions, and full iterative route orchestration |
 
 The M7 roadmap section currently has **31 checked and 80 unchecked acceptance items**. This is checklist progress only, not a weighted implementation percentage.
+
+**2026-12-21 Worker-feedback freshness correction:** Campaign Discovery now consumes the authoritative current Task attempt already joined into Worker refresh-event rows. When callers omit a separate current-attempt snapshot, superseded refresh events are excluded instead of being projected as current follow-up actions. A regression test covers a successful refresh from attempt 1 after the Task has advanced to attempt 2. This corrects the existing feedback projection; it does not close recommendation-to-Task queue/resume.
 
 ## CLI Shell and TUI status
 
