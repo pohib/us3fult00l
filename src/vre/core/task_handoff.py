@@ -8,7 +8,11 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from vre.core.operations import list_core_operations
-from vre.storage import (\n    create_task,\n    get_task_artifact,\n    record_core_operation_handoff,\n)
+from vre.storage import (
+    create_task,
+    get_task_artifact,
+    record_core_operation_handoff,
+)
 
 
 def handoff_core_operation_plan(

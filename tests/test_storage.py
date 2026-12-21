@@ -3934,7 +3934,7 @@ def test_core_operation_handoff_lifecycle_validates_feedback_and_deduplicates() 
     project = create_project("Core handoff lifecycle")
     engagement = create_engagement(
         project.project_id, "Core handoff lifecycle",
-        operating_mode="manual", scope_mode="unscoped",
+        operating_mode="automated", scope_mode="unscoped",
     )
     source_task = create_task(
         engagement_id=engagement.engagement_id, task_type="core_operation",
