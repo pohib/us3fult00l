@@ -9,7 +9,8 @@ from vre.core.evidence_resolver import (
     resolve_core_evidence_sources,
     resolve_core_worker_report_evidence,
 )
-from vre.core.operations import build_campaign_operation_candidates
+from vre.core.campaign_discovery import build_campaign_discovery_snapshot
+from vre.core.operations import build_campaign_operation_candidates, list_core_operations
 from vre.core.tasks import TaskStatus
 from vre.storage import (
     get_core_operation_plan,
@@ -20,10 +21,66 @@ from vre.storage import (
     get_report,
     get_task,
     list_core_operation_task_results,
+    list_engagement_asset_observations,
+    list_engagement_stage_progress,
+    list_asset_relationships,
+    list_assets,
     list_tasks,
     record_core_operation_refresh_event,
     resolve_core_task_artifact_evidence,
 )
+
+
+def _refresh_discovery_projection(
+    *, engagement: Any, engagement_id: str,
+    inputs_by_operation: dict[str, list[dict[str, object]]],
+    verified_evidence: dict[str, dict[str, object]],
+) -> dict[str, object]:
+    """Refresh asset classification/workflows from the same post-Task evidence state."""
+    try:
+        snapshot = build_campaign_discovery_snapshot(
+            engagement=engagement.model_dump(mode="json"),
+            assets=list_assets(engagement_id),
+            observations=list_engagement_asset_observations(engagement_id),
+            relationships=list_asset_relationships(engagement_id),
+            inputs_by_operation=inputs_by_operation,
+            verified_evidence=verified_evidence,
+            registry=tuple(list_core_operations()),
+            stage_progress=list_engagement_stage_progress(engagement_id),
+        )
+        return {
+            "status": "refreshed",
+            "summary": snapshot["summary"],
+            "coverage": [
+                {key: item.get(key) for key in (
+                    "asset_id", "status", "gap_id", "gap_type",
+                    "operation_prerequisite_gap_count",
+                )}
+                for item in snapshot.get("coverage", [])[:200]
+            ],
+            "next_actions": [
+                {key: item.get(key) for key in (
+                    "action_id", "asset_id", "operation_id", "entry_point",
+                    "planner_status", "missing_prerequisites",
+                    "requires_operator_selection",
+                )}
+                for item in snapshot.get("next_actions", [])[:200]
+            ],
+            "truncated": (
+                len(snapshot.get("coverage", [])) > 200
+                or len(snapshot.get("next_actions", [])) > 200
+            ),
+            "automatic_task_creation": False,
+            "automatic_execution": False,
+        }
+    except Exception as exc:
+        # Discovery is secondary: its failure must not fail a completed Task.
+        return {
+            "status": "unavailable",
+            "error": f"{type(exc).__name__}: {exc}"[:1000],
+            "automatic_task_creation": False,
+            "automatic_execution": False,
+        }
 
 
 def refresh_core_operation_candidates_after_task(
@@ -337,6 +394,12 @@ def refresh_core_operation_candidates_after_task(
             candidates.append(projected)
 
         summary = refreshed.get("summary", {})
+        discovery_refresh = _refresh_discovery_projection(
+            engagement=engagement,
+            engagement_id=engagement_id,
+            inputs_by_operation=inputs_by_operation,
+            verified_evidence=verified_evidence,
+        )
         payload: dict[str, object] = {
             "refresh_key": refresh_key,
             "engagement_id": engagement_id,
@@ -355,6 +418,7 @@ def refresh_core_operation_candidates_after_task(
             "source_resolution_warning_count": len(rejected_report_sources),
             "candidate_count": len(candidates),
             "candidates": candidates,
+            "discovery_refresh": discovery_refresh,
             "automatic_task_creation": False,
             "automatic_execution": False,
             "interpretation": (

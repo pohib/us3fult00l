@@ -128,6 +128,19 @@ def test_worker_feedback_resolves_target_bound_report_and_deduplicates_candidate
     monkeypatch.setattr(
         operation_feedback, "resolve_core_task_artifact_evidence", lambda _id: {}
     )
+    monkeypatch.setattr(operation_feedback, "list_assets", lambda _id: [{"asset_id": "asset-1"}])
+    monkeypatch.setattr(operation_feedback, "list_engagement_asset_observations", lambda _id: [])
+    monkeypatch.setattr(operation_feedback, "list_asset_relationships", lambda _id: [])
+    monkeypatch.setattr(operation_feedback, "list_engagement_stage_progress", lambda _id: [])
+    monkeypatch.setattr(operation_feedback, "list_core_operations", lambda: [])
+    monkeypatch.setattr(
+        operation_feedback, "build_campaign_discovery_snapshot",
+        lambda **_kwargs: {
+            "summary": {"asset_count": 1, "coverage_gap_count": 1},
+            "coverage": [{"asset_id": "asset-1", "status": "partial", "gap_id": "gap-1"}],
+            "next_actions": [],
+        },
+    )
 
     def build(**kwargs):
         captured["inputs"] = kwargs["inputs_by_operation"]
@@ -185,6 +198,8 @@ def test_worker_feedback_resolves_target_bound_report_and_deduplicates_candidate
     assert "plan" not in captured["payload"]["candidates"][0]
     assert captured["payload"]["automatic_task_creation"] is False
     assert captured["payload"]["automatic_execution"] is False
+    assert captured["payload"]["discovery_refresh"]["status"] == "refreshed"
+    assert captured["payload"]["discovery_refresh"]["summary"]["asset_count"] == 1
 
 
 def test_worker_feedback_does_not_promote_unreviewed_task_artifacts(monkeypatch):

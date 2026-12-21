@@ -79,6 +79,8 @@ The M7 roadmap section currently has **31 checked and 80 unchecked acceptance it
 
 **2026-12-21 Worker-feedback freshness correction:** Campaign Discovery now consumes the authoritative current Task attempt already joined into Worker refresh-event rows. When callers omit a separate current-attempt snapshot, superseded refresh events are excluded instead of being projected as current follow-up actions. A regression test covers a successful refresh from attempt 1 after the Task has advanced to attempt 2. This corrects the existing feedback projection; it does not close recommendation-to-Task queue/resume.
 
+**2026-12-22 Worker-to-Discovery integration:** Successful Core Worker completion now triggers a second, read-only Campaign Discovery projection after the trusted evidence/planner refresh. It reuses engagement-scoped assets, observations, relationships, and stage progress; refreshes classification, Attack Surface, surface workflows, coverage gaps, and next actions; and stores a bounded projection (up to 200 coverage rows and 200 actions) in the append-only refresh event. Discovery projection failure is recorded as unavailable and does not change the successful Task outcome. No follow-up Task is automatically created or executed; operator selection and normal Task policy remain required.
+
 ## CLI Shell and TUI status
 
 - `config` edits local workspace preferences (language, theme and output density); `settings` edits assessment settings (profile, operating mode, impact, Scope and Stealth Strategy). They are separate commands.
