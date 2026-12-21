@@ -7763,10 +7763,14 @@ def record_core_operation_handoff(
         source_task_id = str(source_feedback.get("source_task_id") or "")
         source_attempt = source_feedback.get("source_attempt")
         candidate_key = str(source_feedback.get("candidate_key") or "")
+        source_plan_id = str(source_feedback.get("source_plan_id") or "")
+        source_plan_sha256 = str(source_feedback.get("source_plan_sha256") or "")
         if (
             not source_task_id or isinstance(source_attempt, bool)
             or not isinstance(source_attempt, int) or source_attempt < 1
             or not candidate_key or len(candidate_key) > 128
+            or not source_plan_id or len(source_plan_sha256) != 64
+            or any(char not in "0123456789abcdef" for char in source_plan_sha256)
         ):
             raise ValueError("Core handoff source feedback lineage is incomplete.")
     now = datetime.now(UTC)
@@ -7821,28 +7825,33 @@ def record_core_operation_handoff(
                 candidates = payload.get("candidates", []) if isinstance(payload, dict) else []
                 if (
                     isinstance(payload, dict)
-                    and payload.get("status") == "completed"
                     and payload.get("source_attempt") == source_attempt
-                    and payload.get("source_task_id") == source_task_id
-                    and payload.get("engagement_id") == engagement_id
-                    and isinstance(candidates, list)
-                    and any(
-                        isinstance(item, dict)
-                        and item.get("candidate_key") == candidate_key
-                        and item.get("operation_id") == plan["operation_id"]
-                        and item.get("entry_point") == plan["entry_point"]
-                        for item in candidates
-                    )
                 ):
-                    valid_candidate = True
+                    valid_candidate = (
+                        payload.get("status") == "completed"
+                        and payload.get("source_task_id") == source_task_id
+                        and payload.get("engagement_id") == engagement_id
+                        and payload.get("source_plan_id") == source_plan_id
+                        and payload.get("source_plan_sha256") == source_plan_sha256
+                        and isinstance(candidates, list)
+                        and any(
+                            isinstance(item, dict)
+                            and item.get("candidate_key") == candidate_key
+                            and item.get("operation_id") == plan["operation_id"]
+                            and item.get("entry_point") == plan["entry_point"]
+                            for item in candidates
+                        )
+                    )
+                    # The newest event for this attempt is authoritative. An empty
+                    # or failed latest snapshot must not revive an older candidate.
                     break
             if not valid_candidate:
                 raise ValueError("Worker feedback candidate is no longer present in the current source snapshot.")
         existing = connection.execute(
             "SELECT * FROM core_operation_handoffs WHERE engagement_id = ? "
-            "AND (idempotency_key = ? OR (plan_id = ? AND task_id = ?)) "
+            "AND (idempotency_key = ? OR plan_id = ?) "
             "ORDER BY created_at LIMIT 1",
-            (engagement_id, key, plan_id, task_id),
+            (engagement_id, key, plan_id),
         ).fetchone()
         if existing is not None:
             if (

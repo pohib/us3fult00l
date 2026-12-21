@@ -10,7 +10,9 @@ from typing import Any
 from vre.core.operations import list_core_operations
 from vre.storage import (
     create_task,
+    get_task,
     get_task_artifact,
+    list_core_operation_handoffs,
     record_core_operation_handoff,
 )
 
@@ -137,6 +139,68 @@ def handoff_core_operation_plan(
             evidence_records=evidence_records,
         )
     plan_id = plan_id_value
+    source_feedback = (
+        dict(saved_request["source_feedback"])
+        if isinstance(saved_request, dict)
+        and isinstance(saved_request.get("source_feedback"), dict)
+        else None
+    )
+    task_input = {
+        "aptt_core_operation": {
+            "plan_id": plan_id,
+            "plan_sha256": stored_plan["plan_sha256"],
+            "operation_id": operation_id,
+            "entry_point": entry_point,
+        },
+        "operator_inputs": operator_inputs,
+        "verified_evidence": plan.get("verified_evidence", []),
+        "expected_evidence": plan.get("expected_evidence", []),
+        "source_feedback": source_feedback,
+    }
+    existing_handoffs = list_core_operation_handoffs(
+        engagement_id, plan_id=plan_id, limit=1
+    )
+    if existing_handoffs:
+        lifecycle = existing_handoffs[0]
+        if (
+            lifecycle.get("source_task_id") != (
+                source_feedback.get("source_task_id") if source_feedback else None
+            )
+            or lifecycle.get("source_attempt") != (
+                source_feedback.get("source_attempt") if source_feedback else None
+            )
+            or lifecycle.get("source_candidate_key") != (
+                source_feedback.get("candidate_key") if source_feedback else None
+            )
+        ):
+            raise ValueError("Core plan already has a handoff with different source feedback lineage.")
+        existing_task = get_task(str(lifecycle["task_id"]))
+        if existing_task is None:
+            raise RuntimeError("Persisted Core handoff references a missing Task.")
+        if (
+            existing_task.task_type != "core_operation"
+            or existing_task.target != target
+            or existing_task.action != operation["action_category"]
+            or existing_task.tool_id != tool_id
+            or existing_task.input != task_input
+        ):
+            raise ValueError("Core plan already has a handoff with different Task parameters.")
+        return {
+            "task": existing_task.model_dump(mode="json"),
+            "lifecycle": lifecycle,
+            "plan": {
+                "plan_id": plan_id,
+                "plan_sha256": stored_plan["plan_sha256"],
+                "operation_id": operation_id,
+                "entry_point": entry_point,
+            },
+            "handoff": {
+                "scope_advisory_recorded": True,
+                "impact_profile_recorded": True,
+                "operating_mode_applied": True,
+                "automatic_execution": False,
+            },
+        }
     task = create_task(
         engagement_id=engagement_id,
         task_type="core_operation",
@@ -145,34 +209,12 @@ def handoff_core_operation_plan(
         tool_id=tool_id,
         idempotency_key=idempotency_key,
         created_by=created_by,
-        input_data={
-            "aptt_core_operation": {
-                "plan_id": plan_id,
-                "plan_sha256": stored_plan["plan_sha256"],
-                "operation_id": operation_id,
-                "entry_point": entry_point,
-            },
-            "operator_inputs": operator_inputs,
-            "verified_evidence": plan.get("verified_evidence", []),
-            "expected_evidence": plan.get("expected_evidence", []),
-            "source_feedback": (
-                dict(saved_request["source_feedback"])
-                if isinstance(saved_request, dict)
-                and isinstance(saved_request.get("source_feedback"), dict)
-                else None
-            ),
-        },
+        input_data=task_input,
         approval_required=approval_required,
         third_party=third_party,
         priority=priority,
         stealth_strategy_snapshot=plan.get("stealth_strategy"),
         stealth_strategy_version_snapshot=plan.get("stealth_strategy_version"),
-    )
-    source_feedback = (
-        dict(saved_request["source_feedback"])
-        if isinstance(saved_request, dict)
-        and isinstance(saved_request.get("source_feedback"), dict)
-        else None
     )
     lifecycle = record_core_operation_handoff(
         engagement_id,

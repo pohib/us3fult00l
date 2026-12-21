@@ -31,7 +31,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["plan_id"], ["core_operation_plans.plan_id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["task_id"], ["tasks.task_id"], ondelete="CASCADE"),
         sa.UniqueConstraint("engagement_id", "idempotency_key", name="uq_core_operation_handoff_idempotency"),
-        sa.UniqueConstraint("engagement_id", "plan_id", "task_id", name="uq_core_operation_handoff_plan_task"),
+        sa.UniqueConstraint("engagement_id", "plan_id", name="uq_core_operation_handoff_plan"),
         sa.CheckConstraint(
             "(source_task_id IS NULL AND source_attempt IS NULL AND source_candidate_key IS NULL) OR "
             "(source_task_id IS NOT NULL AND source_attempt > 0 AND source_candidate_key IS NOT NULL)",
