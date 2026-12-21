@@ -1993,6 +1993,77 @@ def test_cli_discovery_show_builds_read_only_campaign_snapshot(capsys) -> None:
     assert "--inputs-json" in rendered
 
 
+def test_cli_discovery_show_includes_current_worker_feedback_candidates(
+    capsys, monkeypatch
+) -> None:
+    from vre.main import run
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("CLI Worker feedback")
+    engagement = create_engagement(
+        project.project_id,
+        "Worker feedback discovery",
+        assessment_profile="black_box",
+        operating_mode="manual",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+    )
+    event = {
+        "event_id": 1,
+        "task_id": "task-feedback-00000001",
+        "event_type": "core_operation_candidates_refreshed",
+        "task_type": "core_operation",
+        "task_status": "succeeded",
+        "task_attempt": 1,
+        "payload": {
+            "status": "completed",
+            "engagement_id": engagement.engagement_id,
+            "source_task_id": "task-feedback-00000001",
+            "source_attempt": 1,
+            "source_plan_id": "plan-feedback-1",
+            "source_plan_sha256": "a" * 64,
+            "candidates": [{
+                "operation_id": "network.service_inventory",
+                "entry_point": "ip",
+                "phase": "external_reconnaissance",
+                "status": "ready_for_analysis",
+                "candidate_key": "candidate-feedback-1",
+                "title": "Network service inventory",
+                "expected_evidence": ["network.services"],
+                "suggested_branches": [],
+                "forward_candidates": [],
+            }],
+        },
+    }
+    monkeypatch.setattr(
+        "vre.storage.list_engagement_core_operation_refreshes",
+        lambda _engagement_id, limit=200: [event],
+    )
+
+    run([
+        "discovery", "show",
+        "--engagement-id", engagement.engagement_id,
+        "--json",
+    ])
+    snapshot = json.loads(capsys.readouterr().out)
+
+    assert len(snapshot["worker_feedback_candidates"]) == 1
+    candidate = snapshot["worker_feedback_candidates"][0]
+    assert candidate["operation_id"] == "network.service_inventory"
+    assert candidate["worker_feedback"]["source_task_id"] == "task-feedback-00000001"
+    assert candidate["automatic_task_creation"] is False
+    assert candidate["automatic_execution"] is False
+
+    run([
+        "discovery", "show",
+        "--engagement-id", engagement.engagement_id,
+    ])
+    rendered = capsys.readouterr().out
+    assert "WORKER FEEDBACK FOLLOW-UP CANDIDATES (1)" in rendered
+    assert "Source Task: task-feedback-00000001" in rendered
+    assert "operations plan" in rendered
+
+
 def test_cli_discovery_show_requires_an_active_or_explicit_engagement(
     capsys, monkeypatch
 ) -> None:

@@ -42,6 +42,39 @@ def _context_key(context: Mapping[str, Any]) -> str:
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
+def current_worker_feedback_events(
+    *,
+    engagement_id: str,
+    events: Sequence[Mapping[str, object]],
+) -> list[dict[str, object]]:
+    """Keep only refresh events tied to the current successful Core Task attempt."""
+    current: list[dict[str, object]] = []
+    for event in events:
+        payload = event.get("payload")
+        task_id = str(event.get("task_id") or "")
+        task_attempt = event.get("task_attempt")
+        if (
+            event.get("event_type") != "core_operation_candidates_refreshed"
+            or event.get("task_type") != "core_operation"
+            or event.get("task_status") != "succeeded"
+            or not task_id
+            or isinstance(task_attempt, bool)
+            or not isinstance(task_attempt, int)
+            or task_attempt < 1
+            or not isinstance(payload, Mapping)
+            or payload.get("source_attempt") != task_attempt
+            or payload.get("source_task_id") != task_id
+            or payload.get("engagement_id") != engagement_id
+        ):
+            continue
+        current.append({
+            "task_id": task_id,
+            "event_type": str(event["event_type"]),
+            "payload": dict(payload),
+        })
+    return current
+
+
 def _asset_evidence_refs(node: Any) -> list[str]:
     refs: set[str] = set()
     for claim in node.classification_claims:

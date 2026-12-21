@@ -3477,15 +3477,28 @@ def run(argv: Sequence[str] | None = None) -> None:
             print(f"aptt discovery: Engagement {engagement_id!r} was not found.", file=sys.stderr)
             raise SystemExit(2)
         try:
-            from vre.core.campaign_discovery import build_campaign_discovery_snapshot
-            from vre.storage import list_engagement_stage_progress
+            from vre.core.campaign_discovery import (
+                build_campaign_discovery_snapshot,
+                current_worker_feedback_events,
+            )
+            from vre.storage import (
+                list_engagement_core_operation_refreshes,
+                list_engagement_stage_progress,
+            )
 
+            refresh_events = list_engagement_core_operation_refreshes(
+                engagement_id, limit=200
+            )
             snapshot = build_campaign_discovery_snapshot(
                 engagement=engagement.model_dump(mode="python"),
                 assets=list_assets(engagement_id),
                 observations=list_engagement_asset_observations(engagement_id),
                 relationships=list_asset_relationships(engagement_id),
                 verified_evidence=resolve_core_task_artifact_evidence(engagement_id),
+                worker_feedback_events=current_worker_feedback_events(
+                    engagement_id=engagement_id,
+                    events=refresh_events,
+                ),
                 stage_progress=list_engagement_stage_progress(engagement_id),
             )
         except (OSError, RuntimeError, TypeError, ValueError) as exc:
@@ -3553,6 +3566,33 @@ def run(argv: Sequence[str] | None = None) -> None:
                 item.get("matched_entry_points", [""])[0]
                 if item.get("matched_entry_points") else ""
             )
+            command = [
+                "operations", "plan",
+                "--engagement-id", engagement_id,
+                "--operation-id", str(item["operation_id"]),
+                "--entry-point", str(entry_point),
+                "--inputs-json",
+                json.dumps(item.get("inputs", {}), ensure_ascii=False, separators=(",", ":")),
+            ]
+            print("    Shell: " + shlex.join(command))
+            print("    CLI: aptt " + shlex.join(command))
+        feedback_candidates = snapshot["worker_feedback_candidates"]
+        print(f"WORKER FEEDBACK FOLLOW-UP CANDIDATES ({len(feedback_candidates)})")
+        for item in feedback_candidates:
+            print(
+                f"  {item['phase']} · {item['title']} · "
+                f"{item['operation_id']} · {item.get('planner_status', 'not_evaluated')}"
+            )
+            source = item.get("worker_feedback", {})
+            if isinstance(source, dict):
+                print(
+                    f"    Source Task: {source.get('source_task_id')} "
+                    f"· attempt {source.get('source_attempt')}"
+                )
+            for missing in item.get("missing_prerequisites", []):
+                key = missing.get("key", missing) if isinstance(missing, dict) else missing
+                print(f"    Missing prerequisite: {key}")
+            entry_point = item.get("inputs", {}).get("entry_point") or ""
             command = [
                 "operations", "plan",
                 "--engagement-id", engagement_id,

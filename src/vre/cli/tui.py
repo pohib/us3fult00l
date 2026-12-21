@@ -10484,7 +10484,10 @@ class OperatorWorkspaceApp(App[None]):
             details.update("")
             return
         try:
-            from vre.core.campaign_discovery import build_campaign_discovery_snapshot
+            from vre.core.campaign_discovery import (
+                build_campaign_discovery_snapshot,
+                current_worker_feedback_events,
+            )
 
             engagement = self.active_engagement
             if hasattr(engagement, "model_dump"):
@@ -10494,26 +10497,10 @@ class OperatorWorkspaceApp(App[None]):
             else:
                 engagement_data = vars(engagement)
             engagement_data.setdefault("engagement_id", engagement_id)
-            worker_feedback_events = []
-            for event in self.operation_refresh_event_loader(engagement_id, limit=200):
-                payload = event.get("payload", {})
-                task_id = str(event.get("task_id") or "")
-                if (
-                    event.get("event_type") != "core_operation_candidates_refreshed"
-                    or event.get("task_type") != "core_operation"
-                    or event.get("task_status") != "succeeded"
-                    or not task_id
-                    or not isinstance(payload, dict)
-                    or payload.get("source_attempt") != event.get("task_attempt")
-                    or payload.get("source_task_id") != task_id
-                    or payload.get("engagement_id") != engagement_id
-                ):
-                    continue
-                worker_feedback_events.append({
-                    "task_id": task_id,
-                    "event_type": str(event["event_type"]),
-                    "payload": payload,
-                })
+            worker_feedback_events = current_worker_feedback_events(
+                engagement_id=engagement_id,
+                events=self.operation_refresh_event_loader(engagement_id, limit=200),
+            )
             try:
                 stage_progress = self.stage_progress_loader(engagement_id)
             except (OSError, RuntimeError, TypeError, ValueError):

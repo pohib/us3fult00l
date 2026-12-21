@@ -144,6 +144,43 @@ def test_campaign_discovery_is_engagement_scoped_and_deterministic() -> None:
     assert first["next_actions"] == second["next_actions"]
 
 
+def test_current_worker_feedback_events_rejects_stale_or_untrusted_rows() -> None:
+    from vre.core.campaign_discovery import current_worker_feedback_events
+
+    valid = {
+        "task_id": "task-current",
+        "task_type": "core_operation",
+        "task_status": "succeeded",
+        "task_attempt": 2,
+        "event_type": "core_operation_candidates_refreshed",
+        "payload": {
+            "engagement_id": ENGAGEMENT,
+            "source_task_id": "task-current",
+            "source_attempt": 2,
+            "status": "completed",
+        },
+    }
+    events = [
+        valid,
+        {
+            **valid,
+            "payload": {**valid["payload"], "source_attempt": 1},
+        },
+        {**valid, "task_status": "failed"},
+        {**valid, "task_type": "manual"},
+        {**valid, "payload": {**valid["payload"], "engagement_id": "foreign"}},
+        {**valid, "task_attempt": True},
+    ]
+
+    assert current_worker_feedback_events(
+        engagement_id=ENGAGEMENT, events=events
+    ) == [{
+        "task_id": "task-current",
+        "event_type": "core_operation_candidates_refreshed",
+        "payload": valid["payload"],
+    }]
+
+
 def test_campaign_discovery_requires_engagement_identity() -> None:
     with pytest.raises(ValueError, match="Engagement identifier"):
         build_campaign_discovery_snapshot(
