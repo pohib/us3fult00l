@@ -3031,12 +3031,24 @@ def test_core_operation_plan_handoff_creates_policy_checked_task() -> None:
         "automatic_execution": False,
     }
 
+    assert body["lifecycle"]["task_id"] == task["task_id"]
+    assert body["lifecycle"]["plan_id"] == plan["plan_id"]
+    assert body["lifecycle"]["automatic_execution"] is False
+
+    repeated_payload = {**payload, "idempotency_key": "core-plan-handoff-002"}
     repeated = client.post(
         f"{base}/operation-plans/{plan['plan_id']}/tasks",
-        json=payload,
+        json=repeated_payload,
     )
     assert repeated.status_code == 200
     assert repeated.json()["task"]["task_id"] == task["task_id"]
+    assert repeated.json()["lifecycle"]["handoff_id"] == body["lifecycle"]["handoff_id"]
+
+    history = client.get(f"{base}/operation-handoffs")
+    assert history.status_code == 200
+    assert len(history.json()["handoffs"]) == 1
+    assert history.json()["handoffs"][0]["task_status"] == "awaiting_operator"
+    assert history.json()["automatic_execution"] is False
 
 
 

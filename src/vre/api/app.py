@@ -126,6 +126,7 @@ from vre.storage import (
     list_asset_observations,
     list_asset_relationships,
     list_assets,
+    list_core_operation_handoffs,
     list_core_operation_plans,
     list_core_operation_task_results,
     list_core_task_artifact_reviews,
@@ -1260,6 +1261,24 @@ def engagement_operation_plans_endpoint(
         "plans": list_core_operation_plans(
             engagement_id, operation_id=operation_id, limit=limit
         )
+    }
+
+
+@app.get("/v1/engagements/{engagement_id}/operation-handoffs")
+def engagement_operation_handoffs_endpoint(
+    engagement_id: str, plan_id: str | None = None, limit: int = 100
+) -> dict[str, object]:
+    """List durable Core plan-to-Task handoffs and their live Task states."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if not 1 <= limit <= 500:
+        raise HTTPException(status_code=422, detail="Core handoff history limit must be 1..500")
+    return {
+        "engagement_id": engagement_id,
+        "handoffs": list_core_operation_handoffs(
+            engagement_id, plan_id=plan_id, limit=limit
+        ),
+        "automatic_execution": False,
     }
 
 

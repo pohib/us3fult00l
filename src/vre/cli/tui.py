@@ -6310,10 +6310,13 @@ class OperatorWorkspaceApp(App[None]):
                 }[str(self.query_one("#planner-third-party", Select).value)],
                 priority=int(self.query_one("#planner-priority", Select).value),
             )
+            lifecycle = result.get("lifecycle", {})
+            handoff_ref = str(lifecycle.get("handoff_id") or "unrecorded")[:8]
             self._set_notice(
-                f"{self._tr('Task created; execution was not started')}: "
+                f"{self._tr('Task handoff persisted; execution was not started')}: "
                 f"{task_reference(str(result['task']['task_id']))} · "
-                f"{self._tr(str(result['task']['status']))}"
+                f"{self._tr(str(result['task']['status']))} · "
+                f"handoff {handoff_ref}"
             )
             self._select_operation_plan(str(plan_id))
             operation = next(
