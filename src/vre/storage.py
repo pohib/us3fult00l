@@ -7813,7 +7813,9 @@ def record_core_operation_handoff(
                 or source_task["status"] != TaskStatus.SUCCEEDED.value
                 or source_task["attempt"] != source_attempt
             ):
-                raise ValueError("Worker feedback source is not the current successful Task attempt.")
+                raise ValueError(
+                    "Worker feedback source is not the current successful Task attempt."
+                )
             rows = connection.execute(
                 "SELECT payload_json FROM task_events WHERE task_id = ? "
                 "AND event_type = 'core_operation_candidates_refreshed' "
@@ -7846,7 +7848,9 @@ def record_core_operation_handoff(
                     # or failed latest snapshot must not revive an older candidate.
                     break
             if not valid_candidate:
-                raise ValueError("Worker feedback candidate is no longer present in the current source snapshot.")
+                raise ValueError(
+                    "Worker feedback candidate is no longer present in the current source snapshot."
+                )
         existing = connection.execute(
             "SELECT * FROM core_operation_handoffs WHERE engagement_id = ? "
             "AND (idempotency_key = ? OR plan_id = ?) "

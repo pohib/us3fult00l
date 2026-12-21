@@ -1953,7 +1953,9 @@ def run(argv: Sequence[str] | None = None) -> None:
                             "Worker feedback handoff requires --source-task-id, "
                             "--source-attempt and --candidate-key together."
                         )
-                    from vre.core.campaign_discovery import current_worker_feedback_events
+                    from vre.core.campaign_discovery import (
+                        current_worker_feedback_events,
+                    )
 
                     current_events = current_worker_feedback_events(
                         engagement_id=engagement_id,
@@ -1965,13 +1967,15 @@ def run(argv: Sequence[str] | None = None) -> None:
                         (
                             event for event in current_events
                             if event["task_id"] == args.source_task_id
-                            and event["payload"].get("source_attempt") == args.source_attempt
+                            and event["payload"].get("source_attempt")
+                            == args.source_attempt
                         ),
                         None,
                     )
                     if source_event is None:
                         raise ValueError(
-                            "Worker feedback source is not the current successful Task attempt."
+                            "Worker feedback source is not the current "
+                            "successful Task attempt."
                         )
                     payload = source_event["payload"]
                     raw_candidates = payload.get("candidates", [])
@@ -1987,14 +1991,17 @@ def run(argv: Sequence[str] | None = None) -> None:
                     ) if isinstance(raw_candidates, list) else None
                     if matched_candidate is None:
                         raise ValueError(
-                            "Worker feedback candidate is no longer available for this operation."
+                            "Worker feedback candidate is no longer available "
+                            "for this operation."
                         )
                     source_feedback = {
                         "source_task_id": args.source_task_id,
                         "source_attempt": args.source_attempt,
                         "candidate_key": args.candidate_key,
                         "source_plan_id": str(payload.get("source_plan_id") or ""),
-                        "source_plan_sha256": str(payload.get("source_plan_sha256") or ""),
+                        "source_plan_sha256": str(
+                            payload.get("source_plan_sha256") or ""
+                        ),
                     }
                 verified_evidence = resolve_core_evidence_sources(
                     engagement_id,
@@ -3569,10 +3576,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                 build_campaign_discovery_snapshot,
                 current_worker_feedback_events,
             )
-            from vre.storage import (
-                list_engagement_core_operation_refreshes,
-                list_engagement_stage_progress,
-            )
+            from vre.storage import list_engagement_stage_progress
 
             refresh_events = list_engagement_core_operation_refreshes(
                 engagement_id, limit=200

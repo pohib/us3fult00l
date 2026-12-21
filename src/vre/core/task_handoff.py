@@ -173,7 +173,9 @@ def handoff_core_operation_plan(
                 source_feedback.get("candidate_key") if source_feedback else None
             )
         ):
-            raise ValueError("Core plan already has a handoff with different source feedback lineage.")
+            raise ValueError(
+                "Core plan already has a handoff with different source feedback lineage."
+            )
         existing_task = get_task(str(lifecycle["task_id"]))
         if existing_task is None:
             raise RuntimeError("Persisted Core handoff references a missing Task.")
@@ -184,7 +186,9 @@ def handoff_core_operation_plan(
             or existing_task.tool_id != tool_id
             or existing_task.input != task_input
         ):
-            raise ValueError("Core plan already has a handoff with different Task parameters.")
+            raise ValueError(
+                "Core plan already has a handoff with different Task parameters."
+            )
         return {
             "task": existing_task.model_dump(mode="json"),
             "lifecycle": lifecycle,

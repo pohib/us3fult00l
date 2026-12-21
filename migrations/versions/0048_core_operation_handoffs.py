@@ -27,14 +27,25 @@ def upgrade() -> None:
         sa.Column("source_task_id", sa.String(36), nullable=True),
         sa.Column("source_attempt", sa.Integer(), nullable=True),
         sa.Column("source_candidate_key", sa.String(128), nullable=True),
-        sa.ForeignKeyConstraint(["engagement_id"], ["engagements.engagement_id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["plan_id"], ["core_operation_plans.plan_id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(
+            ["engagement_id"], ["engagements.engagement_id"], ondelete="CASCADE"
+        ),
+        sa.ForeignKeyConstraint(
+            ["plan_id"], ["core_operation_plans.plan_id"], ondelete="CASCADE"
+        ),
         sa.ForeignKeyConstraint(["task_id"], ["tasks.task_id"], ondelete="CASCADE"),
-        sa.UniqueConstraint("engagement_id", "idempotency_key", name="uq_core_operation_handoff_idempotency"),
-        sa.UniqueConstraint("engagement_id", "plan_id", name="uq_core_operation_handoff_plan"),
+        sa.UniqueConstraint(
+            "engagement_id", "idempotency_key",
+            name="uq_core_operation_handoff_idempotency",
+        ),
+        sa.UniqueConstraint(
+            "engagement_id", "plan_id", name="uq_core_operation_handoff_plan"
+        ),
         sa.CheckConstraint(
-            "(source_task_id IS NULL AND source_attempt IS NULL AND source_candidate_key IS NULL) OR "
-            "(source_task_id IS NOT NULL AND source_attempt > 0 AND source_candidate_key IS NOT NULL)",
+            "(source_task_id IS NULL AND source_attempt IS NULL "
+            "AND source_candidate_key IS NULL) OR "
+            "(source_task_id IS NOT NULL AND source_attempt > 0 "
+            "AND source_candidate_key IS NOT NULL)",
             name="ck_core_operation_handoff_source_lineage",
         ),
     )
@@ -45,5 +56,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_core_operation_handoffs_engagement_created", table_name="core_operation_handoffs")
+    op.drop_index(
+        "ix_core_operation_handoffs_engagement_created",
+        table_name="core_operation_handoffs",
+    )
     op.drop_table("core_operation_handoffs")
