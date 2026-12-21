@@ -5,11 +5,11 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
+from vre.core.campaign_discovery import build_campaign_discovery_snapshot
 from vre.core.evidence_resolver import (
     resolve_core_evidence_sources,
     resolve_core_worker_report_evidence,
 )
-from vre.core.campaign_discovery import build_campaign_discovery_snapshot
 from vre.core.operations import build_campaign_operation_candidates, list_core_operations
 from vre.core.tasks import TaskStatus
 from vre.storage import (
@@ -21,10 +21,10 @@ from vre.storage import (
     get_report,
     get_task,
     list_core_operation_task_results,
-    list_engagement_asset_observations,
-    list_engagement_stage_progress,
     list_asset_relationships,
     list_assets,
+    list_engagement_asset_observations,
+    list_engagement_stage_progress,
     list_tasks,
     record_core_operation_refresh_event,
     resolve_core_task_artifact_evidence,
