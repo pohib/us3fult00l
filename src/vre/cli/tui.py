@@ -1108,6 +1108,9 @@ _RU = {
     "Start stage": "Начать этап",
     "Complete stage": "Завершить этап",
     "Skip stage": "Пропустить этап",
+    "Transition reason (optional; saved to campaign history)": (
+        "Причина перехода (необязательно; сохраняется в истории кампании)"
+    ),
     "Stage progress updated": "Прогресс этапа обновлён",
     "Stage progress could not be updated": "Не удалось обновить прогресс этапа",
     "Visit count": "Количество посещений",
@@ -2851,6 +2854,12 @@ class OperatorWorkspaceApp(App[None]):
                             variant="primary")
                         yield Button(self._tr("Open selected operation in Core Planner"),
                             id="stage-open-planner", disabled=True)
+                    yield Input(
+                        placeholder=self._tr(
+                            "Transition reason (optional; saved to campaign history)"
+                        ),
+                        id="stage-progress-reason",
+                    )
                     with Horizontal(classes="workflow-actions"):
                         yield Button(self._tr("Start stage"), id="stage-progress-start",
                             disabled=True)
@@ -5289,13 +5298,15 @@ class OperatorWorkspaceApp(App[None]):
         try:
             updated = self.stage_progress_transition(
                 engagement_id, self.selected_assessment_stage_id, action,
-                actor="operator", reason="",
+                actor="operator",
+                reason=self.query_one("#stage-progress-reason", Input).value.strip(),
             )
         except (OSError, RuntimeError, TypeError, ValueError) as exc:
             self._set_notice(
                 f"{self._tr('Stage progress could not be updated')}: {exc}"
             )
             return
+        self.query_one("#stage-progress-reason", Input).value = ""
         self._refresh_assessment_stages()
         self._set_notice(
             f"{self._tr('Stage progress updated')}: "

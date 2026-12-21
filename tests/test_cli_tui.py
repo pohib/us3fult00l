@@ -3916,8 +3916,8 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context(monkeypat
                 skipped_at=None,
             )]
 
-        def transition_stage(_engagement_id, stage_id, action, **_kwargs):
-            stage_transitions.append((stage_id, action))
+        def transition_stage(_engagement_id, stage_id, action, **kwargs):
+            stage_transitions.append((stage_id, action, kwargs.get("reason", "")))
             if action == "start":
                 stage_state["status"] = "in_progress"
                 stage_state["visit_count"] += 1
@@ -4040,6 +4040,7 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context(monkeypat
             assert app.query_one("#stage-open-poc", Button)
             assert app.query_one("#stage-open-kb", Button)
             assert app.query_one("#stage-progress-start", Button)
+            assert app.query_one("#stage-progress-reason", Input)
             assert app.query_one("#stage-progress-complete", Button)
             assert app.query_one("#stage-progress-skip", Button)
             for stage_id in (
@@ -4090,9 +4091,13 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context(monkeypat
             assert "Evidence records: 0" in stage_activity
             assert app.query_one("#planner-view").display
             assert "not authorization" in app.notice
+            app.query_one("#stage-progress-reason", Input).value = "Operator began external discovery"
             app._transition_selected_stage("start")
             assert stage_state == {"status": "in_progress", "visit_count": 1}
-            assert stage_transitions == [("external_reconnaissance", "start")]
+            assert stage_transitions == [(
+                "external_reconnaissance", "start",
+                "Operator began external discovery",
+            )]
 
     asyncio.run(scenario())
 
