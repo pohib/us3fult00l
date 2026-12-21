@@ -3996,7 +3996,8 @@ def test_core_operation_handoff_lifecycle_validates_feedback_and_deduplicates() 
             "refresh_key": f"{source_task.task_id}:{claimed.attempt}",
             "status": "completed", "engagement_id": engagement.engagement_id,
             "source_task_id": source_task.task_id, "source_attempt": claimed.attempt,
-            "source_plan_id": "source-plan", "source_plan_sha256": "a" * 64,
+            "source_plan_id": source_plan["plan_id"],
+            "source_plan_sha256": source_plan["plan_sha256"],
             "candidates": [candidate],
         },
     )
