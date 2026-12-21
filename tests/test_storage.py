@@ -66,6 +66,8 @@ from vre.storage import (
     list_scope_decisions,
     list_scope_policy_history,
     recommendation_exists,
+    record_core_operation_handoff,
+    list_core_operation_handoffs,
     record_core_operation_refresh_event,
     record_scope_decision,
     save_core_operation_plan,
@@ -3926,6 +3928,106 @@ def test_core_operation_refresh_event_is_append_only_idempotent_and_engagement_s
         other_engagement.engagement_id
     ) == []
 
+
+
+def test_core_operation_handoff_lifecycle_validates_feedback_and_deduplicates() -> None:
+    project = create_project("Core handoff lifecycle")
+    engagement = create_engagement(
+        project.project_id, "Core handoff lifecycle",
+        operating_mode="manual", scope_mode="unscoped",
+    )
+    source_task = create_task(
+        engagement_id=engagement.engagement_id, task_type="core_operation",
+        target="198.51.100.40", action="passive_collection",
+        tool_id="operator-review", idempotency_key="handoff-source-task",
+        created_by="operator", third_party=False,
+    )
+    claimed = claim_next_task(
+        worker_id="handoff-source-worker", actor="handoff-source-worker",
+        engagement_id=engagement.engagement_id,
+    )
+    assert claimed is not None
+    transition_task_record(
+        source_task.task_id, TaskAction.COMPLETE, actor="handoff-source-worker",
+        worker_id="handoff-source-worker", expected_attempt=claimed.attempt,
+        result={"complete": True},
+    )
+    candidate = {
+        "candidate_key": "candidate-network-inventory",
+        "operation_id": "network.service_inventory",
+        "entry_point": "network_target",
+    }
+    source_feedback = {
+        "source_task_id": source_task.task_id,
+        "source_attempt": claimed.attempt,
+        "candidate_key": candidate["candidate_key"],
+        "source_plan_id": "source-plan",
+        "source_plan_sha256": "a" * 64,
+    }
+    record_core_operation_refresh_event(
+        source_task.task_id, expected_attempt=claimed.attempt,
+        actor="handoff-source-worker",
+        event_type="core_operation_candidates_refreshed",
+        payload={
+            "refresh_key": f"{source_task.task_id}:{claimed.attempt}",
+            "status": "completed", "engagement_id": engagement.engagement_id,
+            "source_task_id": source_task.task_id, "source_attempt": claimed.attempt,
+            "source_plan_id": "source-plan", "source_plan_sha256": "a" * 64,
+            "candidates": [candidate],
+        },
+    )
+    saved = save_core_operation_plan(
+        engagement.engagement_id,
+        request={
+            "inputs": {"target": "198.51.100.41"},
+            "source_feedback": source_feedback,
+        },
+        plan={
+            "engagement_id": engagement.engagement_id,
+            "selected_operation": "network.service_inventory",
+            "entry_point": "network_target", "status": "ready_for_analysis",
+            "missing_prerequisites": [], "stealth_strategy": {},
+            "stealth_strategy_version": 1, "verified_evidence": [],
+            "expected_evidence": ["network.services"],
+        },
+        created_by="operator",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id, task_type="core_operation",
+        target="198.51.100.41", action="active_scanning", tool_id="nmap",
+        idempotency_key="handoff-target-task", created_by="operator",
+        input_data={
+            "aptt_core_operation": {
+                "plan_id": saved["plan_id"], "plan_sha256": saved["plan_sha256"],
+                "operation_id": saved["operation_id"], "entry_point": saved["entry_point"],
+            },
+            "operator_inputs": {"target": "198.51.100.41"},
+            "verified_evidence": [], "expected_evidence": ["network.services"],
+            "source_feedback": source_feedback,
+        },
+        third_party=False,
+    )
+    first = record_core_operation_handoff(
+        engagement.engagement_id, plan_id=saved["plan_id"], task_id=task.task_id,
+        idempotency_key="handoff-lifecycle-key", created_by="operator",
+        source_feedback=source_feedback,
+    )
+    second = record_core_operation_handoff(
+        engagement.engagement_id, plan_id=saved["plan_id"], task_id=task.task_id,
+        idempotency_key="handoff-lifecycle-key", created_by="operator",
+        source_feedback=source_feedback,
+    )
+    assert first["duplicate"] is False
+    assert second["duplicate"] is True
+    assert second["handoff_id"] == first["handoff_id"]
+    listed = list_core_operation_handoffs(engagement.engagement_id)
+    assert len(listed) == 1
+    assert listed[0]["task_id"] == task.task_id
+    assert listed[0]["source_task_id"] == source_task.task_id
+    assert listed[0]["source_attempt"] == claimed.attempt
+    assert listed[0]["source_candidate_key"] == candidate["candidate_key"]
+    assert listed[0]["resume_supported"] is True
+    assert listed[0]["automatic_execution"] is False
 
 
 def test_campaign_stage_progress_requires_explicit_transitions_and_keeps_history() -> None:

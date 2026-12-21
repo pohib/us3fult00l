@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from vre.core.operations import list_core_operations
-from vre.storage import create_task, get_task_artifact
+from vre.storage import (\n    create_task,\n    get_task_artifact,\n    record_core_operation_handoff,\n)
 
 
 def handoff_core_operation_plan(
@@ -151,6 +151,12 @@ def handoff_core_operation_plan(
             "operator_inputs": operator_inputs,
             "verified_evidence": plan.get("verified_evidence", []),
             "expected_evidence": plan.get("expected_evidence", []),
+            "source_feedback": (
+                dict(saved_request["source_feedback"])
+                if isinstance(saved_request, dict)
+                and isinstance(saved_request.get("source_feedback"), dict)
+                else None
+            ),
         },
         approval_required=approval_required,
         third_party=third_party,
@@ -158,8 +164,23 @@ def handoff_core_operation_plan(
         stealth_strategy_snapshot=plan.get("stealth_strategy"),
         stealth_strategy_version_snapshot=plan.get("stealth_strategy_version"),
     )
+    source_feedback = (
+        dict(saved_request["source_feedback"])
+        if isinstance(saved_request, dict)
+        and isinstance(saved_request.get("source_feedback"), dict)
+        else None
+    )
+    lifecycle = record_core_operation_handoff(
+        engagement_id,
+        plan_id=plan_id,
+        task_id=str(task.task_id),
+        idempotency_key=idempotency_key,
+        created_by=created_by,
+        source_feedback=source_feedback,
+    )
     return {
         "task": task.model_dump(mode="json"),
+        "lifecycle": lifecycle,
         "plan": {
             "plan_id": plan_id,
             "plan_sha256": stored_plan["plan_sha256"],

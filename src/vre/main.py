@@ -77,8 +77,10 @@ from vre.storage import (
     list_asset_observations,
     list_asset_relationships,
     list_assets,
+    list_core_operation_handoffs,
     list_core_operation_plans,
     list_core_operation_task_results,
+    list_engagement_core_operation_refreshes,
     list_core_task_artifact_reviews,
     list_engagement_asset_observations,
     list_engagement_stealth_strategy_events,
@@ -374,6 +376,9 @@ def _build_parser() -> argparse.ArgumentParser:
     operation_plan.add_argument("--inputs-json", default="{}")
     operation_plan.add_argument("--evidence-json", default="[]")
     operation_plan.add_argument("--evidence-sources-json", default="[]")
+    operation_plan.add_argument("--source-task-id")
+    operation_plan.add_argument("--source-attempt", type=int)
+    operation_plan.add_argument("--candidate-key")
     operation_refresh = operation_sub.add_parser(
         "refresh", help="Re-evaluate every operation against current verified campaign evidence."
     )
@@ -399,6 +404,12 @@ def _build_parser() -> argparse.ArgumentParser:
     operation_handoff.add_argument("--created-by", required=True)
     operation_handoff.add_argument("--approval-required", action="store_true")
     operation_handoff.add_argument("--third-party", choices=("true", "false"))
+    operation_handoffs = operation_sub.add_parser(
+        "handoffs", help="List durable Core plan-to-Task handoffs and current Task states."
+    )
+    operation_handoffs.add_argument("--engagement-id", required=True)
+    operation_handoffs.add_argument("--plan-id")
+    operation_handoffs.add_argument("--limit", type=int, default=100)
     operation_results = operation_sub.add_parser(
         "task-results", help="Show Task results and artifact integrity for one Core plan."
     )
@@ -1813,6 +1824,24 @@ def run(argv: Sequence[str] | None = None) -> None:
                 print(json.dumps(
                     handoff, ensure_ascii=False, indent=2, default=str
                 ))
+            elif args.operation_action == "handoffs":
+                engagement = get_engagement(args.engagement_id)
+                if engagement is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                handoffs = list_core_operation_handoffs(
+                    args.engagement_id, plan_id=args.plan_id, limit=args.limit
+                )
+                for item in handoffs:
+                    item["resume_command"] = [
+                        "aptt", "operations", "handoff",
+                        "--engagement-id", args.engagement_id,
+                        "--plan-id", str(item["plan_id"]),
+                        "--target", str(item["target"]),
+                        "--tool-id", str(item["tool_id"]),
+                        "--idempotency-key", str(item["idempotency_key"]),
+                        "--created-by", str(item["created_by"]),
+                    ]
+                print(json.dumps(handoffs, ensure_ascii=False, indent=2, default=str))
             elif args.operation_action == "reviews":
                 engagement = get_engagement(args.engagement_id)
                 if engagement is None:
@@ -1909,6 +1938,64 @@ def run(argv: Sequence[str] | None = None) -> None:
                     raise ValueError(
                         "--evidence-sources-json must contain a JSON object list."
                     )
+                source_feedback = None
+                supplied_source = (
+                    args.source_task_id, args.source_attempt, args.candidate_key
+                )
+                if any(value is not None for value in supplied_source):
+                    if (
+                        not args.source_task_id
+                        or args.source_attempt is None
+                        or args.source_attempt < 1
+                        or not args.candidate_key
+                    ):
+                        raise ValueError(
+                            "Worker feedback handoff requires --source-task-id, "
+                            "--source-attempt and --candidate-key together."
+                        )
+                    from vre.core.campaign_discovery import current_worker_feedback_events
+
+                    current_events = current_worker_feedback_events(
+                        engagement_id=engagement_id,
+                        events=list_engagement_core_operation_refreshes(
+                            engagement_id, limit=200
+                        ),
+                    )
+                    source_event = next(
+                        (
+                            event for event in current_events
+                            if event["task_id"] == args.source_task_id
+                            and event["payload"].get("source_attempt") == args.source_attempt
+                        ),
+                        None,
+                    )
+                    if source_event is None:
+                        raise ValueError(
+                            "Worker feedback source is not the current successful Task attempt."
+                        )
+                    payload = source_event["payload"]
+                    raw_candidates = payload.get("candidates", [])
+                    matched_candidate = next(
+                        (
+                            candidate for candidate in raw_candidates
+                            if isinstance(candidate, dict)
+                            and candidate.get("candidate_key") == args.candidate_key
+                            and candidate.get("operation_id") == args.operation_id
+                            and candidate.get("entry_point") == entry_point
+                        ),
+                        None,
+                    ) if isinstance(raw_candidates, list) else None
+                    if matched_candidate is None:
+                        raise ValueError(
+                            "Worker feedback candidate is no longer available for this operation."
+                        )
+                    source_feedback = {
+                        "source_task_id": args.source_task_id,
+                        "source_attempt": args.source_attempt,
+                        "candidate_key": args.candidate_key,
+                        "source_plan_id": str(payload.get("source_plan_id") or ""),
+                        "source_plan_sha256": str(payload.get("source_plan_sha256") or ""),
+                    }
                 verified_evidence = resolve_core_evidence_sources(
                     engagement_id,
                     evidence_sources,
@@ -1943,6 +2030,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                         "inputs": inputs,
                         "evidence": evidence,
                         "evidence_sources": evidence_sources,
+                        "source_feedback": source_feedback,
                     },
                     plan=plan,
                     created_by="cli",
@@ -3601,6 +3689,12 @@ def run(argv: Sequence[str] | None = None) -> None:
                 "--inputs-json",
                 json.dumps(item.get("inputs", {}), ensure_ascii=False, separators=(",", ":")),
             ]
+            if isinstance(source, dict) and source.get("candidate_key"):
+                command.extend([
+                    "--source-task-id", str(source["source_task_id"]),
+                    "--source-attempt", str(source["source_attempt"]),
+                    "--candidate-key", str(source["candidate_key"]),
+                ])
             print("    Shell: " + shlex.join(command))
             print("    CLI: aptt " + shlex.join(command))
         planner = snapshot["campaign_operation_candidates"]

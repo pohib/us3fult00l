@@ -107,6 +107,14 @@ def test_wildcard_core_operation_accepts_post_access_entry_point(monkeypatch) ->
 
     monkeypatch.setattr("vre.core.task_handoff.create_task", create_task)
     monkeypatch.setattr(
+        "vre.core.task_handoff.record_core_operation_handoff",
+        lambda engagement_id, **kwargs: {
+            "handoff_id": "handoff-1", "engagement_id": engagement_id,
+            "task_id": kwargs["task_id"], "task_status": "awaiting_operator",
+            "duplicate": False,
+        },
+    )
+    monkeypatch.setattr(
         "vre.core.task_handoff.get_task_artifact",
         lambda task_id, artifact_id: {
             "task_id": task_id,
@@ -451,6 +459,14 @@ def test_integrity_verified_plan_with_advisory_status_can_be_handed_off(
         )
 
     monkeypatch.setattr("vre.core.task_handoff.create_task", create_task)
+    monkeypatch.setattr(
+        "vre.core.task_handoff.record_core_operation_handoff",
+        lambda engagement_id, **kwargs: {
+            "handoff_id": "handoff-1", "engagement_id": engagement_id,
+            "task_id": kwargs["task_id"], "task_status": "awaiting_operator",
+            "duplicate": False,
+        },
+    )
     stored = _stored_plan(
         operation_id="network.service_inventory",
         entry_point="network_target",

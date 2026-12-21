@@ -362,6 +362,7 @@ def build_worker_feedback_candidates(
                 if isinstance(feedback_plan, Mapping) else [],
                 "evidence_refs": [],
                 "worker_feedback": {
+                    "candidate_key": candidate_key,
                     "source_task_id": source_task_id,
                     "source_attempt": source_attempt,
                     "source_plan_id": source_plan_id,

@@ -208,7 +208,10 @@ def test_cli_accepting_artifact_refreshes_campaign_candidates(
     monkeypatch.setattr("vre.main.get_core_operation_plan", lambda *_args: stored_plan)
     monkeypatch.setattr(
         "vre.main.review_core_task_artifact",
-        lambda *_args, **_kwargs: {"review_id": "review-accepted"},
+        lambda *_args, **_kwargs: {
+            "review_id": "review-accepted",
+            "task_id": "task-reviewed",
+        },
     )
     monkeypatch.setattr("vre.main.resolve_core_evidence_sources", lambda *_args, **_kwargs: {})
     monkeypatch.setattr(
