@@ -4050,7 +4050,7 @@ def test_campaign_stage_progress_is_complete_idempotent_and_reopenable() -> None
     assert initial[0].stage_id == "engagement_setup"
     assert initial[-1].stage_id == "reporting"
 
-    started = transition_engagement_stage(
+    transition_engagement_stage(
         engagement.engagement_id, "external_reconnaissance", "start",
         actor="operator", reason="Begin discovery",
     )

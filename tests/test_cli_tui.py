@@ -4091,7 +4091,9 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context(monkeypat
             assert "Evidence records: 0" in stage_activity
             assert app.query_one("#planner-view").display
             assert "not authorization" in app.notice
-            app.query_one("#stage-progress-reason", Input).value = "Operator began external discovery"
+            app.query_one("#stage-progress-reason", Input).value = (
+                "Operator began external discovery"
+            )
             app._transition_selected_stage("start")
             assert stage_state == {"status": "in_progress", "visit_count": 1}
             assert stage_transitions == [(
