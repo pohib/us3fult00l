@@ -4037,3 +4037,52 @@ def test_campaign_stage_event_history_is_append_only() -> None:
             )
 
     assert len(list_engagement_stage_events(engagement.engagement_id)) == 1
+
+
+
+def test_campaign_stage_progress_is_complete_idempotent_and_reopenable() -> None:
+    project = create_project("Campaign stage progress lifecycle")
+    engagement = create_engagement(project.project_id, "Campaign stage progress lifecycle")
+
+    initial = list_engagement_stage_progress(engagement.engagement_id)
+    assert len(initial) == 12
+    assert {item.status for item in initial} == {"not_started"}
+    assert initial[0].stage_id == "engagement_setup"
+    assert initial[-1].stage_id == "reporting"
+
+    started = transition_engagement_stage(
+        engagement.engagement_id, "external_reconnaissance", "start",
+        actor="operator", reason="Begin discovery",
+    )
+    repeated = transition_engagement_stage(
+        engagement.engagement_id, "external_reconnaissance", "start",
+        actor="operator", reason="Repeated command must be idempotent",
+    )
+    assert repeated.status == "in_progress"
+    assert repeated.visit_count == 1
+    assert len(list_engagement_stage_events(
+        engagement.engagement_id, "external_reconnaissance"
+    )) == 1
+
+    completed = transition_engagement_stage(
+        engagement.engagement_id, "external_reconnaissance", "complete",
+    )
+    assert completed.status == "completed"
+    reopened = transition_engagement_stage(
+        engagement.engagement_id, "external_reconnaissance", "start",
+        reason="New evidence arrived",
+    )
+    assert reopened.status == "in_progress"
+    assert reopened.visit_count == 2
+    assert reopened.completed_at is None
+
+    skipped = transition_engagement_stage(
+        engagement.engagement_id, "reporting", "skip",
+        reason="No report requested",
+    )
+    assert skipped.status == "skipped"
+    assert skipped.skipped_at is not None
+    history = list_engagement_stage_events(engagement.engagement_id)
+    assert [item.event_type for item in history] == [
+        "started", "completed", "reopened", "skipped"
+    ]
