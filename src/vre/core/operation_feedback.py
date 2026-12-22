@@ -424,8 +424,39 @@ def refresh_core_operation_candidates_after_task(
             candidates.append(projected)
 
         summary = refreshed.get("summary", {})
+        source_operation = next(
+            (
+                item for item in list_core_operations()
+                if item.get("operation_id") == operation_id
+            ),
+            None,
+        )
+        source_input_bindings: dict[str, dict[str, object]] = {}
+        if isinstance(source_operation, Mapping) and isinstance(request_inputs, dict):
+            for prerequisite in source_operation.get("prerequisites", ()):
+                if not isinstance(prerequisite, Mapping) or prerequisite.get("kind") != "input":
+                    continue
+                key = str(prerequisite.get("key") or "")
+                asset_types = tuple(
+                    str(value) for value in prerequisite.get("asset_types", ())
+                )
+                value = request_inputs.get(key)
+                if (
+                    key and asset_types and isinstance(value, str)
+                    and value.strip() and len(value) <= 2048
+                    and not any(
+                        marker in key.casefold()
+                        for marker in ("password", "secret", "token", "credential", "authorization")
+                    )
+                ):
+                    source_input_bindings[key] = {
+                        "value": value,
+                        "asset_types": list(asset_types),
+                    }
+
         refresh_payload: dict[str, object] = {
             "refresh_key": refresh_key,
+            "source_input_bindings": source_input_bindings,
             "engagement_id": engagement_id,
             "source_task_id": task_id,
             "source_attempt": task.attempt,

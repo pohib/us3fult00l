@@ -416,6 +416,25 @@ def build_worker_feedback_candidates(
                     "provider_candidates": providers,
                 })
             feedback_inputs = {"entry_point": entry_point}
+            source_bindings = payload.get("source_input_bindings", {})
+            if isinstance(source_bindings, Mapping):
+                for requirement in operation.get("prerequisites", ()):
+                    if not isinstance(requirement, Mapping) or requirement.get("kind") != "input":
+                        continue
+                    key = str(requirement.get("key") or "")
+                    binding = source_bindings.get(key)
+                    accepted_types = set(requirement.get("asset_types") or ())
+                    source_types = (
+                        set(binding.get("asset_types") or ())
+                        if isinstance(binding, Mapping) else set()
+                    )
+                    value = binding.get("value") if isinstance(binding, Mapping) else None
+                    if (
+                        key and isinstance(value, str) and value.strip()
+                        and accepted_types and source_types
+                        and source_types.issubset(accepted_types)
+                    ):
+                        feedback_inputs[key] = value
             feedback_plan_candidate: Mapping[str, Any] | None = None
             if engagement is not None:
                 try:
@@ -623,6 +642,25 @@ def build_worker_feedback_candidates(
                     *({"kind": "evidence", "key": str(key)} for key in missing_evidence),
                 ]
             branch_inputs = {"entry_point": branch_entry_point}
+            source_bindings = feedback.get("source_input_bindings", {})
+            if isinstance(source_bindings, Mapping):
+                for requirement in branch_operation.get("prerequisites", ()):
+                    if not isinstance(requirement, Mapping) or requirement.get("kind") != "input":
+                        continue
+                    key = str(requirement.get("key") or "")
+                    binding = source_bindings.get(key)
+                    accepted_types = set(requirement.get("asset_types") or ())
+                    source_types = (
+                        set(binding.get("asset_types") or ())
+                        if isinstance(binding, Mapping) else set()
+                    )
+                    value = binding.get("value") if isinstance(binding, Mapping) else None
+                    if (
+                        key and isinstance(value, str) and value.strip()
+                        and accepted_types and source_types
+                        and source_types.issubset(accepted_types)
+                    ):
+                        branch_inputs[key] = value
             branch_plan_candidate: Mapping[str, Any] | None = None
             if engagement is not None:
                 try:
