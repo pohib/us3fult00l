@@ -4717,6 +4717,13 @@ def test_engagement_cwe_correlations_are_asset_scoped_and_never_validate() -> No
         item["operation_id"] for item in cwe_action["operation_candidates"]
     ] == ["web.endpoint_inventory", "vulnerability.finding_review"]
     assert cwe_action["operation_candidates"][0]["status"] == "needs_prerequisites"
+    operation_context = cwe_action["operation_candidates"][0]["source_context"]
+    assert operation_context["cwe_id"] == "CWE-89"
+    assert operation_context["finding_ids"] == cwe_action["finding_ids"]
+    assert operation_context["source_families"] == ["burp", "nuclei"]
+    assert operation_context["independent_source_count"] == 2
+    assert operation_context["target_binding"] is False
+    assert cwe_action["operation_candidates"][0]["target_binding_required"] is True
 
 
 
