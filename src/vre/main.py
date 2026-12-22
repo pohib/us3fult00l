@@ -3546,6 +3546,9 @@ def run(argv: Sequence[str] | None = None) -> None:
                     engagement_id=engagement_id,
                     events=refresh_events,
                 ),
+                core_operation_handoffs=list_core_operation_handoffs(
+                    engagement_id, limit=500
+                ),
                 stage_progress=list_engagement_stage_progress(engagement_id),
             )
         except (OSError, RuntimeError, TypeError, ValueError) as exc:
@@ -3636,6 +3639,15 @@ def run(argv: Sequence[str] | None = None) -> None:
                     f"    Source Task: {source.get('source_task_id')} "
                     f"· attempt {source.get('source_attempt')}"
                 )
+            handoff = item.get("handoff")
+            if isinstance(handoff, dict):
+                print(
+                    f"    Handoff: Task {handoff.get('task_id')} "
+                    f"· {handoff.get('task_status')} · {handoff.get('tool_id')} "
+                    f"· artifacts={handoff.get('artifact_count')}"
+                )
+            else:
+                print("    Handoff: not created")
             for missing in item.get("missing_prerequisites", []):
                 key = missing.get("key", missing) if isinstance(missing, dict) else missing
                 print(f"    Missing prerequisite: {key}")

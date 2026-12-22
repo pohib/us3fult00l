@@ -2032,6 +2032,7 @@ class OperatorWorkspaceApp(App[None]):
         stage_progress_transition: Callable[..., Any] | None = None,
         stage_progress_events_loader: Callable[..., Sequence[Any]] | None = None,
         operation_refresh_event_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
+        operation_handoffs_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
         operation_evidence_resolver: Callable[..., dict[str, Any]] | None = None,
         operation_reviewed_evidence_loader: Callable[..., dict[str, Any]] | None = None,
         operation_handoff: Callable[..., Any] | None = None,
@@ -2123,6 +2124,7 @@ class OperatorWorkspaceApp(App[None]):
             list_engagement_asset_observations,
             list_engagement_attack_path_claims,
             list_engagement_core_operation_refreshes,
+            list_core_operation_handoffs,
             list_engagement_evidence_records,
             list_engagement_stage_events,
             list_engagement_stage_progress,
@@ -2324,6 +2326,9 @@ class OperatorWorkspaceApp(App[None]):
         )
         self.operation_refresh_event_loader = (
             operation_refresh_event_loader or list_engagement_core_operation_refreshes
+        )
+        self.operation_handoffs_loader = (
+            operation_handoffs_loader or list_core_operation_handoffs
         )
         self.task_getter = get_task
         self.task_transition = transition_task_record
@@ -10544,6 +10549,9 @@ class OperatorWorkspaceApp(App[None]):
                 relationships=list(self.relationship_loader(engagement_id)),
                 verified_evidence=self.operation_reviewed_evidence_loader(engagement_id),
                 worker_feedback_events=worker_feedback_events,
+                core_operation_handoffs=self.operation_handoffs_loader(
+                    engagement_id, limit=500
+                ),
                 stage_progress=stage_progress,
             )
         except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
