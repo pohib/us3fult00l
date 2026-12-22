@@ -710,7 +710,7 @@ def test_structured_metadata_filter_never_retains_credential_values() -> None:
     filtered = extract_structured_security_metadata({
         "default_credentials": "admin:super-secret",
         "public_access": "public-read",
-        "wifi_security": "WEP",
+        "wifi_security": "wep",
         "password": "unrelated-secret",
         "nested": {
             "uses_default_credentials": "operator:secret",

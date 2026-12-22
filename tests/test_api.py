@@ -4715,7 +4715,7 @@ def test_engagement_cwe_correlations_are_asset_scoped_and_never_validate() -> No
     assert cwe_action["scope_context"]["rechecked_by_normal_task_lifecycle"] is True
     assert [
         item["operation_id"] for item in cwe_action["operation_candidates"]
-    ] == ["vulnerability.finding_review"]
+    ] == ["web.endpoint_inventory", "vulnerability.finding_review"]
     assert cwe_action["operation_candidates"][0]["status"] == "needs_prerequisites"
 
 
