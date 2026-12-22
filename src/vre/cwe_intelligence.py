@@ -878,7 +878,7 @@ def classify_cwe_domain(cwe_id: str, source: str = "") -> str:
         return "cloud"
     if any(token in source_key for token in ("windows", "linux", "endpoint", "osquery")):
         return "linux_windows"
-    if any(token in source_key for token in ("web", "burp", "zap", "http", "api")):
+    if any(token in source_key for token in ("web", "burp", "zap", "nuclei", "http", "api")):
         return "web_api"
     return _CWE_DOMAIN_OVERRIDES.get(cwe_id, "general")
 
@@ -1143,6 +1143,8 @@ def _classify_finding_cwe_domain(
     for tokens, domain in field_domains:
         if any(token in field_path for token in tokens):
             return domain
+    if "nuclei" in source.casefold() and cwe_id in _CWE_DOMAIN_OVERRIDES:
+        return _CWE_DOMAIN_OVERRIDES[cwe_id]
     return classify_cwe_domain(cwe_id, source)
 
 
