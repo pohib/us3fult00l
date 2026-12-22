@@ -179,17 +179,33 @@ def handoff_core_operation_plan(
         existing_task = get_task(str(lifecycle["task_id"]))
         if existing_task is None:
             raise RuntimeError("Persisted Core handoff references a missing Task.")
-        legacy_compatible_input = dict(task_input)
-        if source_feedback is None:
-            legacy_compatible_input.pop("source_feedback", None)
+        existing_input = existing_task.input
+        existing_lineage = (
+            existing_input.get("aptt_core_operation")
+            if isinstance(existing_input, dict) else None
+        )
+        existing_operator_inputs = (
+            existing_input.get("operator_inputs")
+            or existing_input.get("core_operation_inputs")
+            if isinstance(existing_input, dict) else None
+        )
+        existing_expected_evidence = (
+            existing_input.get("expected_evidence")
+            or existing_input.get("core_expected_evidence")
+            if isinstance(existing_input, dict) else None
+        )
         if (
-            existing_task.task_type != "core_operation"
+            existing_lineage != task_input["aptt_core_operation"]
             or existing_task.target != target
             or existing_task.action != operation["action_category"]
             or existing_task.tool_id != tool_id
             or existing_task.priority != priority
             or existing_task.approval_required != approval_required
-            or existing_task.input not in (task_input, legacy_compatible_input)
+            or existing_operator_inputs != operator_inputs
+            or existing_expected_evidence != plan.get("expected_evidence", [])
+            or (
+                existing_input.get("source_feedback") if isinstance(existing_input, dict) else None
+            ) != source_feedback
         ):
             raise ValueError(
                 "Core plan already has a handoff: Task idempotency key is "

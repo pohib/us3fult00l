@@ -34,7 +34,7 @@ def upgrade() -> None:
             JOIN core_operation_plans AS p
               ON p.plan_id = t.input_json -> 'aptt_core_operation' ->> 'plan_id'
              AND p.engagement_id = t.engagement_id
-            WHERE t.task_type = 'core_operation'
+            WHERE t.input_json ? 'aptt_core_operation'
         ),
         latest_task_per_plan AS (
             SELECT DISTINCT ON (engagement_id, plan_id)
