@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Mapping
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from vre.core.campaign_discovery import build_campaign_discovery_snapshot
 from vre.core.evidence_resolver import (
@@ -66,8 +66,8 @@ def _source_input_bindings(
         if parsed.username is not None or parsed.password is not None:
             continue
         query_names = {
-            part.split("=", 1)[0].casefold()
-            for part in parsed.query.split("&") if part
+            name.casefold()
+            for name, _value in parse_qsl(parsed.query, keep_blank_values=True)
         }
         if any(
             marker in name for name in query_names
