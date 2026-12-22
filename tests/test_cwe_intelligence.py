@@ -645,8 +645,12 @@ def test_structured_cwe_metadata_is_depth_and_size_bounded() -> None:
         "metadata": {
             "deep": {
                 "deeper": {
-                    "tls": {
-                        "database_tls_enabled": False,
+                    "deepest": {
+                        "extra": {
+                            "tls": {
+                                "database_tls_enabled": False,
+                            }
+                        }
                     }
                 }
             }
