@@ -1126,10 +1126,15 @@ def _classify_finding_cwe_domain(
     field_path = " ".join(matched_fields).casefold()
     field_domains = (
         (("wifi", "wireless", "bluetooth", "wlan"), "wireless"),
-        (("kubernetes", "container", "pod", "workload"), "containers"),
+        (("kubernetes", "container", "pod", "workload", "clusteradmin"), "containers"),
+        (("iam", "kerberos", "active_directory", "domain_admin"), "identity_ad"),
         (("android", "mobile"), "mobile"),
         (("database", "databasetls", "dbtls"), "database"),
         (("firmware", "iot", "embedded"), "iot_firmware"),
+        (("windows", "unquotedservicepath"), "linux_windows"),
+        (("deserialization",), "source_code"),
+        (("sqlquery", "objectlevelauthorization", "authorization"), "web_api"),
+        (("keylength",), "network"),
         (("appliance", "router", "firewall", "switch", "management"), "network_appliance"),
         (("certificate", "tls", "ssl"), "network"),
         (("source", "repository", "dependency", "package"), "source_code"),
