@@ -5345,7 +5345,10 @@ def test_structured_scanner_metadata_persists_engagement_cwe_hypothesis() -> Non
     assert candidate["status"] == "proposed"
     assert candidate["confidence"] == "low"
     assert candidate["domain"] == "cloud"
-    assert candidate["affected_assets"] == ["host:storage.example.test"]
+    assert candidate["affected_assets"] == [
+        "host:storage.example.test",
+        "location:https://storage.example.test/",
+    ]
     assert candidate["alternative_explanations"]
     assert candidate["missing_evidence"]
     assert "public_access" in candidate["rationale"]
