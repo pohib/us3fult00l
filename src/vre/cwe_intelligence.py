@@ -1039,6 +1039,44 @@ _STRUCTURED_EVIDENCE_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
             re.I,
         ),
     ),
+    "CWE-269": (
+        re.compile(
+            r"\b(?:iamwildcardpermissions|wildcardrbacpermissions|"
+            r"clusteradminbinding)\s*[:=]\s*(?:true|1)\b",
+            re.I,
+        ),
+    ),
+    "CWE-428": (
+        re.compile(r"\bunquotedservicepath\s*[:=]\s*(?:true|1)\b", re.I),
+    ),
+    "CWE-521": (
+        re.compile(
+            r"\bweakpasswordpolicy\s*[:=]\s*(?:true|1)\b|"
+            r"\bpasswordcomplexityenforced\s*[:=]\s*(?:false|0)\b",
+            re.I,
+        ),
+    ),
+    "CWE-502": (
+        re.compile(r"\buntrusteddeserialization\s*[:=]\s*(?:true|1)\b", re.I),
+    ),
+    "CWE-89": (
+        re.compile(r"\buntrustedinputinsqlquery\s*[:=]\s*(?:true|1)\b", re.I),
+    ),
+    "CWE-639": (
+        re.compile(
+            r"\bobjectlevelauthorizationenforced\s*[:=]\s*(?:false|0)\b",
+            re.I,
+        ),
+    ),
+    "CWE-862": (
+        re.compile(
+            r"\bprotectedresourceauthorizationrequired\s*[:=]\s*(?:false|0)\b",
+            re.I,
+        ),
+    ),
+    "CWE-326": (
+        re.compile(r"\bweakkeylength\s*[:=]\s*(?:true|1)\b", re.I),
+    ),
 }
 
 
