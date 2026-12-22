@@ -5385,7 +5385,10 @@ def test_structured_scanner_metadata_persists_engagement_cwe_hypothesis() -> Non
         action["related_hypotheses"][0]["hypothesis_id"]
     )
     assert candidate_context["missing_evidence"]
-    assert candidate_context["asset_resolution"]["status"] == "not_in_inventory"
+    assert candidate_context["asset_resolution"]["status"] == "resolved"
+    assert candidate_context["asset_resolution"]["asset"]["canonical_value"] == (
+        "storage.example.test"
+    )
     assert candidate_context["target_binding"] is False
     assert candidate_context["scope_recheck_required"] is True
     assert candidates["vulnerability.finding_review"]["target_binding_required"] is True
@@ -5427,3 +5430,25 @@ def test_structured_scanner_metadata_persists_engagement_cwe_hypothesis() -> Non
         },
     )
     assert mismatched_operation.status_code == 422
+
+    from vre.storage import get_scope_policy, list_assets, list_engagement_asset_observations
+
+    inventory = list_assets(engagement.engagement_id)
+    observed = next(
+        item for item in inventory
+        if item["asset"].canonical_value == "storage.example.test"
+    )
+    observations = list_engagement_asset_observations(engagement.engagement_id)
+    scanner_observation = next(
+        item for item in observations if item.asset_id == observed["asset"].asset_id
+    )
+    assert scanner_observation.source == "nuclei_json"
+    assert scanner_observation.source_ref.startswith("report:")
+    assert scanner_observation.details["discovery_semantics"] == (
+        "observed_from_scanner_report"
+    )
+    assert scanner_observation.details["scope_authorization"] == "not_assessed"
+    assert scanner_observation.details["findings"][0]["finding_id"] in (
+        candidate_context["finding_ids"]
+    )
+    assert get_scope_policy(engagement.engagement_id) is None

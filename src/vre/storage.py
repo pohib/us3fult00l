@@ -1124,8 +1124,38 @@ def save_report(report: ResearchReport) -> int:
                 fingerprint = service.fingerprint
                 asset_type, canonical_value = _host_asset_identity(fingerprint.host)
                 asset_observations.setdefault(
-                    (asset_type, canonical_value), {"host": None, "services": []}
+                    (asset_type, canonical_value),
+                    {"host": None, "services": [], "findings": []},
                 )["services"].append(fingerprint.model_dump(mode="json"))
+            for finding in report.findings:
+                observed_target = finding.host or finding.matched_at
+                if not isinstance(observed_target, str) or not observed_target.strip():
+                    continue
+                try:
+                    asset_type, canonical_value = _host_asset_identity(observed_target)
+                except (TypeError, ValueError):
+                    continue
+                finding_reference = {
+                    "finding_id": stable_finding_id(finding),
+                    "source": finding.source[:128],
+                    "title": finding.title[:512],
+                    "severity": finding.severity,
+                    "port": finding.port,
+                    "matched_at_origin": (
+                        f"{urlsplit(finding.matched_at).scheme.lower()}://"
+                        f"{urlsplit(finding.matched_at).netloc}"
+                        if isinstance(finding.matched_at, str)
+                        and urlsplit(finding.matched_at).scheme.lower() in {"http", "https"}
+                        and urlsplit(finding.matched_at).netloc
+                        else None
+                    ),
+                    "cwe_ids": list(finding.cwe_ids)[:32],
+                    "cve_ids": list(finding.cve_ids)[:32],
+                }
+                asset_observations.setdefault(
+                    (asset_type, canonical_value),
+                    {"host": None, "services": [], "findings": []},
+                )["findings"].append(finding_reference)
             for (asset_type, canonical_value), details in asset_observations.items():
                 host_metadata = details["host"]
                 display_name = (
@@ -1142,7 +1172,11 @@ def save_report(report: ResearchReport) -> int:
                     source=report.parser,
                     source_ref=f"report:{report_id}",
                     confidence="medium",
-                    details=details,
+                    details={
+                        **details,
+                        "discovery_semantics": "observed_from_scanner_report",
+                        "scope_authorization": "not_assessed",
+                    },
                     observed_at=report.generated_at,
                     created_by="aptt",
                     created_at=datetime.now(UTC),
