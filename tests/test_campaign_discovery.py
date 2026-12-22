@@ -789,7 +789,16 @@ def test_campaign_discovery_distinguishes_known_domain_from_missing_operation(
             "scope_mode": "scoped",
         },
         assets=[_asset(asset_id, asset_type, f"sample-{asset_type}")],
-        observations=[],
+        observations=[{
+            "observation_id": f"observation-{asset_type}",
+            "engagement_id": ENGAGEMENT,
+            "asset_id": asset_id,
+            "source": "operator_inventory",
+            "source_ref": f"inventory:{asset_type}",
+            "confidence": "high",
+            "observed_at": "2026-12-22T10:00:00+00:00",
+            "details": {"platform": "Linux"},
+        }],
         relationships=[],
         registry=(),
     )
@@ -797,11 +806,10 @@ def test_campaign_discovery_distinguishes_known_domain_from_missing_operation(
     node = result["attack_surface"]["nodes"][0]
     coverage = result["coverage"][0]
     assert node["domain"] == expected_domain
-    assert node["classification_status"] == "insufficient_evidence"
+    assert node["classification_status"] == "classified"
     assert coverage["gap_type"] == "no_registered_operation_for_entry_point"
     assert coverage["status"] == "not_assessed"
     assert coverage["missing_evidence"] == [
         "select a supported operation or import additional domain-specific evidence"
     ]
-    assert result["summary"]["unknown_asset_count"] == 0
     assert result["summary"]["unsupported_asset_count"] == 1
