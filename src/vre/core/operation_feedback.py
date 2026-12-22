@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping
 from typing import Any
 
 from vre.core.campaign_discovery import build_campaign_discovery_snapshot
@@ -22,11 +23,11 @@ from vre.storage import (
     get_task,
     list_asset_relationships,
     list_assets,
+    list_core_operation_handoffs,
     list_core_operation_task_results,
     list_engagement_asset_observations,
     list_engagement_core_operation_refreshes,
     list_engagement_stage_progress,
-    list_core_operation_handoffs,
     list_tasks,
     record_core_operation_refresh_event,
     resolve_core_task_artifact_evidence,
