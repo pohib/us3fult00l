@@ -637,6 +637,31 @@ def build_worker_feedback_candidates(
                 branch_type,
                 branch_operation_id,
             )
+            branch_handoff = handoffs_by_candidate.get(
+                (
+                    str(feedback.get("source_task_id") or ""),
+                    feedback.get("source_attempt"),
+                    str(feedback.get("candidate_key") or ""),
+                    branch_operation_id,
+                    branch_entry_point,
+                )
+            )
+            branch_handoff_projection = (
+                {
+                    "handoff_id": branch_handoff.get("handoff_id"),
+                    "plan_id": branch_handoff.get("plan_id"),
+                    "task_id": branch_handoff.get("task_id"),
+                    "task_status": branch_handoff.get("task_status"),
+                    "task_attempt": branch_handoff.get("task_attempt"),
+                    "tool_id": branch_handoff.get("tool_id"),
+                    "target": branch_handoff.get("target"),
+                    "artifact_count": branch_handoff.get("artifact_count"),
+                    "resume_supported": branch_handoff.get("resume_supported") is True,
+                    "created_at": branch_handoff.get("created_at"),
+                    "updated_at": branch_handoff.get("updated_at"),
+                }
+                if branch_handoff is not None else None
+            )
             branch_actions[branch_action_id] = {
                 **parent,
                 "action_id": branch_action_id,
@@ -644,6 +669,11 @@ def build_worker_feedback_candidates(
                 "parent_operation_id": parent_operation_id,
                 "branch_type": branch_type,
                 "operation_id": branch_operation_id,
+                "handoff": branch_handoff_projection,
+                "lifecycle_status": (
+                    str(branch_handoff.get("task_status"))
+                    if branch_handoff is not None else "not_handed_off"
+                ),
                 "title": f"{branch_type.title()} branch: "
                          f"{branch_operation.get('title') or branch_operation_id}",
                 "domain": branch_operation.get("domain"),

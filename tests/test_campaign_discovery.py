@@ -878,7 +878,16 @@ def test_worker_feedback_candidate_projects_matching_live_handoff_and_ignores_mi
                 "entry_point": "source_repository",
                 "status": "needs_prerequisites",
                 "missing_prerequisites": [],
-                "suggested_branches": [],
+                "suggested_branches": [{
+                    "branch_type": "backward",
+                    "operation": {
+                        "operation_id": "source.sbom_import",
+                        "title": "SBOM import",
+                        "phase": "external_reconnaissance",
+                        "provider_missing_inputs": [],
+                        "provider_missing_evidence": [],
+                    },
+                }],
                 "forward_candidates": [],
                 "expected_evidence": ["source.dependencies"],
             }],
@@ -933,5 +942,9 @@ def test_worker_feedback_candidate_projects_matching_live_handoff_and_ignores_mi
     assert action["handoff"]["handoff_id"] == "handoff-exact"
     assert action["handoff"]["task_id"] == "follow-up-task"
     assert action["handoff"]["resume_supported"] is True
+    branch = next(item for item in actions if item["kind"] == "worker_feedback_branch")
+    assert branch["operation_id"] == "source.sbom_import"
+    assert branch["handoff"] is None
+    assert branch["lifecycle_status"] == "not_handed_off"
     assert action["automatic_task_creation"] is False
     assert action["automatic_execution"] is False
