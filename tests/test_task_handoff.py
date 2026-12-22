@@ -503,3 +503,121 @@ def test_integrity_verified_plan_with_advisory_status_can_be_handed_off(
     assert created["tool_id"] == "nmap"
     assert result["handoff"]["scope_advisory_recorded"] is True
     assert result["handoff"]["impact_profile_recorded"] is True
+
+
+def test_stale_worker_feedback_is_rejected_before_task_creation(monkeypatch) -> None:
+    stored = _stored_plan(
+        operation_id="network.service_inventory",
+        entry_point="network_target",
+    )
+    stored["request"] = {
+        "inputs": {"target": "192.0.2.10"},
+        "source_feedback": {
+            "source_task_id": "source-task",
+            "source_attempt": 1,
+            "source_plan_id": "source-plan",
+            "source_plan_sha256": "a" * 64,
+            "candidate_key": "stale-candidate",
+        },
+    }
+    created: list[dict[str, object]] = []
+
+    monkeypatch.setattr(
+        "vre.core.task_handoff.list_core_operation_handoffs",
+        lambda *_args, **_kwargs: [],
+    )
+    monkeypatch.setattr(
+        "vre.core.task_handoff.list_engagement_core_operation_refreshes",
+        lambda *_args, **_kwargs: [],
+    )
+    monkeypatch.setattr(
+        "vre.core.campaign_discovery.resolve_worker_feedback_candidate",
+        lambda **_kwargs: (_ for _ in ()).throw(
+            ValueError("Worker feedback candidate is no longer present.")
+        ),
+    )
+    monkeypatch.setattr(
+        "vre.core.task_handoff.create_task",
+        lambda **kwargs: created.append(kwargs),
+    )
+
+    with pytest.raises(ValueError, match="no longer present"):
+        handoff_core_operation_plan(
+            engagement_id="engagement-1",
+            engagement=_namespace(status="active", engagement_id="engagement-1"),
+            stored_plan=stored,
+            target="192.0.2.10",
+            tool_id="nmap",
+            idempotency_key="stale-feedback-handoff",
+            created_by="operator",
+        )
+
+    assert created == []
+
+
+def test_worker_feedback_preflight_preserves_exact_source_lineage(monkeypatch) -> None:
+    stored = _stored_plan(
+        operation_id="network.service_inventory",
+        entry_point="network_target",
+    )
+    source_feedback = {
+        "source_task_id": "source-task",
+        "source_attempt": 1,
+        "source_plan_id": "source-plan",
+        "source_plan_sha256": "a" * 64,
+        "candidate_key": "candidate-1",
+    }
+    stored["request"] = {
+        "inputs": {"target": "192.0.2.10"},
+        "source_feedback": source_feedback,
+    }
+    created: dict[str, object] = {}
+    monkeypatch.setattr(
+        "vre.core.task_handoff.list_core_operation_handoffs",
+        lambda *_args, **_kwargs: [],
+    )
+    monkeypatch.setattr(
+        "vre.core.task_handoff.list_engagement_core_operation_refreshes",
+        lambda *_args, **_kwargs: [{"event_type": "core_operation_candidates_refreshed"}],
+    )
+    monkeypatch.setattr(
+        "vre.core.campaign_discovery.resolve_worker_feedback_candidate",
+        lambda **kwargs: {
+            "source_task_id": kwargs["source_task_id"],
+            "source_attempt": kwargs["source_attempt"],
+            "source_plan_id": "source-plan",
+            "source_plan_sha256": "a" * 64,
+            "candidate_key": kwargs["candidate_key"],
+        },
+    )
+    monkeypatch.setattr(
+        "vre.core.task_handoff.create_task",
+        lambda **kwargs: (
+            created.update(kwargs)
+            or _namespace(
+                task_id="follow-up-task",
+                model_dump=lambda mode="json": {"task_id": "follow-up-task"},
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        "vre.core.task_handoff.record_core_operation_handoff",
+        lambda engagement_id, **kwargs: {
+            "handoff_id": "handoff-1",
+            "task_id": kwargs["task_id"],
+            "task_status": "awaiting_operator",
+            "duplicate": False,
+        },
+    )
+
+    result = handoff_core_operation_plan(
+        engagement_id="engagement-1",
+        engagement=_namespace(status="active", engagement_id="engagement-1"),
+        stored_plan=stored,
+        target="192.0.2.10",
+        tool_id="nmap",
+        idempotency_key="current-feedback-handoff",
+        created_by="operator",
+    )
+    assert result["task"]["task_id"] == "follow-up-task"
+    assert created["input_data"]["source_feedback"] == source_feedback

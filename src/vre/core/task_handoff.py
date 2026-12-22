@@ -13,6 +13,7 @@ from vre.storage import (
     get_task,
     get_task_artifact,
     list_core_operation_handoffs,
+    list_engagement_core_operation_refreshes,
     record_core_operation_handoff,
 )
 
@@ -227,6 +228,28 @@ def handoff_core_operation_plan(
                 "automatic_execution": False,
             },
         }
+    if source_feedback is not None:
+        # Reject already-stale recommendations before creating a Task. The
+        # storage layer repeats this validation transactionally when recording
+        # the handoff, closing the race between this preflight and persistence.
+        from vre.core.campaign_discovery import resolve_worker_feedback_candidate
+
+        current_source = resolve_worker_feedback_candidate(
+            engagement_id=engagement_id,
+            source_task_id=str(source_feedback.get("source_task_id") or ""),
+            source_attempt=source_feedback.get("source_attempt"),
+            candidate_key=str(source_feedback.get("candidate_key") or ""),
+            operation_id=operation_id,
+            entry_point=str(entry_point),
+            events=list_engagement_core_operation_refreshes(
+                engagement_id, limit=200
+            ),
+        )
+        if current_source != source_feedback:
+            raise ValueError(
+                "Worker feedback source lineage changed after the Core plan was saved."
+            )
+
     task = create_task(
         engagement_id=engagement_id,
         task_type="core_operation",
