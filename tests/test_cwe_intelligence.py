@@ -720,7 +720,7 @@ def test_structured_metadata_filter_never_retains_credential_values() -> None:
 
     assert filtered == {
         "public_access": "public-read",
-        "wifi_security": "WEP",
+        "wifi_security": "wep",
         "nested": {"management_authentication_required": "false"},
     }
     assert "super-secret" not in str(filtered)
