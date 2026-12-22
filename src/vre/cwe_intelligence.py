@@ -981,6 +981,132 @@ def _finding_provenance_fingerprint(finding: Finding) -> str:
     ))
     return hashlib.sha256(material.encode("utf-8")).hexdigest()[:20]
 
+_STRUCTURED_EVIDENCE_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
+    "CWE-295": (
+        re.compile(
+            r"\\b(?:certificatevalidationenabled|tlsverificationenabled|"
+            r"hostnameverificationenabled)\\s*[:=]\\s*(?:false|0|disabled)\\b",
+            re.I,
+        ),
+    ),
+    "CWE-319": (
+        re.compile(
+            r"\\b(?:databasetlsenabled|databasesslenabled|dbtlsenabled|dbsslenabled)"
+            r"\\s*[:=]\\s*(?:false|0|disabled)\\b",
+            re.I,
+        ),
+    ),
+    "CWE-327": (
+        re.compile(
+            r"\\b(?:wirelesssecurity|wifisecurity|wificipher|wpacipher)"
+            r"\\s*[:=]\\s*(?:wep|tkip|rc4|des)\\b",
+            re.I,
+        ),
+    ),
+    "CWE-250": (
+        re.compile(
+            r"\\b(?:containerprivileged|privilegedcontainer|"
+            r"securitycontext\\.privileged|podsecuritycontext\\.privileged|"
+            r"allowprivilegeescalation)\\s*[:=]\\s*(?:true|1)\\b",
+            re.I,
+        ),
+    ),
+    "CWE-732": (
+        re.compile(
+            r"\\b(?:publicaccess|publiclyaccessible|anonymousaccess|allowpublicaccess)"
+            r"\\s*[:=]\\s*(?:true|1|public-read(?:-write)?)\\b",
+            re.I,
+        ),
+    ),
+    "CWE-798": (
+        re.compile(
+            r"\\b(?:defaultcredentials|usesdefaultcredentials|factorycredentialsenabled)"
+            r"\\s*[:=]\\s*(?:true|1)\\b",
+            re.I,
+        ),
+    ),
+    "CWE-926": (
+        re.compile(
+            r"\\b(?:androidexported|exportedcomponent)\\s*[:=]\\s*(?:true|1)\\b",
+            re.I,
+        ),
+    ),
+    "CWE-306": (
+        re.compile(
+            r"\\b(?:managementauthenticationrequired|"
+            r"api_authentication_required)\\s*[:=]\\s*(?:false|0|disabled)\\b",
+            re.I,
+        ),
+    ),
+}
+
+_STRUCTURED_EVIDENCE_KEYS = frozenset({
+    "certificatevalidationenabled",
+    "tlsverificationenabled",
+    "hostnameverificationenabled",
+    "databasetlsenabled",
+    "databasesslenabled",
+    "dbtlsenabled",
+    "dbsslenabled",
+    "wirelesssecurity",
+    "wifisecurity",
+    "wificipher",
+    "wpacipher",
+    "containerprivileged",
+    "privilegedcontainer",
+    "privileged",
+    "allowprivilegeescalation",
+    "publicaccess",
+    "publiclyaccessible",
+    "anonymousaccess",
+    "allowpublicaccess",
+    "defaultcredentials",
+    "usesdefaultcredentials",
+    "factorycredentialsenabled",
+    "androidexported",
+    "exportedcomponent",
+    "managementauthenticationrequired",
+    "apiauthenticationrequired",
+})
+
+
+def _structured_evidence_fields(raw: dict[str, object]) -> dict[str, str]:
+    """Extract bounded, allowlisted scalar metadata without copying secret values."""
+    extracted: dict[str, str] = {}
+    visited = 0
+
+    def visit(value: object, prefix: str, depth: int) -> None:
+        nonlocal visited
+        if depth > 5 or visited >= 128:
+            return
+        if isinstance(value, dict):
+            for key, child in list(value.items())[:64]:
+                if visited >= 128:
+                    break
+                visited += 1
+                key_text = str(key)[:96]
+                normalized_key = re.sub(r"[^a-z0-9]", "", key_text.casefold())
+                path = f"{prefix}.{key_text}" if prefix else key_text
+                if normalized_key in _STRUCTURED_EVIDENCE_KEYS:
+                    if isinstance(child, bool):
+                        scalar = str(child).lower()
+                    elif isinstance(child, (str, int, float)):
+                        scalar = str(child).strip()[:64].casefold()
+                    else:
+                        scalar = ""
+                    if scalar:
+                        extracted[f"raw.{path}"] = f"{normalizedized_key}={scalar}"
+                if isinstance(child, (dict, list)):
+                    visit(child, path, depth + 1)
+        elif isinstance(value, list):
+            for index, child in enumerate(value[:32]):
+                if isinstance(child, (dict, list)):
+                    visit(child, f"{prefix}[{index}]", depth + 1)
+
+    visit(raw, "", 0)
+    return extracted
+
+
 def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
     """Infer unconfirmed CWE candidates while retaining per-finding provenance."""
     candidates: dict[str, dict[str, object]] = {}
@@ -991,11 +1117,15 @@ def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
             "template_id": finding.template_id or "",
             "matcher_name": finding.matcher_name or "",
             "tags": " ".join(finding.tags),
+            **_structured_evidence_fields(finding.raw),
         }
         for rule in _RULES:
+            patterns = rule.patterns + _STRUCTURED_EVIDENCE_PATTERNS.get(
+                rule.cwe_id, ()
+            )
             matched_fields = tuple(
                 name for name, value in fields.items()
-                if value and any(pattern.search(value) for pattern in rule.patterns)
+                if value and any(pattern.search(value) for pattern in patterns)
             )
             if not matched_fields and rule.cwe_id == "CWE-639":
                 access_chains = finding.raw.get("drf_object_access_chain", [])
