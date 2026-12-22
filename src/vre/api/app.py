@@ -1493,6 +1493,8 @@ def core_operation_plan_task_handoff_endpoint(
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get("/v1/engagements/{engagement_id}/coverage")

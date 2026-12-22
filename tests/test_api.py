@@ -5452,3 +5452,45 @@ def test_structured_scanner_metadata_persists_engagement_cwe_hypothesis() -> Non
         candidate_context["finding_ids"]
     )
     assert get_scope_policy(engagement.engagement_id) is None
+
+
+def test_core_operation_handoff_integrity_conflict_returns_http_409(monkeypatch) -> None:
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("Core handoff integrity conflict")
+    engagement = create_engagement(
+        project.project_id,
+        "Core handoff integrity conflict",
+        operating_mode="manual",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+    )
+    plan_id = "missing-task-plan"
+    monkeypatch.setattr(
+        "vre.api.app.get_core_operation_plan",
+        lambda _engagement_id, _plan_id: {
+            "plan_id": plan_id,
+            "engagement_id": engagement.engagement_id,
+            "entry_point": "network_target",
+        },
+    )
+    monkeypatch.setattr(
+        "vre.api.app.handoff_core_operation_plan",
+        lambda **_kwargs: (_ for _ in ()).throw(
+            RuntimeError("Persisted Core handoff references a missing Task.")
+        ),
+    )
+
+    response = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/operation-plans/"
+        f"{plan_id}/tasks",
+        json={
+            "target": "192.0.2.10",
+            "tool_id": "nmap",
+            "idempotency_key": "missing-task-handoff",
+            "created_by": "api-operator",
+        },
+    )
+
+    assert response.status_code == 409
+    assert "missing Task" in response.json()["detail"]
