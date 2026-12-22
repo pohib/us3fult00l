@@ -916,7 +916,17 @@ def test_worker_feedback_candidate_projects_matching_live_handoff_and_ignores_mi
         engagement_id=ENGAGEMENT,
         events=[event],
         current_attempts={task_id: 2},
-        handoffs=handoffs,
+        handoffs=[
+            handoffs[0],
+            {
+                **handoffs[0],
+                "handoff_id": "handoff-older",
+                "task_id": "older-task",
+                "task_status": "succeeded",
+                "created_at": "2026-12-20T10:00:00+00:00",
+            },
+            handoffs[1],
+        ],
     )
     action = next(item for item in actions if item["kind"] == "worker_feedback_candidate")
     assert action["lifecycle_status"] == "awaiting_operator"

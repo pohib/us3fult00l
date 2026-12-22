@@ -228,9 +228,10 @@ def build_worker_feedback_candidates(
             and operation_id
             and entry_point
         ):
-            handoffs_by_candidate[
-                (source_task_id, source_attempt, candidate_key, operation_id, entry_point)
-            ] = handoff
+            handoffs_by_candidate.setdefault(
+                (source_task_id, source_attempt, candidate_key, operation_id, entry_point),
+                handoff,
+            )
     projected: dict[str, dict[str, object]] = {}
     for event in events:
         payload = event.get("payload")
