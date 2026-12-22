@@ -448,6 +448,6 @@ def test_source_input_bindings_exclude_secrets_and_untyped_values() -> None:
 
     signed = _source_input_bindings(
         operation,
-        {"base_url": "https://example.test/api?access_token=secret"},
+        {"base_url": "https://example.test/api?%61ccess_token=secret"},
     )
     assert signed == {}
