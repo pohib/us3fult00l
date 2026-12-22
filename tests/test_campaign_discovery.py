@@ -948,3 +948,94 @@ def test_worker_feedback_candidate_projects_matching_live_handoff_and_ignores_mi
     assert branch["lifecycle_status"] == "not_handed_off"
     assert action["automatic_task_creation"] is False
     assert action["automatic_execution"] is False
+
+
+
+def test_worker_feedback_branch_has_independent_resolvable_lineage() -> None:
+    from vre.core.campaign_discovery import (
+        build_worker_feedback_candidates,
+        resolve_worker_feedback_candidate,
+    )
+    from vre.core.operations import list_core_operations
+
+    operations = {item["operation_id"]: item for item in list_core_operations()}
+    parent_operation = operations["source.dependency_review"]
+    branch_operation = operations["source.sbom_import"]
+    parent_entry = next(
+        value for value in parent_operation["entry_points"] if value != "*"
+    )
+    branch_entry = (
+        parent_entry if parent_entry in branch_operation["entry_points"]
+        else next(
+            (value for value in branch_operation["entry_points"] if value != "*"),
+            "campaign_context",
+        )
+    )
+    task_id = "source-task-branch-lineage"
+    event = {
+        "event_id": 1,
+        "task_id": task_id,
+        "task_type": "core_operation",
+        "task_status": "succeeded",
+        "task_attempt": 1,
+        "event_type": "core_operation_candidates_refreshed",
+        "payload": {
+            "engagement_id": ENGAGEMENT,
+            "source_task_id": task_id,
+            "source_attempt": 1,
+            "source_plan_id": "source-plan",
+            "source_plan_sha256": "b" * 64,
+            "status": "completed",
+            "candidates": [{
+                "candidate_key": "parent-candidate",
+                "operation_id": "source.dependency_review",
+                "entry_point": parent_entry,
+                "phase": parent_operation["phase"],
+                "status": "needs_prerequisites",
+                "suggested_branches": [{
+                    "branch_type": "backward",
+                    "operation": {
+                        "operation_id": "source.sbom_import",
+                        "title": branch_operation["title"],
+                    },
+                }],
+                "forward_candidates": [],
+            }],
+        },
+    }
+    actions = build_worker_feedback_candidates(
+        engagement_id=ENGAGEMENT,
+        events=[event],
+        registry=list(operations.values()),
+    )
+    branch = next(item for item in actions if item["kind"] == "worker_feedback_branch")
+    feedback = branch["worker_feedback"]
+    assert feedback["candidate_key"] != "parent-candidate"
+    assert feedback["parent_candidate_key"] == "parent-candidate"
+    assert feedback["branch_type"] == "backward"
+    assert feedback["branch_operation_id"] == "source.sbom_import"
+    assert feedback["branch_entry_point"] == branch_entry
+
+    resolved = resolve_worker_feedback_candidate(
+        engagement_id=ENGAGEMENT,
+        source_task_id=task_id,
+        source_attempt=1,
+        candidate_key=feedback["candidate_key"],
+        operation_id="source.sbom_import",
+        entry_point=branch_entry,
+        events=[event],
+    )
+    assert resolved["candidate_key"] == feedback["candidate_key"]
+    assert resolved["parent_candidate_key"] == "parent-candidate"
+    assert resolved["branch_type"] == "backward"
+
+    with pytest.raises(ValueError, match="branch is no longer present"):
+        resolve_worker_feedback_candidate(
+            engagement_id=ENGAGEMENT,
+            source_task_id=task_id,
+            source_attempt=1,
+            candidate_key=feedback["candidate_key"],
+            operation_id="source.dependency_review",
+            entry_point=parent_entry,
+            events=[event],
+        )

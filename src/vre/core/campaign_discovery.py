@@ -758,6 +758,7 @@ def build_worker_feedback_candidates(
                 "parent_operation_id": parent_operation_id,
                 "branch_type": branch_type,
                 "operation_id": branch_operation_id,
+                "worker_feedback": branch_feedback,
                 "handoff": branch_handoff_projection,
                 "lifecycle_status": (
                     str(branch_handoff.get("task_status"))
