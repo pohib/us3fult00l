@@ -1118,7 +1118,8 @@ def save_report(report: ResearchReport) -> int:
             for host in report.hosts:
                 asset_type, canonical_value = _host_asset_identity(host.address)
                 asset_observations.setdefault(
-                    (asset_type, canonical_value), {"host": None, "services": []}
+                    (asset_type, canonical_value),
+                    {"host": None, "services": [], "findings": []},
                 )["host"] = host.model_dump(mode="json")
             for service in report.services:
                 fingerprint = service.fingerprint
@@ -1135,27 +1136,40 @@ def save_report(report: ResearchReport) -> int:
                     asset_type, canonical_value = _host_asset_identity(observed_target)
                 except (TypeError, ValueError):
                     continue
+                matched_at_origin = None
+                if isinstance(finding.matched_at, str):
+                    try:
+                        matched_url = urlsplit(finding.matched_at)
+                    except ValueError:
+                        matched_url = None
+                    if (
+                        matched_url is not None
+                        and matched_url.scheme.lower() in {"http", "https"}
+                        and matched_url.netloc
+                    ):
+                        matched_at_origin = (
+                            f"{matched_url.scheme.lower()}://{matched_url.netloc}"
+                        )
                 finding_reference = {
                     "finding_id": stable_finding_id(finding),
                     "source": finding.source[:128],
                     "title": finding.title[:512],
                     "severity": finding.severity,
                     "port": finding.port,
-                    "matched_at_origin": (
-                        f"{urlsplit(finding.matched_at).scheme.lower()}://"
-                        f"{urlsplit(finding.matched_at).netloc}"
-                        if isinstance(finding.matched_at, str)
-                        and urlsplit(finding.matched_at).scheme.lower() in {"http", "https"}
-                        and urlsplit(finding.matched_at).netloc
-                        else None
-                    ),
+                    "matched_at_origin": matched_at_origin,
                     "cwe_ids": list(finding.cwe_ids)[:32],
                     "cve_ids": list(finding.cve_ids)[:32],
                 }
-                asset_observations.setdefault(
+                asset_details = asset_observations.setdefault(
                     (asset_type, canonical_value),
                     {"host": None, "services": [], "findings": []},
-                )["findings"].append(finding_reference)
+                )
+                if not any(
+                    item.get("finding_id") == finding_reference["finding_id"]
+                    for item in asset_details["findings"]
+                    if isinstance(item, dict)
+                ):
+                    asset_details["findings"].append(finding_reference)
             for (asset_type, canonical_value), details in asset_observations.items():
                 host_metadata = details["host"]
                 display_name = (
