@@ -28,6 +28,17 @@ _STRUCTURED_SECURITY_KEYS = frozenset({
     "exportedcomponent",
     "managementauthenticationrequired",
     "apiauthenticationrequired",
+    "iamwildcardpermissions",
+    "wildcardrbacpermissions",
+    "clusteradminbinding",
+    "unquotedservicepath",
+    "weakpasswordpolicy",
+    "passwordcomplexityenforced",
+    "untrusteddeserialization",
+    "untrustedinputinsqlquery",
+    "objectlevelauthorizationenforced",
+    "protectedresourceauthorizationrequired",
+    "weakkeylength",
 })
 
 
