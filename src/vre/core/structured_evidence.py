@@ -1,8 +1,5 @@
 """Bounded allowlist for structured security metadata imported from scanners."""
 
-import itertools
-from collections.abc import Mapping
-
 
 _STRUCTURED_SECURITY_KEYS = frozenset({
     "certificatevalidationenabled",
@@ -42,9 +39,11 @@ def extract_structured_security_metadata(value: object) -> dict[str, object]:
         nonlocal budget
         if depth > 5 or budget <= 0:
             return None
-        if isinstance(item, Mapping):
+        if isinstance(item, dict):
             result: dict[str, object] = {}
-            for key, child in itertools.islice(item.items(), 64):
+            for index, (key, child) in enumerate(item.items()):
+                if index >= 64:
+                    break
                 if budget <= 0:
                     break
                 budget -= 1
@@ -59,14 +58,16 @@ def extract_structured_security_metadata(value: object) -> dict[str, object]:
                     elif isinstance(child, str) and child.strip():
                         result[key_text] = child.strip()[:64]
                     continue
-                if isinstance(child, Mapping | list):
+                if isinstance(child, (dict, list)):
                     nested = filter_value(child, depth + 1)
                     if nested not in (None, {}, []):
                         result[key_text] = nested
             return result
         if isinstance(item, list):
             result_list = []
-            for child in itertools.islice(item, 32):
+            for index, child in enumerate(item):
+                if index >= 32:
+                    break
                 if budget <= 0:
                     break
                 if isinstance(child, Mapping | list):
