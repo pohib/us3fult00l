@@ -78,7 +78,9 @@ def _finding_from_json(row: dict[str, Any]) -> Finding:
         if key in row and isinstance(row[key], (str, int, float, bool))
     }
     structured_metadata = extract_structured_security_metadata({
-        "result": row,
+        "result": {
+            key: value for key, value in row.items() if key != "info"
+        },
         "template_metadata": info.get("metadata", {}),
     })
     if structured_metadata:
