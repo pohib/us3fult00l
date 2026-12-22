@@ -5,6 +5,7 @@ from typing import Any
 
 from vre.core.exceptions import ScanParseError
 from vre.core.models import Finding, ParseResult
+from vre.core.structured_evidence import extract_structured_security_metadata
 
 _CVE = re.compile(r"\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
 _CWE = re.compile(r"\bCWE-\d+\b", re.IGNORECASE)
@@ -182,6 +183,13 @@ def parse_sarif(text: str) -> ParseResult:
                         for name, item in list(value.items())[:20]
                         if isinstance(name, str) and isinstance(item, str)
                     }
+            structured_metadata = extract_structured_security_metadata({
+                "result_properties": result_properties,
+                "rule_properties": rule_properties,
+            })
+            if structured_metadata:
+                raw["structured_security_metadata"] = structured_metadata
+
             related = result.get("relatedLocations")
             if isinstance(related, list):
                 raw["sarif_related_locations"] = [

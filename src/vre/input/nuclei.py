@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from vre.core.exceptions import ScanParseError
 from vre.core.models import Finding, ParseResult
+from vre.core.structured_evidence import extract_structured_security_metadata
 
 _CVE_PATTERN = re.compile(r"\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
 _CWE_PATTERN = re.compile(r"\bCWE-\d+\b", re.IGNORECASE)
@@ -68,6 +69,21 @@ def _finding_from_json(row: dict[str, Any]) -> Finding:
         port = None
     if port is not None and not 1 <= port <= 65535:
         port = None
+    raw = {
+        key: row[key]
+        for key in (
+            "type", "port", "url", "matched-at", "matcher-name", "timestamp",
+            "ip", "scheme",
+        )
+        if key in row and isinstance(row[key], (str, int, float, bool))
+    }
+    structured_metadata = extract_structured_security_metadata({
+        "result": row,
+        "template_metadata": info.get("metadata", {}),
+    })
+    if structured_metadata:
+        raw["structured_security_metadata"] = structured_metadata
+
     return Finding(
         source="nuclei",
         finding_id=str(row.get("template-id")) if row.get("template-id") else None,
@@ -83,14 +99,7 @@ def _finding_from_json(row: dict[str, Any]) -> Finding:
         references=references,
         cve_ids=cve_ids,
         cwe_ids=cwe_ids,
-        raw={
-            key: row[key]
-            for key in (
-                "type", "port", "url", "matched-at", "matcher-name", "timestamp",
-                "ip", "scheme",
-            )
-            if key in row and isinstance(row[key], (str, int, float, bool))
-        },
+        raw=raw,
     )
 
 
