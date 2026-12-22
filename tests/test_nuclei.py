@@ -110,3 +110,29 @@ def test_auto_detects_nuclei_text_after_banner() -> None:
     result = parse_scan(ScanInput(raw_text=raw))
     assert result.parser == "nuclei_text"
     assert result.findings[0].cve_ids == ["CVE-2024-12345"]
+
+
+def test_nuclei_preserves_only_allowlisted_structured_security_metadata() -> None:
+    result = parse_nuclei_json(json.dumps({
+        "template-id": "database-transport-config",
+        "info": {
+            "name": "Database transport configuration",
+            "severity": "medium",
+            "metadata": {
+                "database_tls_enabled": False,
+                "password": "must-not-be-retained",
+            },
+        },
+        "host": "db.example.test",
+        "database_tls_enabled": False,
+        "unrelated": "discard-me",
+    }))
+
+    raw = result.findings[0].raw
+    assert raw["structured_security_metadata"] == {
+        "result": {"database_tls_enabled": False},
+        "template_metadata": {"database_tls_enabled": False},
+    }
+    assert "password" not in str(raw)
+    assert "must-not-be-retained" not in str(raw)
+    assert "unrelated" not in str(raw)

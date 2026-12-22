@@ -245,3 +245,35 @@ def test_sarif_code_flow_extraction_enforces_collection_limits() -> None:
     assert len(flows) == 10
     assert len(flows[0]["thread_flows"]) == 10
     assert len(flows[0]["thread_flows"][0]["locations"]) == 100
+
+
+def test_sarif_preserves_allowlisted_security_properties_without_secrets() -> None:
+    document = {
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {
+                "name": "Prowler",
+                "rules": [{
+                    "id": "cloud.storage.public",
+                    "properties": {
+                        "public_access": True,
+                        "access_key": "must-not-be-retained",
+                    },
+                }],
+            }},
+            "results": [{
+                "ruleId": "cloud.storage.public",
+                "properties": {
+                    "anonymous_access": True,
+                    "account_password": "must-not-be-retained",
+                },
+            }],
+        }],
+    }
+
+    finding = parse_sarif(json.dumps(document)).findings[0]
+    assert finding.raw["structured_security_metadata"] == {
+        "result_properties": {"anonymous_access": True},
+        "rule_properties": {"public_access": True},
+    }
+    assert "must-not-be-retained" not in str(finding.raw)
