@@ -1095,7 +1095,8 @@ def _structured_evidence_fields(raw: dict[str, object]) -> dict[str, str]:
                     else:
                         scalar = ""
                     if scalar:
-                        extracted[f"raw.{path}"] = f"{normalizedized_key}={scalar}"
+                        normalized_path = re.sub(r"[^a-z0-9.]", "", path.casefold())
+                        extracted[f"raw.{path}"] = f"{normalized_path}={scalar}"
                 if isinstance(child, (dict, list)):
                     visit(child, path, depth + 1)
         elif isinstance(value, list):
