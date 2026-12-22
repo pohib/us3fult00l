@@ -1,13 +1,13 @@
 """Backfill durable handoff history for existing Core plan Tasks.
 
-Revision ID: 0049_backfill_core_operation_handoffs
+Revision ID: 0049_core_handoff_backfill
 Revises: 0048_core_operation_handoffs
 """
 from __future__ import annotations
 
 from alembic import op
 
-revision = "0049_backfill_core_operation_handoffs"
+revision = "0049_core_handoff_backfill"
 down_revision = "0048_core_operation_handoffs"
 branch_labels = None
 depends_on = None
