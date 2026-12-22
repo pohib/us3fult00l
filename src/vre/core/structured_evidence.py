@@ -70,7 +70,7 @@ def extract_structured_security_metadata(value: object) -> dict[str, object]:
                     break
                 if budget <= 0:
                     break
-                if isinstance(child, Mapping | list):
+                if isinstance(child, (dict, list)):
                     nested = filter_value(child, depth + 1)
                     if nested not in (None, {}, []):
                         result_list.append(nested)
