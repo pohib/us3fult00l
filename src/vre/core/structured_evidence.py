@@ -1,9 +1,7 @@
 """Bounded allowlist for structured security metadata imported from scanners."""
 
-from __future__ import annotations
-
+import itertools
 from collections.abc import Mapping
-from itertools import islice
 
 
 _STRUCTURED_SECURITY_KEYS = frozenset({
@@ -46,7 +44,7 @@ def extract_structured_security_metadata(value: object) -> dict[str, object]:
             return None
         if isinstance(item, Mapping):
             result: dict[str, object] = {}
-            for key, child in islice(item.items(), 64):
+            for key, child in itertools.islice(item.items(), 64):
                 if budget <= 0:
                     break
                 budget -= 1
@@ -68,7 +66,7 @@ def extract_structured_security_metadata(value: object) -> dict[str, object]:
             return result
         if isinstance(item, list):
             result_list = []
-            for child in islice(item, 32):
+            for child in itertools.islice(item, 32):
                 if budget <= 0:
                     break
                 if isinstance(child, Mapping | list):
