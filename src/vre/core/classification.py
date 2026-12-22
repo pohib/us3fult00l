@@ -56,7 +56,6 @@ _ASSET_DOMAINS: dict[str, str] = {
     "windows_host": "endpoint",
     "cloud": "cloud",
     "cloud_account": "cloud",
-    "cloud_resource": "cloud",
     "container": "containers",
     "container_runtime": "containers",
     "database": "database",
