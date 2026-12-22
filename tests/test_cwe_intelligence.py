@@ -524,3 +524,135 @@ def test_drf_source_review_finding_flows_into_low_confidence_cwe_639() -> None:
         hypotheses[0].missing_evidence
     )
     assert any("drf_method=retrieve" in item for item in hypotheses[0].evidence_provenance)
+
+
+
+@pytest.mark.parametrize(
+    ("source", "raw", "expected_cwe", "expected_domain"),
+    [
+        (
+            "network_scanner",
+            {"tls": {"certificateValidationEnabled": False}},
+            "CWE-295",
+            "network",
+        ),
+        (
+            "database_inventory",
+            {"database_tls_enabled": False},
+            "CWE-319",
+            "database",
+        ),
+        (
+            "wireless_audit",
+            {"wifi_security": "WEP"},
+            "CWE-327",
+            "wireless",
+        ),
+        (
+            "kubernetes_inventory",
+            {"spec": {"containers": [{"securityContext": {"privileged": True}}]}},
+            "CWE-250",
+            "containers",
+        ),
+        (
+            "cloud_inventory",
+            {"bucket": {"publicAccess": True}},
+            "CWE-732",
+            "cloud",
+        ),
+        (
+            "firmware_audit",
+            {"device": {"default_credentials": True}},
+            "CWE-798",
+            "iot_firmware",
+        ),
+        (
+            "mobile_manifest",
+            {"manifest": {"android_exported": True}},
+            "CWE-926",
+            "mobile",
+        ),
+        (
+            "network_appliance_audit",
+            {"management": {"authentication_required": False}},
+            "CWE-306",
+            "network_appliance",
+        ),
+    ],
+)
+def test_structured_scanner_metadata_produces_bounded_domain_cwe_hypotheses(
+    source: str,
+    raw: dict[str, object],
+    expected_cwe: str,
+    expected_domain: str,
+) -> None:
+    hypothesis, = infer_cwe_hypotheses([
+        Finding(
+            source=source,
+            finding_id="finding-structured-000001",
+            title="Configuration metadata imported",
+            description="Normalized structured configuration evidence.",
+            host="192.0.2.55",
+            raw=raw,
+        )
+    ])
+
+    assert hypothesis.cwe_id == expected_cwe
+    assert hypothesis.domain == expected_domain
+    assert hypothesis.confidence == "low"
+    assert hypothesis.evidence_provenance
+    assert "matched_field=raw." in hypothesis.evidence_provenance[0]
+    assert "True" not in hypothesis.evidence_provenance[0]
+    assert "False" not in hypothesis.evidence_provenance[0]
+    assert hypothesis.alternative_explanations
+    assert hypothesis.preconditions
+
+
+@pytest.mark.parametrize(
+    ("source", "raw"),
+    [
+        ("database_inventory", {"database_tls_enabled": True}),
+        ("cloud_inventory", {"public_access": False}),
+        ("wireless_audit", {"wifi_security": "WPA3"}),
+        ("kubernetes_inventory", {"container_privileged": False}),
+        ("firmware_audit", {"default_credentials": False}),
+        ("mobile_manifest", {"android_exported": False}),
+        ("network_appliance_audit", {"management_authentication_required": True}),
+        ("inventory", {"description": "public access and default credentials"}),
+    ],
+)
+def test_structured_cwe_rules_reject_safe_or_ambiguous_metadata(
+    source: str, raw: dict[str, object]
+) -> None:
+    hypotheses = infer_cwe_hypotheses([
+        Finding(
+            source=source,
+            finding_id="finding-structured-negative",
+            title="Inventory metadata",
+            raw=raw,
+        )
+    ])
+
+    assert hypotheses == []
+
+
+def test_structured_cwe_metadata_is_depth_and_size_bounded() -> None:
+    from vre.cwe_intelligence import _structured_evidence_fields
+
+    raw: dict[str, object] = {
+        "metadata": {
+            "deep": {
+                "deeper": {
+                    "tls": {
+                        "database_tls_enabled": False,
+                    }
+                }
+            }
+        },
+        "database_tls_enabled": False,
+    }
+    extracted = _structured_evidence_fields(raw)
+
+    assert len(extracted) == 1
+    assert "database_tls_enabled" in next(iter(extracted))
+    assert "false" in next(iter(extracted.values()))
