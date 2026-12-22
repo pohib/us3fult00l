@@ -5408,3 +5408,22 @@ def test_structured_scanner_metadata_persists_engagement_cwe_hypothesis() -> Non
     assert plan_source["operation_id"] == selected_candidate["operation_id"]
     assert plan_source["target_binding"] is False
     assert plan_source["scope_recheck_required"] is True
+
+    stale_source = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/operation-plan",
+        json={
+            "operation_id": selected_candidate["operation_id"],
+            "entry_point": selected_candidate["entry_point"],
+            "source_cwe_action_id": "stale-cwe-action",
+        },
+    )
+    assert stale_source.status_code == 422
+    mismatched_operation = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/operation-plan",
+        json={
+            "operation_id": "web.endpoint_inventory",
+            "entry_point": selected_candidate["entry_point"],
+            "source_cwe_action_id": action["action_id"],
+        },
+    )
+    assert mismatched_operation.status_code == 422

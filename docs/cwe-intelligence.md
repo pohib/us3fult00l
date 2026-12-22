@@ -56,6 +56,8 @@ Import a report through `POST /v1/analyze` with `engagement_id`, `store=true`, a
 
 Each operation candidate preserves its causal link to the CWE action: CWE ID, affected-asset key, canonical Finding IDs, source families, corroboration state, related hypotheses, missing evidence, contradictions, and asset-resolution result. This is selection and audit context, not a target binding: `target_binding=false` and `target_binding_required=true`. The operator must explicitly select the asset and inputs; the normal operation-plan and Task lifecycle recheck asset type, Scope, impact, mode, approvals, and prerequisites.
 
+A client can preserve this lineage when selecting a candidate by sending its `action_id` as `source_cwe_action_id` to `POST /v1/engagements/{engagement_id}/operation-plan`. The API rebuilds the current follow-up snapshot and verifies that the action, operation, and entry point still match. The resulting immutable Core plan stores the resolved CWE source context and its evidence lineage. Stale actions and mismatched operation selections are rejected; an explicitly bound asset must match the resolved source asset.
+
 Proposed operations require explicit operator selection and revalidation through the normal Task lifecycle. This mechanism does not automatically create Tasks, execute tools, or confirm hypotheses.
 
 ## Current coverage
