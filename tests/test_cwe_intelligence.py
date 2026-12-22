@@ -576,7 +576,7 @@ def test_drf_source_review_finding_flows_into_low_confidence_cwe_639() -> None:
         ),
         (
             "network_appliance_audit",
-            {"management": {"authentication_required": False}},
+            {"management_authentication_required": False},
             "CWE-306",
             "network_appliance",
         ),
