@@ -5767,11 +5767,62 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
         relationship_loader=lambda _engagement_id: [],
         operation_evidence_resolver=lambda *_args, **_kwargs: {},
         operation_reviewed_evidence_loader=lambda _engagement_id: reviewed_evidence,
+        operation_refresh_event_loader=lambda *_args, **_kwargs: [{
+            "event_id": 1,
+            "task_id": "source-task",
+            "task_type": "core_operation",
+            "task_status": "succeeded",
+            "task_attempt": 1,
+            "event_type": "core_operation_candidates_refreshed",
+            "payload": {
+                "engagement_id": "00000000-0000-0000-0000-000000000001",
+                "source_task_id": "source-task",
+                "source_attempt": 1,
+                "source_plan_id": "source-plan",
+                "source_plan_sha256": "a" * 64,
+                "status": "completed",
+                "candidates": [{
+                    "candidate_key": "worker-candidate",
+                    "operation_id": "network.service_inventory",
+                    "title": "Network service inventory",
+                    "domain": "network",
+                    "phase": "external_reconnaissance",
+                    "entry_point": "ip",
+                    "status": "needs_prerequisites",
+                    "missing_prerequisites": [],
+                    "suggested_branches": [],
+                    "forward_candidates": [],
+                    "expected_evidence": ["network.services"],
+                }],
+            },
+        }],
+        operation_handoffs_loader=lambda *_args, **_kwargs: [{
+            "handoff_id": "handoff-1",
+            "source_task_id": "source-task",
+            "source_attempt": 1,
+            "source_candidate_key": "worker-candidate",
+            "operation_id": "network.service_inventory",
+            "entry_point": "ip",
+            "plan_id": "follow-up-plan",
+            "task_id": "follow-up-task",
+            "task_status": "awaiting_operator",
+            "task_attempt": 1,
+            "tool_id": "nmap",
+            "target": "192.0.2.10",
+            "artifact_count": 0,
+            "resume_supported": True,
+        }],
     )
 
     async def scenario() -> None:
         async with app.run_test(size=(160, 60)):
             app._refresh_campaign_discovery()
+            feedback_action = next(
+                item for item in app._campaign_discovery_actions_by_id.values()
+                if item.get("kind") == "worker_feedback_candidate"
+            )
+            assert feedback_action["lifecycle_status"] == "awaiting_operator"
+            assert feedback_action["handoff"]["task_id"] == "follow-up-task"
             actions = app.query_one("#campaign-discovery-actions-table", DataTable)
             assert actions.row_count > 0
             action_id = next(
