@@ -984,57 +984,57 @@ def _finding_provenance_fingerprint(finding: Finding) -> str:
 _STRUCTURED_EVIDENCE_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     "CWE-295": (
         re.compile(
-            r"\\b(?:certificatevalidationenabled|tlsverificationenabled|"
-            r"hostnameverificationenabled)\\s*[:=]\\s*(?:false|0|disabled)\\b",
+            r"\b(?:certificatevalidationenabled|tlsverificationenabled|"
+            r"hostnameverificationenabled)\s*[:=]\s*(?:false|0|disabled)\b",
             re.I,
         ),
     ),
     "CWE-319": (
         re.compile(
-            r"\\b(?:databasetlsenabled|databasesslenabled|dbtlsenabled|dbsslenabled)"
-            r"\\s*[:=]\\s*(?:false|0|disabled)\\b",
+            r"\b(?:databasetlsenabled|databasesslenabled|dbtlsenabled|dbsslenabled)"
+            r"\s*[:=]\s*(?:false|0|disabled)\b",
             re.I,
         ),
     ),
     "CWE-327": (
         re.compile(
-            r"\\b(?:wirelesssecurity|wifisecurity|wificipher|wpacipher)"
-            r"\\s*[:=]\\s*(?:wep|tkip|rc4|des)\\b",
+            r"\b(?:wirelesssecurity|wifisecurity|wificipher|wpacipher)"
+            r"\s*[:=]\s*(?:wep|tkip|rc4|des)\b",
             re.I,
         ),
     ),
     "CWE-250": (
         re.compile(
-            r"\\b(?:containerprivileged|privilegedcontainer|"
-            r"securitycontext\\.privileged|podsecuritycontext\\.privileged|"
-            r"allowprivilegeescalation)\\s*[:=]\\s*(?:true|1)\\b",
+            r"\b(?:containerprivileged|privilegedcontainer|"
+            r"securitycontext\.privileged|podsecuritycontext\.privileged|"
+            r"allowprivilegeescalation)\s*[:=]\s*(?:true|1)\b",
             re.I,
         ),
     ),
     "CWE-732": (
         re.compile(
-            r"\\b(?:publicaccess|publiclyaccessible|anonymousaccess|allowpublicaccess)"
-            r"\\s*[:=]\\s*(?:true|1|public-read(?:-write)?)\\b",
+            r"\b(?:publicaccess|publiclyaccessible|anonymousaccess|allowpublicaccess)"
+            r"\s*[:=]\s*(?:true|1|public-read(?:-write)?)\b",
             re.I,
         ),
     ),
     "CWE-798": (
         re.compile(
-            r"\\b(?:defaultcredentials|usesdefaultcredentials|factorycredentialsenabled)"
-            r"\\s*[:=]\\s*(?:true|1)\\b",
+            r"\b(?:defaultcredentials|usesdefaultcredentials|factorycredentialsenabled)"
+            r"\s*[:=]\s*(?:true|1)\b",
             re.I,
         ),
     ),
     "CWE-926": (
         re.compile(
-            r"\\b(?:androidexported|exportedcomponent)\\s*[:=]\\s*(?:true|1)\\b",
+            r"\b(?:androidexported|exportedcomponent)\s*[:=]\s*(?:true|1)\b",
             re.I,
         ),
     ),
     "CWE-306": (
         re.compile(
-            r"\\b(?:management[.]?authenticationrequired|"
-            r"apiauthenticationrequired)\\s*[:=]\\s*(?:false|0|disabled)\\b",
+            r"\b(?:management[.]?authenticationrequired|"
+            r"apiauthenticationrequired)\s*[:=]\s*(?:false|0|disabled)\b",
             re.I,
         ),
     ),

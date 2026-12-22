@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from vre.core.models import Finding
 from vre.cwe_intelligence import infer_cwe_hypotheses
 from vre.input.source_analysis import analyze_python_source
