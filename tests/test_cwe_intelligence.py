@@ -701,3 +701,28 @@ def test_generic_scanner_structured_metadata_maps_to_specific_cwe_domain(
         f"matched_field=raw.{metadata_key}" in item
         for item in hypothesis.evidence_provenance
     )
+
+
+
+def test_structured_metadata_filter_never_retains_credential_values() -> None:
+    from vre.core.structured_evidence import extract_structured_security_metadata
+
+    filtered = extract_structured_security_metadata({
+        "default_credentials": "admin:super-secret",
+        "public_access": "public-read",
+        "wifi_security": "WEP",
+        "password": "unrelated-secret",
+        "nested": {
+            "uses_default_credentials": "operator:secret",
+            "management_authentication_required": "false",
+        },
+    })
+
+    assert filtered == {
+        "public_access": "public-read",
+        "wifi_security": "WEP",
+        "nested": {"management_authentication_required": "false"},
+    }
+    assert "super-secret" not in str(filtered)
+    assert "operator:secret" not in str(filtered)
+    assert "unrelated-secret" not in str(filtered)
