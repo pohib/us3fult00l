@@ -878,7 +878,7 @@ def classify_cwe_domain(cwe_id: str, source: str = "") -> str:
         return "cloud"
     if any(token in source_key for token in ("windows", "linux", "endpoint", "osquery")):
         return "linux_windows"
-    if any(token in source_key for token in ("web", "burp", "zap", "nuclei", "http", "api")):
+    if any(token in source_key for token in ("web", "burp", "zap", "http", "api")):
         return "web_api"
     return _CWE_DOMAIN_OVERRIDES.get(cwe_id, "general")
 
@@ -1081,6 +1081,28 @@ def _structured_evidence_fields(raw: dict[str, object]) -> dict[str, str]:
     return extracted
 
 
+def _classify_finding_cwe_domain(
+    cwe_id: str, source: str, matched_fields: Sequence[str]
+) -> str:
+    """Prefer explicit structured asset context over a generic scanner name."""
+    field_path = " ".join(matched_fields).casefold()
+    field_domains = (
+        (("wifi", "wireless", "bluetooth", "wlan"), "wireless"),
+        (("kubernetes", "container", "pod", "workload"), "containers"),
+        (("android", "mobile"), "mobile"),
+        (("database", "databasetls", "dbtls"), "database"),
+        (("firmware", "iot", "embedded"), "iot_firmware"),
+        (("appliance", "router", "firewall", "switch", "management"), "network_appliance"),
+        (("certificate", "tls", "ssl"), "network"),
+        (("source", "repository", "dependency", "package"), "source_code"),
+        (("web", "api", "endpoint"), "web_api"),
+    )
+    for tokens, domain in field_domains:
+        if any(token in field_path for token in tokens):
+            return domain
+    return classify_cwe_domain(cwe_id, source)
+
+
 def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
     """Infer unconfirmed CWE candidates while retaining per-finding provenance."""
     candidates: dict[str, dict[str, object]] = {}
@@ -1116,19 +1138,22 @@ def infer_cwe_hypotheses(findings: Sequence[Finding]) -> list[CweHypothesis]:
                     matched_fields = ("drf_object_access_chain",)
             if not matched_fields:
                 continue
+            finding_domain = _classify_finding_cwe_domain(
+                rule.cwe_id, finding.source, matched_fields
+            )
             entry = candidates.setdefault(
                 rule.cwe_id,
                 {
                     "rule": rule,
                     "provenance": [],
-                    "domains": {classify_cwe_domain(rule.cwe_id, finding.source)},
+                    "domains": {finding_domain},
                 },
             )
             provenance = entry["provenance"]
             domains = entry["domains"]
             assert isinstance(provenance, list)
             assert isinstance(domains, set)
-            domains.add(classify_cwe_domain(rule.cwe_id, finding.source))
+            domains.add(finding_domain)
             details = [f"source={finding.source}"]
             if finding.finding_id:
                 details.append(f"finding_id={finding.finding_id}")

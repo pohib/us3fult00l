@@ -1383,10 +1383,27 @@ def save_report(report: ResearchReport) -> int:
                             "Imported scanner CWE classification; this is a taxonomy "
                             "mapping, not proof of vulnerability or exploitability."
                             if is_explicit else
-                            "Deterministic finding-text indicator; this is an unconfirmed "
-                            "CWE hypothesis, not proof of vulnerability or exploitability."
+                            (
+                                "Deterministic structured-evidence indicator; this is an "
+                                "unconfirmed CWE hypothesis, not proof of vulnerability "
+                                "or exploitability."
+                                if inferred_item is not None
+                                and any(
+                                    item.startswith("raw.")
+                                    for item in inferred_item.evidence_provenance
+                                )
+                                else
+                                "Deterministic finding-text indicator; this is an "
+                                "unconfirmed CWE hypothesis, not proof of vulnerability "
+                                "or exploitability."
+                            )
                         )
                     ]
+                    hypothesis_domain = (
+                        inferred_item.domain
+                        if inferred_item is not None
+                        else classify_cwe_domain(cwe_id, finding.source)
+                    )
                     rationale_parts.extend(provenance)
                     rationale = " ".join(rationale_parts)[:4000]
                     hypothesis_id = str(uuid4())
@@ -1417,7 +1434,7 @@ def save_report(report: ResearchReport) -> int:
                             json.dumps(missing_evidence),
                             json.dumps(validation_guidance),
                             json.dumps(component_context),
-                            classify_cwe_domain(cwe_id, finding.source),
+                            hypothesis_domain,
                             json.dumps(affected_asset_references(finding)),
                             json.dumps(
                                 list(inferred_item.preconditions)
