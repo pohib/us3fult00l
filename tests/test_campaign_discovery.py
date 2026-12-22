@@ -144,6 +144,60 @@ def test_campaign_discovery_is_engagement_scoped_and_deterministic() -> None:
     assert first["next_actions"] == second["next_actions"]
 
 
+def test_resolve_worker_feedback_candidate_requires_current_exact_candidate() -> None:
+    from vre.core.campaign_discovery import resolve_worker_feedback_candidate
+
+    event = {
+        "event_id": 1,
+        "task_id": "source-task",
+        "task_type": "core_operation",
+        "task_status": "succeeded",
+        "task_attempt": 3,
+        "event_type": "core_operation_candidates_refreshed",
+        "payload": {
+            "engagement_id": ENGAGEMENT,
+            "source_task_id": "source-task",
+            "source_attempt": 3,
+            "source_plan_id": "source-plan",
+            "source_plan_sha256": "a" * 64,
+            "status": "completed",
+            "candidates": [{
+                "candidate_key": "candidate-1",
+                "operation_id": "source.dependency_review",
+                "entry_point": "source_repository",
+            }],
+        },
+    }
+
+    resolved = resolve_worker_feedback_candidate(
+        engagement_id=ENGAGEMENT,
+        source_task_id="source-task",
+        source_attempt=3,
+        candidate_key="candidate-1",
+        operation_id="source.dependency_review",
+        entry_point="source_repository",
+        events=[event],
+    )
+    assert resolved == {
+        "source_task_id": "source-task",
+        "source_attempt": 3,
+        "source_plan_id": "source-plan",
+        "source_plan_sha256": "a" * 64,
+        "candidate_key": "candidate-1",
+    }
+
+    with pytest.raises(ValueError, match="latest successful Task attempt"):
+        resolve_worker_feedback_candidate(
+            engagement_id=ENGAGEMENT,
+            source_task_id="source-task",
+            source_attempt=2,
+            candidate_key="candidate-1",
+            operation_id="source.dependency_review",
+            entry_point="source_repository",
+            events=[event],
+        )
+
+
 def test_current_worker_feedback_events_rejects_stale_or_untrusted_rows() -> None:
     from vre.core.campaign_discovery import current_worker_feedback_events
 

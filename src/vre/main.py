@@ -1943,66 +1943,21 @@ def run(argv: Sequence[str] | None = None) -> None:
                     args.source_task_id, args.source_attempt, args.candidate_key
                 )
                 if any(value is not None for value in supplied_source):
-                    if (
-                        not args.source_task_id
-                        or args.source_attempt is None
-                        or args.source_attempt < 1
-                        or not args.candidate_key
-                    ):
-                        raise ValueError(
-                            "Worker feedback handoff requires --source-task-id, "
-                            "--source-attempt and --candidate-key together."
-                        )
                     from vre.core.campaign_discovery import (
-                        current_worker_feedback_events,
+                        resolve_worker_feedback_candidate,
                     )
 
-                    current_events = current_worker_feedback_events(
+                    source_feedback = resolve_worker_feedback_candidate(
                         engagement_id=engagement_id,
+                        source_task_id=args.source_task_id or "",
+                        source_attempt=args.source_attempt,
+                        candidate_key=args.candidate_key or "",
+                        operation_id=args.operation_id,
+                        entry_point=entry_point,
                         events=list_engagement_core_operation_refreshes(
                             engagement_id, limit=200
                         ),
                     )
-                    source_event = next(
-                        (
-                            event for event in current_events
-                            if event["task_id"] == args.source_task_id
-                            and event["payload"].get("source_attempt")
-                            == args.source_attempt
-                        ),
-                        None,
-                    )
-                    if source_event is None:
-                        raise ValueError(
-                            "Worker feedback source is not the current "
-                            "successful Task attempt."
-                        )
-                    payload = source_event["payload"]
-                    raw_candidates = payload.get("candidates", [])
-                    matched_candidate = next(
-                        (
-                            candidate for candidate in raw_candidates
-                            if isinstance(candidate, dict)
-                            and candidate.get("candidate_key") == args.candidate_key
-                            and candidate.get("operation_id") == args.operation_id
-                            and candidate.get("entry_point") == entry_point
-                        ),
-                        None,
-                    ) if isinstance(raw_candidates, list) else None
-                    if matched_candidate is None:
-                        raise ValueError(
-                            "Worker feedback candidate is no longer available "
-                            "for this operation."
-                        )
-                    source_feedback = {
-                        "source_task_id": args.source_task_id,
-                        "source_attempt": args.source_attempt,
-                        "candidate_key": args.candidate_key,
-                        "source_plan_id": str(payload.get("source_plan_id") or ""),
-                        "source_plan_sha256": str(
-                            payload.get("source_plan_sha256") or ""
-                        ),
-                    }
                 verified_evidence = resolve_core_evidence_sources(
                     engagement_id,
                     evidence_sources,

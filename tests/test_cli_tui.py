@@ -6014,6 +6014,12 @@ def test_tui_worker_feedback_shows_branch_dependencies_and_opens_planner(tmp_pat
             assert "missing inputs: source_ref" in details
             assert "forward: source.dependency_review" in details
             app._open_selected_campaign_discovery_action()
+            assert app.pending_operation_request["source_feedback"] == {
+                "source_task_id": task_id,
+                "source_attempt": 3,
+                "candidate_key": "source-follow-up",
+            }
+            app._open_selected_campaign_discovery_action()
             assert app.query_one("#planner-operation", Select).value == (
                 "source.dependency_review"
             )

@@ -82,6 +82,80 @@ def current_worker_feedback_events(
     return list(current_by_task_attempt.values())
 
 
+def resolve_worker_feedback_candidate(
+    *,
+    engagement_id: str,
+    source_task_id: str,
+    source_attempt: int,
+    candidate_key: str,
+    operation_id: str,
+    entry_point: str,
+    events: Sequence[Mapping[str, object]],
+) -> dict[str, object]:
+    """Resolve a candidate only from the latest successful source Task attempt."""
+    if (
+        not engagement_id
+        or not source_task_id
+        or isinstance(source_attempt, bool)
+        or not isinstance(source_attempt, int)
+        or source_attempt < 1
+        or not candidate_key
+        or len(candidate_key) > 128
+        or not operation_id
+        or not entry_point
+    ):
+        raise ValueError("Worker feedback source reference is incomplete.")
+
+    current_events = current_worker_feedback_events(
+        engagement_id=engagement_id,
+        events=events,
+    )
+    source_event = next(
+        (
+            event for event in current_events
+            if event["task_id"] == source_task_id
+            and event["payload"].get("source_attempt") == source_attempt
+        ),
+        None,
+    )
+    if source_event is None:
+        raise ValueError(
+            "Worker feedback source is not the latest successful Task attempt."
+        )
+
+    payload = source_event["payload"]
+    candidates = payload.get("candidates")
+    if not isinstance(candidates, list) or not any(
+        isinstance(candidate, Mapping)
+        and candidate.get("candidate_key") == candidate_key
+        and candidate.get("operation_id") == operation_id
+        and candidate.get("entry_point") == entry_point
+        for candidate in candidates
+    ):
+        raise ValueError(
+            "Worker feedback candidate is no longer present in the latest snapshot."
+        )
+
+    source_plan_id = payload.get("source_plan_id")
+    source_plan_sha256 = payload.get("source_plan_sha256")
+    if (
+        not isinstance(source_plan_id, str)
+        or not source_plan_id
+        or not isinstance(source_plan_sha256, str)
+        or len(source_plan_sha256) != 64
+        or any(character not in "0123456789abcdef" for character in source_plan_sha256)
+    ):
+        raise ValueError("Worker feedback source Core plan reference is invalid.")
+
+    return {
+        "source_task_id": source_task_id,
+        "source_attempt": source_attempt,
+        "source_plan_id": source_plan_id,
+        "source_plan_sha256": source_plan_sha256,
+        "candidate_key": candidate_key,
+    }
+
+
 def _asset_evidence_refs(node: Any) -> list[str]:
     refs: set[str] = set()
     for claim in node.classification_claims:

@@ -50,6 +50,7 @@ from vre.application.tool_profiles import ToolOptionProfileStore
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.engagement_report import build_engagement_report
+from vre.core.campaign_discovery import resolve_worker_feedback_candidate
 from vre.core.evidence_resolver import resolve_core_evidence_sources
 from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport, ServiceResearch
@@ -128,6 +129,7 @@ from vre.storage import (
     list_assets,
     list_core_operation_handoffs,
     list_core_operation_plans,
+    list_engagement_core_operation_refreshes,
     list_core_operation_task_results,
     list_core_task_artifact_reviews,
     list_cwe_hypothesis_events,
@@ -1150,8 +1152,25 @@ def engagement_operation_plan_endpoint(
             "binding_mode": "operator_selected",
         }
 
-    plan_request = request.model_copy(update={"inputs": effective_inputs})
+    source_feedback = None
     try:
+        if request.source_feedback is not None:
+            source_reference = request.source_feedback
+            source_feedback = resolve_worker_feedback_candidate(
+                engagement_id=engagement_id,
+                source_task_id=str(source_reference.get("source_task_id") or ""),
+                source_attempt=source_reference.get("source_attempt"),
+                candidate_key=str(source_reference.get("candidate_key") or ""),
+                operation_id=request.operation_id,
+                entry_point=request.entry_point,
+                events=list_engagement_core_operation_refreshes(
+                    engagement_id, limit=200
+                ),
+            )
+        plan_request = request.model_copy(update={
+            "inputs": effective_inputs,
+            "source_feedback": source_feedback,
+        })
         verified_evidence = resolve_core_evidence_sources(
             engagement_id,
             [

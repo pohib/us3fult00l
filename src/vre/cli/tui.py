@@ -2335,6 +2335,7 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_task_id: str | None = None
         self.pending_operation_plan: dict[str, Any] | None = None
         self.pending_operation_request: dict[str, Any] = {}
+        self.pending_worker_feedback_source: dict[str, Any] | None = None
         self._planner_preview_text = ""
         self._manual_import_context: dict[str, Any] | None = None
         self._configured_operation_id: str | None = None
@@ -6058,6 +6059,10 @@ class OperatorWorkspaceApp(App[None]):
                 "evidence": [],
                 "evidence_sources": evidence_sources,
             }
+            if self.pending_worker_feedback_source is not None:
+                self.pending_operation_request["source_feedback"] = dict(
+                    self.pending_worker_feedback_source
+                )
             self._manual_import_context = None
             self.query_one("#planner-manual-import", Button).disabled = True
             missing = plan.get("missing_prerequisites", [])
@@ -6103,6 +6108,29 @@ class OperatorWorkspaceApp(App[None]):
             )
             self.query_one("#planner-save", Button).disabled = False
             if save:
+                if self.pending_worker_feedback_source is not None:
+                    from vre.core.campaign_discovery import (
+                        resolve_worker_feedback_candidate,
+                    )
+
+                    source_reference = self.pending_worker_feedback_source
+                    self.pending_operation_request["source_feedback"] = (
+                        resolve_worker_feedback_candidate(
+                            engagement_id=engagement_id,
+                            source_task_id=str(
+                                source_reference.get("source_task_id") or ""
+                            ),
+                            source_attempt=source_reference.get("source_attempt"),
+                            candidate_key=str(
+                                source_reference.get("candidate_key") or ""
+                            ),
+                            operation_id=str(operation_id),
+                            entry_point=str(entry_point),
+                            events=self.operation_refresh_event_loader(
+                                engagement_id, limit=200
+                            ),
+                        )
+                    )
                 stored = self.operation_plan_saver(
                     engagement_id,
                     request=self.pending_operation_request,
@@ -6114,6 +6142,7 @@ class OperatorWorkspaceApp(App[None]):
                     f"SHA-256 {str(stored['plan_sha256'])[:16]}"
                 )
                 self.pending_operation_plan = None
+                self.pending_worker_feedback_source = None
                 self.query_one("#planner-save", Button).disabled = True
                 self._refresh_planner_history()
         except (OSError, RuntimeError, ValueError, TypeError) as exc:
@@ -10705,6 +10734,15 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice("The selected operation has no mapped lifecycle stage.")
             return
         self._select_assessment_stage(stage_id)
+        worker_feedback = action.get("worker_feedback")
+        if isinstance(worker_feedback, dict):
+            self.pending_worker_feedback_source = {
+                "source_task_id": worker_feedback.get("source_task_id"),
+                "source_attempt": worker_feedback.get("source_attempt"),
+                "candidate_key": worker_feedback.get("candidate_key"),
+            }
+        else:
+            self.pending_worker_feedback_source = None
         operation_id = str(action.get("operation_id") or "")
         stage_operation = self.query_one("#stage-operation", Select)
         available = _stage_operation_records(stage, self.operation_loader())

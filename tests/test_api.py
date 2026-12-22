@@ -2971,6 +2971,76 @@ def test_post_access_api_core_plan_resolves_linked_validated_session_evidence(
     assert source["artifact_id"] == evidence.artifact_id
     assert source["artifact_sha256"] == evidence.artifact_sha256
 
+def test_core_operation_plan_api_resolves_worker_feedback_source(
+    client, monkeypatch
+) -> None:
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("API Worker feedback source")
+    engagement = create_engagement(
+        project.project_id,
+        "API Worker feedback source",
+        assessment_profile="black_box",
+        operating_mode="manual",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+    )
+    task_id = "00000000-0000-0000-0000-000000000101"
+    event = {
+        "event_id": 1,
+        "task_id": task_id,
+        "task_type": "core_operation",
+        "task_status": "succeeded",
+        "task_attempt": 2,
+        "event_type": "core_operation_candidates_refreshed",
+        "payload": {
+            "engagement_id": engagement.engagement_id,
+            "source_task_id": task_id,
+            "source_attempt": 2,
+            "source_plan_id": "00000000-0000-0000-0000-000000000201",
+            "source_plan_sha256": "c" * 64,
+            "status": "completed",
+            "candidates": [{
+                "candidate_key": "candidate-api-1",
+                "operation_id": "network.service_inventory",
+                "entry_point": "network_target",
+            }],
+        },
+    }
+    monkeypatch.setattr(
+        "vre.api.app.list_engagement_core_operation_refreshes",
+        lambda _engagement_id, limit=200: [event],
+    )
+
+    response = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/operation-plan",
+        json={
+            "operation_id": "network.service_inventory",
+            "entry_point": "network_target",
+            "inputs": {"target": "192.0.2.40"},
+            "source_feedback": {
+                "source_task_id": task_id,
+                "source_attempt": 2,
+                "candidate_key": "candidate-api-1",
+            },
+        },
+    )
+
+    assert response.status_code == 200
+    plan = response.json()
+    stored = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/operation-plans/{plan['plan_id']}"
+    )
+    assert stored.status_code == 200
+    assert stored.json()["request"]["source_feedback"] == {
+        "source_task_id": task_id,
+        "source_attempt": 2,
+        "source_plan_id": "00000000-0000-0000-0000-000000000201",
+        "source_plan_sha256": "c" * 64,
+        "candidate_key": "candidate-api-1",
+    }
+
+
 def test_core_operation_plan_handoff_creates_policy_checked_task() -> None:
     project = client.post("/v1/projects", json={"name": "Core task handoff"}).json()
     engagement = client.post(
