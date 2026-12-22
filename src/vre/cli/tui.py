@@ -4639,7 +4639,7 @@ class OperatorWorkspaceApp(App[None]):
             "Asset type", "Asset", "Domain", "Coverage", "Gap"
         )
         self.query_one("#campaign-discovery-actions-table", DataTable).add_columns(
-            "Stage", "Operation", "Asset / Task", "Operation ID"
+            "Stage", "Operation", "Asset / Task", "Operation ID", "Task status"
         )
         self.query_one("#attack-graph-nodes-table", DataTable).add_columns(
             "Asset type", "Asset", "Observations"
@@ -10603,6 +10603,7 @@ class OperatorWorkspaceApp(App[None]):
                     else str(item["asset_id"])[:8]
                 ),
                 str(item["operation_id"]),
+                str(item.get("lifecycle_status") or "—"),
                 key=action_id,
             )
         if previous_selection in self._campaign_discovery_actions_by_id:
