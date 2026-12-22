@@ -302,3 +302,55 @@ def test_generic_asset_rejects_unrecognized_domain_metadata() -> None:
     )
 
     assert not [item for item in result.claims if item.category == "domain"]
+
+
+
+def test_explicit_domain_evidence_cannot_override_typed_asset_identity() -> None:
+    from vre.core.classification import classify_asset
+
+    result = classify_asset(
+        asset={
+            "asset_id": "asset-ip",
+            "asset_type": "ip_address",
+            "canonical_value": "192.0.2.10",
+        },
+        engagement_id="engagement-domain-hint",
+        observations=[{
+            "observation_id": "observation-conflicting-domain",
+            "engagement_id": "engagement-domain-hint",
+            "asset_id": "asset-ip",
+            "source": "operator_inventory",
+            "source_ref": "inventory:asset-domain",
+            "confidence": "high",
+            "details": {"asset_domain": "cloud"},
+        }],
+    )
+
+    domain_claims = [item for item in result.claims if item.category == "domain"]
+    assert [item.value for item in domain_claims] == ["network"]
+    assert all(item.rule_id != "inventory.explicit_asset_domain" for item in domain_claims)
+
+
+def test_explicit_domain_evidence_from_another_engagement_is_ignored() -> None:
+    from vre.core.classification import classify_asset
+
+    result = classify_asset(
+        asset={
+            "asset_id": "asset-generic-device",
+            "asset_type": "device",
+            "canonical_value": "operator-device-1",
+        },
+        engagement_id="engagement-domain-hint",
+        observations=[{
+            "observation_id": "observation-foreign-domain",
+            "engagement_id": "engagement-other",
+            "asset_id": "asset-generic-device",
+            "source": "operator_inventory",
+            "source_ref": "inventory:foreign-domain",
+            "confidence": "high",
+            "details": {"asset_domain": "wireless"},
+        }],
+    )
+
+    assert not [item for item in result.claims if item.category == "domain"]
+    assert result.evaluated_observation_count == 0
