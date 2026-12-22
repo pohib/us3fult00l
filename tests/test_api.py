@@ -2972,7 +2972,7 @@ def test_post_access_api_core_plan_resolves_linked_validated_session_evidence(
     assert source["artifact_sha256"] == evidence.artifact_sha256
 
 def test_core_operation_plan_api_resolves_worker_feedback_source(
-    client, monkeypatch
+    monkeypatch,
 ) -> None:
     from vre.storage import create_engagement, create_project
 
@@ -3039,6 +3039,22 @@ def test_core_operation_plan_api_resolves_worker_feedback_source(
         "source_plan_sha256": "c" * 64,
         "candidate_key": "candidate-api-1",
     }
+
+    stale = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/operation-plan",
+        json={
+            "operation_id": "network.service_inventory",
+            "entry_point": "network_target",
+            "inputs": {"target": "192.0.2.40"},
+            "source_feedback": {
+                "source_task_id": task_id,
+                "source_attempt": 2,
+                "candidate_key": "stale-candidate",
+            },
+        },
+    )
+    assert stale.status_code == 422
+    assert "latest snapshot" in stale.json()["detail"]
 
 
 def test_core_operation_plan_handoff_creates_policy_checked_task() -> None:
