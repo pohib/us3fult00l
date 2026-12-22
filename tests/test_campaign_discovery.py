@@ -1029,6 +1029,29 @@ def test_worker_feedback_branch_has_independent_resolvable_lineage() -> None:
     assert resolved["parent_candidate_key"] == "parent-candidate"
     assert resolved["branch_type"] == "backward"
 
+    branch_handoff = {
+        "handoff_id": "branch-handoff",
+        "source_task_id": task_id,
+        "source_attempt": 1,
+        "source_candidate_key": feedback["candidate_key"],
+        "operation_id": "source.sbom_import",
+        "entry_point": branch_entry,
+        "task_id": "branch-follow-up-task",
+        "task_status": "awaiting_operator",
+        "task_attempt": 1,
+    }
+    resumed_actions = build_worker_feedback_candidates(
+        engagement_id=ENGAGEMENT,
+        events=[event],
+        registry=list(operations.values()),
+        handoffs=[branch_handoff],
+    )
+    resumed_branch = next(
+        item for item in resumed_actions if item["kind"] == "worker_feedback_branch"
+    )
+    assert resumed_branch["handoff"]["handoff_id"] == "branch-handoff"
+    assert resumed_branch["lifecycle_status"] == "awaiting_operator"
+
     with pytest.raises(ValueError, match="branch is no longer present"):
         resolve_worker_feedback_candidate(
             engagement_id=ENGAGEMENT,
