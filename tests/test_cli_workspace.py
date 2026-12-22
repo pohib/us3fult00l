@@ -1118,6 +1118,11 @@ def test_follow_up_planner_persists_operator_selected_core_plan(monkeypatch) -> 
     assert saved[0]["request"]["cwe_id"] == "CWE-89"
     assert saved[0]["operation_id"] == "web.endpoint_inventory"
     assert saved[0]["plan"]["selected_operation"] == "web.endpoint_inventory"
+    source = saved[0]["plan"]["source_cwe"]
+    assert source["cwe_id"] == "CWE-89"
+    assert source["finding_ids"] == ["finding-1"]
+    assert source["source_context"]["target_binding"] is False
+    assert source["scope_recheck_required"] is True
     assert any("Immutable Core plan saved" in line for line in output)
     assert any("Inventory match: resolved" in line for line in output)
     assert any("does not create a Task" in line for line in output)

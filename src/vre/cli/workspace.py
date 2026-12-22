@@ -4545,6 +4545,17 @@ def run_interactive_workspace(
                                 evidence=(),
                                 verified_evidence={},
                             )
+                            selected_plan["source_cwe"] = {
+                                "action_id": selected_action["action_id"],
+                                "cwe_id": selected_action["cwe_id"],
+                                "asset_key": selected_action["asset_key"],
+                                "finding_ids": list(selected_action["finding_ids"]),
+                                "operation_id": selected_candidate["operation_id"],
+                                "entry_point": selected_candidate["entry_point"],
+                                "source_context": selected_candidate["source_context"],
+                                "target_binding": False,
+                                "scope_recheck_required": True,
+                            }
                             actor = _prompt_nonempty(
                                 "Plan author/operator: ",
                                 input_fn=read,
