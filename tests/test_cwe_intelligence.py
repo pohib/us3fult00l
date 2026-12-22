@@ -662,3 +662,42 @@ def test_structured_cwe_metadata_is_depth_and_size_bounded() -> None:
     assert len(extracted) == 1
     assert "database_tls_enabled" in next(iter(extracted))
     assert "false" in next(iter(extracted.values()))
+
+
+
+@pytest.mark.parametrize(
+    ("metadata_key", "metadata_value", "expected_cwe", "expected_domain"),
+    [
+        ("iam_wildcard_permissions", True, "CWE-269", "identity_ad"),
+        ("unquoted_service_path", True, "CWE-428", "linux_windows"),
+        ("weak_password_policy", True, "CWE-521", "identity_ad"),
+        ("untrusted_deserialization", True, "CWE-502", "source_code"),
+        ("untrusted_input_in_sql_query", True, "CWE-89", "web_api"),
+        ("object_level_authorization_enforced", False, "CWE-639", "web_api"),
+        ("protected_resource_authorization_required", False, "CWE-862", "web_api"),
+        ("weak_key_length", True, "CWE-326", "network"),
+    ],
+)
+def test_generic_scanner_structured_metadata_maps_to_specific_cwe_domain(
+    metadata_key: str,
+    metadata_value: bool,
+    expected_cwe: str,
+    expected_domain: str,
+) -> None:
+    hypotheses = infer_cwe_hypotheses([
+        Finding(
+            source="nuclei",
+            finding_id="generic-scanner-structured-0001",
+            title="Structured scanner metadata",
+            raw={metadata_key: metadata_value},
+        )
+    ])
+
+    hypothesis, = hypotheses
+    assert hypothesis.cwe_id == expected_cwe
+    assert hypothesis.domain == expected_domain
+    assert hypothesis.confidence == "low"
+    assert any(
+        f"matched_field=raw.{metadata_key}" in item
+        for item in hypothesis.evidence_provenance
+    )
