@@ -1033,8 +1033,8 @@ _STRUCTURED_EVIDENCE_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     ),
     "CWE-306": (
         re.compile(
-            r"\\b(?:managementauthenticationrequired|"
-            r"api_authentication_required)\\s*[:=]\\s*(?:false|0|disabled)\\b",
+            r"\\b(?:management[.]?authenticationrequired|"
+            r"apiauthenticationrequired)\\s*[:=]\\s*(?:false|0|disabled)\\b",
             re.I,
         ),
     ),
