@@ -494,7 +494,10 @@ def test_worker_feedback_branches_are_replanned_against_current_evidence() -> No
     expected = build_campaign_operation_candidates(
         engagement=engagement,
         inputs_by_operation={
-            "source.sbom_import": {"entry_point": branch["inputs"]["entry_point"]}
+            "source.sbom_import": {
+                "entry_point": branch["inputs"]["entry_point"],
+                "source_ref": "sbom://engagement/components",
+            }
         },
         verified_evidence=verified,
     )
