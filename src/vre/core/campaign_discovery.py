@@ -182,6 +182,7 @@ def build_worker_feedback_candidates(
     current_attempts: Mapping[str, int] | None = None,
     engagement: Mapping[str, Any] | None = None,
     verified_evidence: Mapping[str, Mapping[str, Any]] | None = None,
+    handoffs: Sequence[Mapping[str, object]] = (),
 ) -> list[dict[str, object]]:
     """Project immutable refresh events into reviewable actions.
 
@@ -211,6 +212,25 @@ def build_worker_feedback_candidates(
         for item in (registry if registry is not None else list_core_operations())
         if item.get("operation_id")
     }
+    handoffs_by_candidate: dict[tuple[str, int, str, str, str], Mapping[str, object]] = {}
+    for handoff in handoffs:
+        source_task_id = str(handoff.get("source_task_id") or "")
+        source_attempt = handoff.get("source_attempt")
+        candidate_key = str(handoff.get("source_candidate_key") or "")
+        operation_id = str(handoff.get("operation_id") or "")
+        entry_point = str(handoff.get("entry_point") or "")
+        if (
+            source_task_id
+            and isinstance(source_attempt, int)
+            and not isinstance(source_attempt, bool)
+            and source_attempt > 0
+            and candidate_key
+            and operation_id
+            and entry_point
+        ):
+            handoffs_by_candidate[
+                (source_task_id, source_attempt, candidate_key, operation_id, entry_point)
+            ] = handoff
     projected: dict[str, dict[str, object]] = {}
     for event in events:
         payload = event.get("payload")
@@ -272,6 +292,25 @@ def build_worker_feedback_candidates(
                 )
             action_id = _stable_id(
                 engagement_id, source_task_id, str(source_attempt), candidate_key
+            )
+            handoff = handoffs_by_candidate.get(
+                (source_task_id, source_attempt, candidate_key, operation_id, entry_point)
+            )
+            handoff_projection = (
+                {
+                    "handoff_id": handoff.get("handoff_id"),
+                    "plan_id": handoff.get("plan_id"),
+                    "task_id": handoff.get("task_id"),
+                    "task_status": handoff.get("task_status"),
+                    "task_attempt": handoff.get("task_attempt"),
+                    "tool_id": handoff.get("tool_id"),
+                    "target": handoff.get("target"),
+                    "artifact_count": handoff.get("artifact_count"),
+                    "resume_supported": handoff.get("resume_supported") is True,
+                    "created_at": handoff.get("created_at"),
+                    "updated_at": handoff.get("updated_at"),
+                }
+                if handoff is not None else None
             )
             prerequisites = describe_operation_prerequisites(operation)
             branches = candidate.get("suggested_branches", [])
@@ -442,6 +481,11 @@ def build_worker_feedback_candidates(
                     "source_plan_id": source_plan_id,
                     "source_plan_sha256": source_plan_sha256,
                 },
+                "handoff": handoff_projection,
+                "lifecycle_status": (
+                    str(handoff.get("task_status"))
+                    if handoff is not None else "not_handed_off"
+                ),
                 "requires_operator_selection": True,
                 "planner_review_required": True,
                 "automatic_task_creation": False,
@@ -659,6 +703,7 @@ def build_campaign_discovery_snapshot(
     verified_evidence: Mapping[str, Mapping[str, Any]] | None = None,
     registry: Sequence[Mapping[str, object]] | None = None,
     worker_feedback_events: Sequence[Mapping[str, object]] = (),
+    core_operation_handoffs: Sequence[Mapping[str, object]] = (),
     stage_progress: Sequence[Mapping[str, Any] | object] = (),
 ) -> dict[str, object]:
     """Build one campaign discovery snapshot from the current engagement state.
@@ -1066,6 +1111,7 @@ def build_campaign_discovery_snapshot(
         registry=operation_records,
         engagement=engagement,
         verified_evidence=verified_evidence,
+        handoffs=core_operation_handoffs,
     )
     context_bound_evidence_categories = sorted({
         str(record.get("key"))

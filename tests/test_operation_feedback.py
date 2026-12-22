@@ -134,12 +134,37 @@ def test_worker_feedback_resolves_target_bound_report_and_deduplicates_candidate
     monkeypatch.setattr(operation_feedback, "list_engagement_stage_progress", lambda _id: [])
     monkeypatch.setattr(operation_feedback, "list_core_operations", lambda: [])
     monkeypatch.setattr(
+        operation_feedback, "list_engagement_core_operation_refreshes",
+        lambda _id, limit: [],
+    )
+    monkeypatch.setattr(
+        operation_feedback, "list_core_operation_handoffs",
+        lambda _id, limit: [],
+    )
+    monkeypatch.setattr(
         operation_feedback, "build_campaign_discovery_snapshot",
-        lambda **_kwargs: {
-            "summary": {"asset_count": 1, "coverage_gap_count": 1},
-            "coverage": [{"asset_id": "asset-1", "status": "partial", "gap_id": "gap-1"}],
-            "next_actions": [],
-        },
+        lambda **kwargs: (
+            captured.update({
+                "worker_feedback_events": kwargs.get("worker_feedback_events"),
+                "core_operation_handoffs": kwargs.get("core_operation_handoffs"),
+            }) or {
+                "summary": {"asset_count": 1, "coverage_gap_count": 1},
+                "coverage": [{"asset_id": "asset-1", "status": "partial", "gap_id": "gap-1"}],
+                "next_actions": [],
+                "worker_feedback_candidates": [{
+                    "action_id": "action-1",
+                    "kind": "worker_feedback_candidate",
+                    "operation_id": "network.service_inventory",
+                    "title": "Follow-up",
+                    "planner_status": "ready_for_analysis",
+                    "missing_prerequisites": [],
+                    "lifecycle_status": "awaiting_operator",
+                    "handoff": {"task_id": "follow-up-task"},
+                    "worker_feedback": {"candidate_key": "candidate-1"},
+                    "requires_operator_selection": True,
+                }],
+            }
+        ),
     )
 
     def build(**kwargs):
@@ -200,6 +225,12 @@ def test_worker_feedback_resolves_target_bound_report_and_deduplicates_candidate
     assert captured["payload"]["automatic_execution"] is False
     assert captured["payload"]["discovery_refresh"]["status"] == "refreshed"
     assert captured["payload"]["discovery_refresh"]["summary"]["asset_count"] == 1
+    projected_feedback = captured["payload"]["discovery_refresh"]["worker_feedback_candidates"]
+    assert projected_feedback[0]["lifecycle_status"] == "awaiting_operator"
+    assert projected_feedback[0]["handoff"]["task_id"] == "follow-up-task"
+    assert len(captured["worker_feedback_events"]) == 1
+    assert captured["worker_feedback_events"][0]["payload"]["source_attempt"] == task.attempt
+    assert captured["core_operation_handoffs"] == []
     assert captured["payload"]["refresh_key"].endswith(":review:review-123")
 
 

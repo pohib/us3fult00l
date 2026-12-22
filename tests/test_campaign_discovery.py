@@ -852,3 +852,76 @@ def test_campaign_discovery_uses_provenance_bound_domain_for_generic_asset() -> 
     assert claim["confidence"] == "medium"
     assert result["coverage"][0]["gap_type"] == "no_registered_operation_for_entry_point"
     assert result["summary"]["unsupported_asset_count"] == 1
+
+
+def test_worker_feedback_candidate_projects_matching_live_handoff_and_ignores_mismatches() -> None:
+    from vre.core.campaign_discovery import build_worker_feedback_candidates
+
+    task_id = "task-00000000-0000-0000-0000-000000000311"
+    event = {
+        "task_id": task_id,
+        "task_attempt": 2,
+        "event_type": "core_operation_candidates_refreshed",
+        "payload": {
+            "engagement_id": ENGAGEMENT,
+            "source_task_id": task_id,
+            "source_attempt": 2,
+            "source_plan_id": "source-plan",
+            "source_plan_sha256": "e" * 64,
+            "status": "completed",
+            "candidates": [{
+                "candidate_key": "candidate-exact",
+                "operation_id": "source.dependency_review",
+                "title": "Dependency review",
+                "domain": "source",
+                "phase": "vulnerability_research",
+                "entry_point": "source_repository",
+                "status": "needs_prerequisites",
+                "missing_prerequisites": [],
+                "suggested_branches": [],
+                "forward_candidates": [],
+                "expected_evidence": ["source.dependencies"],
+            }],
+        },
+    }
+    handoffs = [
+        {
+            "handoff_id": "handoff-exact",
+            "source_task_id": task_id,
+            "source_attempt": 2,
+            "source_candidate_key": "candidate-exact",
+            "operation_id": "source.dependency_review",
+            "entry_point": "source_repository",
+            "plan_id": "selected-plan",
+            "task_id": "follow-up-task",
+            "task_status": "awaiting_operator",
+            "task_attempt": 1,
+            "tool_id": "operator-review",
+            "target": "repo",
+            "artifact_count": 0,
+            "resume_supported": True,
+        },
+        {
+            "handoff_id": "handoff-wrong-operation",
+            "source_task_id": task_id,
+            "source_attempt": 2,
+            "source_candidate_key": "candidate-exact",
+            "operation_id": "source.sbom_import",
+            "entry_point": "source_repository",
+            "task_id": "wrong-task",
+            "task_status": "succeeded",
+        },
+    ]
+    actions = build_worker_feedback_candidates(
+        engagement_id=ENGAGEMENT,
+        events=[event],
+        current_attempts={task_id: 2},
+        handoffs=handoffs,
+    )
+    action = next(item for item in actions if item["kind"] == "worker_feedback_candidate")
+    assert action["lifecycle_status"] == "awaiting_operator"
+    assert action["handoff"]["handoff_id"] == "handoff-exact"
+    assert action["handoff"]["task_id"] == "follow-up-task"
+    assert action["handoff"]["resume_supported"] is True
+    assert action["automatic_task_creation"] is False
+    assert action["automatic_execution"] is False

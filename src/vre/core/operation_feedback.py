@@ -24,7 +24,9 @@ from vre.storage import (
     list_assets,
     list_core_operation_task_results,
     list_engagement_asset_observations,
+    list_engagement_core_operation_refreshes,
     list_engagement_stage_progress,
+    list_core_operation_handoffs,
     list_tasks,
     record_core_operation_refresh_event,
     resolve_core_task_artifact_evidence,
@@ -35,9 +37,14 @@ def _refresh_discovery_projection(
     *, engagement: Any, engagement_id: str,
     inputs_by_operation: dict[str, list[dict[str, object]]],
     verified_evidence: dict[str, dict[str, object]],
+    refresh_event: Mapping[str, object],
 ) -> dict[str, object]:
     """Refresh asset classification/workflows from the same post-Task evidence state."""
     try:
+        refresh_events = list_engagement_core_operation_refreshes(
+            engagement_id, limit=200
+        )
+        refresh_events.append(dict(refresh_event))
         snapshot = build_campaign_discovery_snapshot(
             engagement=engagement.model_dump(mode="json"),
             assets=list_assets(engagement_id),
@@ -46,6 +53,10 @@ def _refresh_discovery_projection(
             inputs_by_operation=inputs_by_operation,
             verified_evidence=verified_evidence,
             registry=tuple(list_core_operations()),
+            worker_feedback_events=refresh_events,
+            core_operation_handoffs=list_core_operation_handoffs(
+                engagement_id, limit=500
+            ),
             stage_progress=list_engagement_stage_progress(engagement_id),
         )
         return {
@@ -66,9 +77,18 @@ def _refresh_discovery_projection(
                 )}
                 for item in snapshot.get("next_actions", [])[:200]
             ],
+            "worker_feedback_candidates": [
+                {key: item.get(key) for key in (
+                    "action_id", "kind", "operation_id", "title", "planner_status",
+                    "missing_prerequisites", "lifecycle_status", "handoff",
+                    "worker_feedback", "requires_operator_selection",
+                )}
+                for item in snapshot.get("worker_feedback_candidates", [])[:200]
+            ],
             "truncated": (
                 len(snapshot.get("coverage", [])) > 200
                 or len(snapshot.get("next_actions", [])) > 200
+                or len(snapshot.get("worker_feedback_candidates", [])) > 200
             ),
             "automatic_task_creation": False,
             "automatic_execution": False,
@@ -403,13 +423,7 @@ def refresh_core_operation_candidates_after_task(
             candidates.append(projected)
 
         summary = refreshed.get("summary", {})
-        discovery_refresh = _refresh_discovery_projection(
-            engagement=engagement,
-            engagement_id=engagement_id,
-            inputs_by_operation=inputs_by_operation,
-            verified_evidence=verified_evidence,
-        )
-        payload: dict[str, object] = {
+        refresh_payload: dict[str, object] = {
             "refresh_key": refresh_key,
             "engagement_id": engagement_id,
             "source_task_id": task_id,
@@ -427,6 +441,31 @@ def refresh_core_operation_candidates_after_task(
             "source_resolution_warning_count": len(rejected_report_sources),
             "candidate_count": len(candidates),
             "candidates": candidates,
+            "automatic_task_creation": False,
+            "automatic_execution": False,
+        }
+        discovery_refresh = _refresh_discovery_projection(
+            engagement=engagement,
+            engagement_id=engagement_id,
+            inputs_by_operation=inputs_by_operation,
+            verified_evidence=verified_evidence,
+            refresh_event={
+                "task_id": task_id,
+                "task_attempt": task.attempt,
+                "event_type": "core_operation_candidates_refreshed",
+                "payload": refresh_payload,
+            },
+        )
+        payload: dict[str, object] = {
+            **refresh_payload,
+            "refresh_key": refresh_key,
+            "engagement_id": engagement_id,
+            "source_task_id": task_id,
+            "source_attempt": task.attempt,
+            "source_plan_id": plan_id,
+            "source_plan_sha256": stored_plan["plan_sha256"],
+            "source_operation_id": operation_id,
+            "status": "completed",
             "discovery_refresh": discovery_refresh,
             "automatic_task_creation": False,
             "automatic_execution": False,
