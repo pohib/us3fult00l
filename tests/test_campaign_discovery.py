@@ -813,3 +813,42 @@ def test_campaign_discovery_distinguishes_known_domain_from_missing_operation(
         "select a supported operation or import additional domain-specific evidence"
     ]
     assert result["summary"]["unsupported_asset_count"] == 1
+
+
+
+def test_campaign_discovery_uses_provenance_bound_domain_for_generic_asset() -> None:
+    asset_id = "asset-generic-device"
+    result = build_campaign_discovery_snapshot(
+        engagement={
+            "engagement_id": ENGAGEMENT,
+            "assessment_profile": "black_box",
+            "operating_mode": "manual",
+            "execution_impact_profile": "passive",
+            "scope_mode": "scoped",
+        },
+        assets=[_asset(asset_id, "device", "operator-device-1")],
+        observations=[{
+            "observation_id": "observation-domain-hint",
+            "engagement_id": ENGAGEMENT,
+            "asset_id": asset_id,
+            "source": "operator_inventory",
+            "source_ref": "inventory:asset-domain",
+            "confidence": "medium",
+            "observed_at": "2026-12-22T10:00:00+00:00",
+            "details": {"asset_domain": "wireless"},
+        }],
+        relationships=[],
+        registry=(),
+    )
+
+    node = result["attack_surface"]["nodes"][0]
+    claim = next(
+        item for item in node["classification_claims"]
+        if item["rule_id"] == "inventory.explicit_asset_domain"
+    )
+    assert node["domain"] == "wireless"
+    assert claim["source_ref"] == "inventory:asset-domain"
+    assert claim["observation_id"] == "observation-domain-hint"
+    assert claim["confidence"] == "medium"
+    assert result["coverage"][0]["gap_type"] == "no_registered_operation_for_entry_point"
+    assert result["summary"]["unsupported_asset_count"] == 1
