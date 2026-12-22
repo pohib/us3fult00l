@@ -5390,3 +5390,21 @@ def test_structured_scanner_metadata_persists_engagement_cwe_hypothesis() -> Non
     assert candidate_context["scope_recheck_required"] is True
     assert candidates["vulnerability.finding_review"]["target_binding_required"] is True
     assert action["automatic_task_creation"] is False
+
+    selected_candidate = candidates["vulnerability.finding_review"]
+    planned = client.post(
+        f"/v1/engagements/{engagement.engagement_id}/operation-plan",
+        json={
+            "operation_id": selected_candidate["operation_id"],
+            "entry_point": selected_candidate["entry_point"],
+            "source_cwe_action_id": action["action_id"],
+        },
+    )
+    assert planned.status_code == 200, planned.text
+    plan_source = planned.json()["source_cwe"]
+    assert plan_source["action_id"] == action["action_id"]
+    assert plan_source["cwe_id"] == "CWE-732"
+    assert plan_source["finding_ids"] == action["finding_ids"]
+    assert plan_source["operation_id"] == selected_candidate["operation_id"]
+    assert plan_source["target_binding"] is False
+    assert plan_source["scope_recheck_required"] is True

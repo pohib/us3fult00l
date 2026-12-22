@@ -1013,11 +1013,12 @@ def create_task_from_evidence_gap_endpoint(
     }
 
 
-@app.get("/v1/engagements/{engagement_id}/follow-up-plan")
-def engagement_follow_up_plan_endpoint(engagement_id: str) -> dict[str, object]:
-    """Build one deterministic, read-only plan from current engagement evidence gaps."""
-    engagement = get_engagement(engagement_id)
-    if engagement is None:
+def _build_engagement_follow_up_plan(
+    engagement_id: str, *, engagement: object | None = None
+) -> dict[str, object]:
+    """Build a deterministic, read-only follow-up snapshot from current evidence."""
+    current_engagement = engagement or get_engagement(engagement_id)
+    if current_engagement is None:
         raise HTTPException(status_code=404, detail="Engagement not found")
     gaps = _refresh_engagement_evidence_gaps(engagement_id)
     source_recommendations: list[dict[str, object]] = []
@@ -1052,14 +1053,11 @@ def engagement_follow_up_plan_endpoint(engagement_id: str) -> dict[str, object]:
     asset_items = list_assets(engagement_id)
     relationship_items = list_asset_relationships(engagement_id)
     return build_engagement_follow_up_plan(
-        engagement=engagement.model_dump(mode="json"), gaps=gaps,
+        engagement=current_engagement.model_dump(mode="json"), gaps=gaps,
         recommendations=source_recommendations, cwe_correlations=cwe_correlations,
         cwe_hypotheses=cwe_hypotheses,
         assets=[
-            {
-                **item,
-                "asset": item["asset"].model_dump(mode="json"),
-            }
+            {**item, "asset": item["asset"].model_dump(mode="json")}
             for item in asset_items
         ],
         asset_relationships=[
@@ -1077,8 +1075,16 @@ def engagement_follow_up_plan_endpoint(engagement_id: str) -> dict[str, object]:
         post_access_contexts=list_access_contexts(engagement_id),
         post_access_assets=asset_items,
         post_access_relationships=relationship_items,
-        post_access_evidence_records=list_engagement_evidence_records(engagement_id, limit=None),
+        post_access_evidence_records=list_engagement_evidence_records(
+            engagement_id, limit=None
+        ),
     )
+
+
+@app.get("/v1/engagements/{engagement_id}/follow-up-plan")
+def engagement_follow_up_plan_endpoint(engagement_id: str) -> dict[str, object]:
+    """Return one deterministic, read-only follow-up plan."""
+    return _build_engagement_follow_up_plan(engagement_id)
 
 
 
@@ -1157,7 +1163,63 @@ def engagement_operation_plan_endpoint(
         }
 
     source_feedback = None
+    source_cwe: dict[str, object] | None = None
     try:
+        if request.source_cwe_action_id is not None:
+            follow_up = _build_engagement_follow_up_plan(
+                engagement_id, engagement=engagement
+            )
+            source_action = next(
+                (
+                    item for item in follow_up.get("cwe_follow_up_actions", [])
+                    if isinstance(item, dict)
+                    and item.get("action_id") == request.source_cwe_action_id
+                ),
+                None,
+            )
+            if source_action is None:
+                raise ValueError(
+                    "CWE follow-up source is no longer present in the current plan."
+                )
+            source_candidate = next(
+                (
+                    item for item in source_action.get("operation_candidates", [])
+                    if isinstance(item, dict)
+                    and item.get("operation_id") == request.operation_id
+                    and item.get("entry_point") == request.entry_point
+                ),
+                None,
+            )
+            if source_candidate is None:
+                raise ValueError(
+                    "Selected operation and entry point do not match the CWE follow-up source."
+                )
+            source_context = source_candidate.get("source_context")
+            if not isinstance(source_context, dict):
+                raise ValueError("CWE follow-up source context is invalid.")
+            source_cwe = {
+                "action_id": source_action["action_id"],
+                "cwe_id": source_action["cwe_id"],
+                "asset_key": source_action["asset_key"],
+                "finding_ids": list(source_action.get("finding_ids", [])),
+                "operation_id": request.operation_id,
+                "entry_point": request.entry_point,
+                "source_context": source_context,
+                "target_binding": False,
+                "scope_recheck_required": True,
+            }
+            resolved_asset = source_context.get("asset_resolution")
+            resolved_asset = (
+                resolved_asset.get("asset")
+                if isinstance(resolved_asset, dict) else None
+            )
+            if asset_binding is not None and (
+                not isinstance(resolved_asset, dict)
+                or resolved_asset.get("asset_id") != asset_binding.get("asset_id")
+            ):
+                raise ValueError(
+                    "Explicit asset binding does not match the resolved CWE source asset."
+                )
         if request.source_feedback is not None:
             source_reference = request.source_feedback
             source_feedback = resolve_worker_feedback_candidate(
@@ -1254,6 +1316,8 @@ def engagement_operation_plan_endpoint(
         )
         if asset_binding is not None:
             plan["asset_binding"] = asset_binding
+        if source_cwe is not None:
+            plan["source_cwe"] = source_cwe
         stored = save_core_operation_plan(
             engagement_id,
             request=plan_request.model_dump(mode="json"),

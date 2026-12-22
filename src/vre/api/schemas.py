@@ -226,6 +226,7 @@ class CoreOperationPlanRequest(BaseModel):
     asset_id: str | None = Field(default=None, min_length=36, max_length=36)
     inputs: dict[str, object] = Field(default_factory=dict)
     source_feedback: dict[str, object] | None = None
+    source_cwe_action_id: str | None = Field(default=None, min_length=1, max_length=128)
     # Compatibility labels are not trusted evidence and cannot satisfy prerequisites.
     evidence: list[str] = Field(default_factory=list, max_length=500)
     evidence_sources: list[CoreEvidenceSourceReference] = Field(
