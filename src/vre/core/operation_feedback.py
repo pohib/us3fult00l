@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Mapping
 from typing import Any
+from urllib.parse import urlsplit
 
 from vre.core.campaign_discovery import build_campaign_discovery_snapshot
 from vre.core.evidence_resolver import (
@@ -32,6 +33,49 @@ from vre.storage import (
     record_core_operation_refresh_event,
     resolve_core_task_artifact_evidence,
 )
+
+
+def _source_input_bindings(
+    operation: Mapping[str, Any] | None,
+    request_inputs: Mapping[str, Any],
+) -> dict[str, dict[str, object]]:
+    """Retain only bounded, typed asset inputs that are safe to reuse in branches."""
+    if not isinstance(operation, Mapping):
+        return {}
+    bindings: dict[str, dict[str, object]] = {}
+    sensitive_markers = ("password", "secret", "token", "credential", "authorization")
+    for prerequisite in operation.get("prerequisites", ()):
+        if not isinstance(prerequisite, Mapping) or prerequisite.get("kind") != "input":
+            continue
+        key = str(prerequisite.get("key") or "")
+        asset_types = tuple(
+            str(value) for value in prerequisite.get("asset_types", ())
+            if isinstance(value, str) and value
+        )
+        value = request_inputs.get(key)
+        if (
+            not key or any(marker in key.casefold() for marker in sensitive_markers)
+            or not asset_types or not isinstance(value, str) or not value.strip()
+            or len(value) > 2048 or any(ord(character) < 32 for character in value)
+        ):
+            continue
+        try:
+            parsed = urlsplit(value)
+        except ValueError:
+            continue
+        if parsed.username is not None or parsed.password is not None:
+            continue
+        query_names = {
+            part.split("=", 1)[0].casefold()
+            for part in parsed.query.split("&") if part
+        }
+        if any(
+            marker in name for name in query_names
+            for marker in ("token", "secret", "password", "signature", "auth", "key")
+        ):
+            continue
+        bindings[key] = {"value": value, "asset_types": list(asset_types)}
+    return bindings
 
 
 def _refresh_discovery_projection(
@@ -431,28 +475,9 @@ def refresh_core_operation_candidates_after_task(
             ),
             None,
         )
-        source_input_bindings: dict[str, dict[str, object]] = {}
-        if isinstance(source_operation, Mapping) and isinstance(request_inputs, dict):
-            for prerequisite in source_operation.get("prerequisites", ()):
-                if not isinstance(prerequisite, Mapping) or prerequisite.get("kind") != "input":
-                    continue
-                key = str(prerequisite.get("key") or "")
-                asset_types = tuple(
-                    str(value) for value in prerequisite.get("asset_types", ())
-                )
-                value = request_inputs.get(key)
-                if (
-                    key and asset_types and isinstance(value, str)
-                    and value.strip() and len(value) <= 2048
-                    and not any(
-                        marker in key.casefold()
-                        for marker in ("password", "secret", "token", "credential", "authorization")
-                    )
-                ):
-                    source_input_bindings[key] = {
-                        "value": value,
-                        "asset_types": list(asset_types),
-                    }
+        source_input_bindings = _source_input_bindings(
+            source_operation, request_inputs if isinstance(request_inputs, dict) else {}
+        )
 
         refresh_payload: dict[str, object] = {
             "refresh_key": refresh_key,

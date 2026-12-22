@@ -420,3 +420,34 @@ def test_worker_feedback_uses_lineage_checked_normalized_report_when_raw_source_
     assert provenance["raw_source_integrity_verified"] is False
     assert result["payload"]["normalized_report_fallbacks"][0]["report_id"] == "41"
     assert result["payload"]["rejected_report_sources"] == []
+
+
+def test_source_input_bindings_exclude_secrets_and_untyped_values() -> None:
+    from vre.core.operation_feedback import _source_input_bindings
+
+    operation = {
+        "prerequisites": [
+            {"kind": "input", "key": "base_url", "asset_types": ["url"]},
+            {"kind": "input", "key": "source_ref", "asset_types": ["source_repository"]},
+            {"kind": "input", "key": "api_token", "asset_types": ["url"]},
+            {"kind": "input", "key": "untyped_context"},
+        ],
+    }
+    bindings = _source_input_bindings(
+        operation,
+        {
+            "base_url": "https://example.test/api",
+            "source_ref": "https://user:password@example.test/repo",
+            "api_token": "do-not-copy",
+            "untyped_context": "also-do-not-copy",
+        },
+    )
+    assert bindings == {
+        "base_url": {"value": "https://example.test/api", "asset_types": ["url"]},
+    }
+
+    signed = _source_input_bindings(
+        operation,
+        {"base_url": "https://example.test/api?access_token=secret"},
+    )
+    assert signed == {}
