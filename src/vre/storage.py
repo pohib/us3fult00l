@@ -1145,16 +1145,22 @@ def save_report(report: ResearchReport) -> int:
                     if (
                         matched_url is not None
                         and matched_url.scheme.lower() in {"http", "https"}
-                        and matched_url.hostname
                     ):
-                        origin_host = matched_url.hostname
-                        if ":" in origin_host and not origin_host.startswith("["):
-                            origin_host = f"[{origin_host}]"
-                        origin_port = matched_url.port
-                        matched_at_origin = (
-                            f"{matched_url.scheme.lower()}://{origin_host}"
-                            f"{f':{origin_port}' if origin_port is not None else ''}"
-                        )
+                        try:
+                            origin_host = matched_url.hostname
+                            origin_port = matched_url.port
+                        except ValueError:
+                            origin_host, origin_port = None, None
+                        if origin_host:
+                            if ":" in origin_host and not origin_host.startswith("["):
+                                origin_host = f"[{origin_host}]"
+                            port_suffix = (
+                                f":{origin_port}" if origin_port is not None else ""
+                            )
+                            matched_at_origin = (
+                                f"{matched_url.scheme.lower()}://"
+                                f"{origin_host}{port_suffix}"
+                            )
                 finding_reference = {
                     "finding_id": stable_finding_id(finding),
                     "source": finding.source[:128],
