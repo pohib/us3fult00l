@@ -5296,3 +5296,57 @@ def test_tool_profile_api_roundtrips_profiles_and_named_presets(
         json={"options": {"additional_args": '["-iL","targets.txt"]'}},
     )
     assert invalid.status_code == 422
+
+
+
+def test_structured_scanner_metadata_persists_engagement_cwe_hypothesis() -> None:
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("Structured CWE evidence ingestion")
+    engagement = create_engagement(
+        project.project_id,
+        "Cloud configuration assessment",
+        scope_mode="unscoped",
+    )
+    imported = client.post(
+        "/v1/analyze",
+        json={
+            "raw_text": json.dumps({
+                "template-id": "cloud-storage-policy",
+                "info": {
+                    "name": "Cloud storage policy metadata",
+                    "severity": "medium",
+                    "metadata": {
+                        "public_access": True,
+                        "credential": "must-not-be-retained",
+                    },
+                },
+                "host": "storage.example.test",
+                "matched-at": "https://storage.example.test/",
+            }),
+            "format": "nuclei_json",
+            "enrich": False,
+            "store": True,
+            "engagement_id": engagement.engagement_id,
+        },
+    )
+    assert imported.status_code == 200, imported.text
+    assert imported.json()["findings"][0]["raw"]["structured_security_metadata"] == {
+        "template_metadata": {"public_access": True},
+    }
+
+    listing = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/cwe-hypotheses"
+    )
+    assert listing.status_code == 200, listing.text
+    hypotheses = listing.json()["hypotheses"]
+    candidate = next(item for item in hypotheses if item["cwe_id"] == "CWE-732")
+    assert candidate["mapping_source"] == "deterministic"
+    assert candidate["status"] == "proposed"
+    assert candidate["confidence"] == "low"
+    assert candidate["domain"] == "cloud"
+    assert candidate["affected_assets"] == ["host:storage.example.test"]
+    assert candidate["alternative_explanations"]
+    assert candidate["missing_evidence"]
+    assert "public_access" in candidate["rationale"]
+    assert "must-not-be-retained" not in candidate["rationale"]
