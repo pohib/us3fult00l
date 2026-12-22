@@ -151,3 +151,76 @@ def test_preferred_entry_point_uses_asset_specific_alias_priority() -> None:
     assert preferred_entry_point_for_asset(
         "future_asset", ["z", "a"], ["z", "a"]
     ) == "a"
+
+
+
+@pytest.mark.parametrize(
+    ("asset_type", "expected_domain"),
+    [
+        ("mobile", "mobile"),
+        ("mobile_application", "mobile"),
+        ("mobile_device", "mobile"),
+        ("wifi", "wireless"),
+        ("wireless", "wireless"),
+        ("bluetooth", "wireless"),
+        ("wireless_access_point", "wireless"),
+        ("endpoint", "endpoint"),
+        ("linux_host", "endpoint"),
+        ("windows_host", "endpoint"),
+        ("cloud", "cloud"),
+        ("cloud_account", "cloud"),
+        ("cloud_resource", "cloud"),
+        ("container", "containers"),
+        ("container_runtime", "containers"),
+        ("container_image", "container"),
+        ("container_instance", "container"),
+        ("oci_image", "container"),
+        ("database", "database"),
+        ("database_instance", "database"),
+        ("iot", "iot_firmware"),
+        ("iot_device", "iot_firmware"),
+        ("firmware", "iot_firmware"),
+        ("firmware_image", "iot_firmware"),
+        ("network_appliance", "network_appliance"),
+        ("manual", "manual"),
+        ("manual_evidence", "manual"),
+    ],
+)
+def test_asset_classification_recognizes_declared_non_network_domains(
+    asset_type: str, expected_domain: str
+) -> None:
+    from vre.core.classification import classify_asset
+
+    result = classify_asset(
+        asset={
+            "asset_id": f"asset-{asset_type}",
+            "asset_type": asset_type,
+            "canonical_value": f"example-{asset_type}",
+        },
+        engagement_id="engagement-classification-domains",
+        observations=[],
+    )
+
+    domain_claims = [
+        item.value for item in result.claims if item.category == "domain"
+    ]
+    assert expected_domain in domain_claims
+    assert result.status == "insufficient_evidence"
+    assert result.conflicts == []
+
+
+def test_unknown_asset_type_remains_unclassified_instead_of_guessing_domain() -> None:
+    from vre.core.classification import classify_asset
+
+    result = classify_asset(
+        asset={
+            "asset_id": "asset-unrecognized",
+            "asset_type": "future_unknown_kind",
+            "canonical_value": "opaque-reference",
+        },
+        engagement_id="engagement-classification-domains",
+        observations=[],
+    )
+
+    assert not [item for item in result.claims if item.category == "domain"]
+    assert result.status == "insufficient_evidence"
