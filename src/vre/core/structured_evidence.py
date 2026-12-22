@@ -1,6 +1,22 @@
 """Bounded allowlist for structured security metadata imported from scanners."""
 
 
+_SAFE_STRUCTURED_VALUES = frozenset({
+    "true",
+    "false",
+    "0",
+    "1",
+    "enabled",
+    "disabled",
+    "wep",
+    "tkip",
+    "rc4",
+    "des",
+    "public-read",
+    "public-read-write",
+})
+
+
 _STRUCTURED_SECURITY_KEYS = frozenset({
     "certificatevalidationenabled",
     "tlsverificationenabled",
@@ -64,10 +80,14 @@ def extract_structured_security_metadata(value: object) -> dict[str, object]:
                     if character.isalnum()
                 )
                 if normalized_key in _STRUCTURED_SECURITY_KEYS:
-                    if isinstance(child, bool | int | float):
+                    if isinstance(child, bool):
                         result[key_text] = child
-                    elif isinstance(child, str) and child.strip():
-                        result[key_text] = child.strip()[:64]
+                    elif isinstance(child, int | float) and child in {0, 1}:
+                        result[key_text] = int(child)
+                    elif isinstance(child, str):
+                        normalized_value = child.strip().casefold()
+                        if normalized_value in _SAFE_STRUCTURED_VALUES:
+                            result[key_text] = normalized_value
                     continue
                 if isinstance(child, (dict, list)):
                     nested = filter_value(child, depth + 1)
