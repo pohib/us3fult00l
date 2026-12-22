@@ -895,6 +895,44 @@ def build_cwe_follow_up_operation_candidates(
     if not domains:
         domains = ["general"]
 
+    def bounded_strings(key: str) -> list[str]:
+        values = cwe_action.get(key, [])
+        if not isinstance(values, Sequence) or isinstance(values, (str, bytes)):
+            return []
+        return list(dict.fromkeys(
+            value.strip() for value in values
+            if isinstance(value, str) and value.strip()
+        ))[:100]
+
+    raw_asset_resolution = cwe_action.get("asset_resolution")
+    asset_resolution = (
+        dict(raw_asset_resolution)
+        if isinstance(raw_asset_resolution, Mapping)
+        else {"status": "unresolved", "target_binding": False}
+    )
+    source_context = {
+        "action_id": cwe_action.get("action_id"),
+        "cwe_id": cwe_action.get("cwe_id"),
+        "asset_key": cwe_action.get("asset_key"),
+        "finding_ids": bounded_strings("finding_ids"),
+        "source_families": bounded_strings("source_families"),
+        "independent_source_count": cwe_action.get("independent_source_count", 0),
+        "corroboration_state": cwe_action.get("corroboration_state"),
+        "asset_resolution": asset_resolution,
+        "missing_evidence": bounded_strings("missing_evidence"),
+        "contradictory_evidence_refs": bounded_strings(
+            "contradictory_evidence_refs"
+        ),
+        "related_hypotheses": (
+            list(cwe_action.get("related_hypotheses", []))[:100]
+            if isinstance(cwe_action.get("related_hypotheses"), list)
+            else []
+        ),
+        "confirmation_status": "not_confirmed",
+        "target_binding": False,
+        "scope_recheck_required": True,
+    }
+
     operation_ids = list(dict.fromkeys(
         operation_id
         for domain in domains
@@ -929,6 +967,8 @@ def build_cwe_follow_up_operation_candidates(
             "operator_input_requests": plan["operator_input_requests"],
             "suggested_branches": plan["suggested_branches"],
             "expected_evidence": plan["expected_evidence"],
+            "source_context": source_context,
+            "target_binding_required": True,
             "selection_required": True,
             "automatic_task_creation": False,
             "automatic_execution": False,

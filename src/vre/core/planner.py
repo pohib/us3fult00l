@@ -446,28 +446,55 @@ def build_engagement_follow_up_plan(
             missing.extend(["independent evidence from a different source family",
                             "reproducible root-cause evidence on the exact affected asset"])
         material = f"{cwe_id}|{asset_key}|{'|'.join(finding_ids)}"
+        action_id = hashlib.sha256(material.encode("utf-8")).hexdigest()[:20]
+        asset_resolution = _resolve_cwe_asset_context(
+            asset_key, assets, asset_relationships
+        )
+        related_context = [
+            {
+                "hypothesis_id": hypothesis.get("hypothesis_id"),
+                "domain": hypothesis.get("domain"),
+                "status": hypothesis.get("status"),
+                "confidence": hypothesis.get("confidence"),
+                "evidence_refs": list(hypothesis.get("evidence_refs", []))[:100],
+                "missing_evidence": list(hypothesis.get("missing_evidence", []))[:100],
+                "validation_guidance": list(
+                    hypothesis.get("validation_guidance", [])
+                )[:100],
+                "preconditions": list(hypothesis.get("preconditions", []))[:100],
+                "alternative_explanations": list(
+                    hypothesis.get("alternative_explanations", [])
+                )[:100],
+            }
+            for hypothesis in related
+        ]
+        unique_missing = list(dict.fromkeys(missing))
+        cwe_action_context = {
+            "action_id": action_id,
+            "cwe_id": cwe_id,
+            "asset_key": asset_key,
+            "finding_ids": finding_ids,
+            "source_families": sources,
+            "independent_source_count": independent_count,
+            "corroboration_state": state,
+            "domains": domains,
+            "related_hypotheses": related_context,
+            "asset_resolution": asset_resolution,
+            "missing_evidence": unique_missing,
+            "contradictory_evidence_refs": contradictions,
+        }
         cwe_actions.append({
-            "action_id": hashlib.sha256(material.encode("utf-8")).hexdigest()[:20],
+            "action_id": action_id,
             "cwe_id": cwe_id, "asset_key": asset_key, "finding_ids": finding_ids,
             "source_families": sources, "independent_source_count": independent_count,
             "corroboration_state": state,
             "domains": domains,
-            "related_hypotheses": [
-                {
-                    "hypothesis_id": hypothesis.get("hypothesis_id"),
-                    "domain": hypothesis.get("domain"),
-                    "status": hypothesis.get("status"),
-                    "confidence": hypothesis.get("confidence"),
-                }
-                for hypothesis in related
-            ],
+            "related_hypotheses": related_context,
             "operation_candidates": build_cwe_follow_up_operation_candidates(
                 engagement=engagement,
-                cwe_action={"domains": domains},
+                cwe_action=cwe_action_context,
             ),
-            "asset_resolution": _resolve_cwe_asset_context(
-                asset_key, assets, asset_relationships
-            ),
+            "asset_resolution": asset_resolution,
             "scope_context": {
                 "mode": engagement.get("scope_mode"),
                 "checked_during_read_only_planning": False,
