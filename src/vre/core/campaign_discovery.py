@@ -783,6 +783,9 @@ def build_worker_feedback_candidates(
                     "task_id": branch_handoff.get("task_id"),
                     "task_status": branch_handoff.get("task_status"),
                     "task_attempt": branch_handoff.get("task_attempt"),
+                    "error_text": (
+                        str(branch_handoff.get("error_text") or "")[:1000] or None
+                    ),
                     "tool_id": branch_handoff.get("tool_id"),
                     "target": branch_handoff.get("target"),
                     "artifact_count": branch_handoff.get("artifact_count"),

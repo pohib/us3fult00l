@@ -1047,8 +1047,9 @@ def test_worker_feedback_branch_has_independent_resolvable_lineage() -> None:
         "operation_id": "source.sbom_import",
         "entry_point": branch_entry,
         "task_id": "branch-follow-up-task",
-        "task_status": "awaiting_operator",
-        "task_attempt": 1,
+        "task_status": "failed",
+        "task_attempt": 2,
+        "error_text": "Worker exited with a non-zero status.",
     }
     resumed_actions = build_worker_feedback_candidates(
         engagement_id=ENGAGEMENT,
@@ -1060,7 +1061,11 @@ def test_worker_feedback_branch_has_independent_resolvable_lineage() -> None:
         item for item in resumed_actions if item["kind"] == "worker_feedback_branch"
     )
     assert resumed_branch["handoff"]["handoff_id"] == "branch-handoff"
-    assert resumed_branch["lifecycle_status"] == "awaiting_operator"
+    assert resumed_branch["handoff"]["task_attempt"] == 2
+    assert resumed_branch["handoff"]["error_text"] == (
+        "Worker exited with a non-zero status."
+    )
+    assert resumed_branch["lifecycle_status"] == "failed"
 
     with pytest.raises(ValueError, match="branch is no longer present"):
         resolve_worker_feedback_candidate(
