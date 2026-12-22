@@ -5353,3 +5353,21 @@ def test_structured_scanner_metadata_persists_engagement_cwe_hypothesis() -> Non
     assert candidate["missing_evidence"]
     assert "public_access" in candidate["rationale"]
     assert "must-not-be-retained" not in candidate["rationale"]
+
+    follow_up = client.get(
+        f"/v1/engagements/{engagement.engagement_id}/follow-up-plan"
+    )
+    assert follow_up.status_code == 200, follow_up.text
+    action = next(
+        item for item in follow_up.json()["cwe_follow_up_actions"]
+        if item["cwe_id"] == "CWE-732"
+    )
+    assert action["domains"] == ["cloud"]
+    assert action["related_hypotheses"]
+    assert action["related_hypotheses"][0]["domain"] == "cloud"
+    candidates = {
+        item["operation_id"]: item for item in action["operation_candidates"]
+    }
+    assert "vulnerability.finding_review" in candidates
+    assert candidates["vulnerability.finding_review"]["automatic_execution"] is False
+    assert action["automatic_task_creation"] is False

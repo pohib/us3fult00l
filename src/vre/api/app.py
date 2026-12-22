@@ -1032,7 +1032,11 @@ def engagement_follow_up_plan_endpoint(engagement_id: str) -> dict[str, object]:
         source_recommendations.extend(
             item.model_dump(mode="json") for item in report.recommendations
         )
-    findings = [item.finding for item in get_engagement_findings(engagement_id)]
+    finding_records = get_engagement_findings(engagement_id)
+    findings = [
+        item.finding.model_copy(update={"finding_id": item.finding_id})
+        for item in finding_records
+    ]
     cwe_correlations = [
         {
             "cwe_id": item.cwe_id, "asset_key": item.asset_key,
