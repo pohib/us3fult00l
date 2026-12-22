@@ -27,7 +27,6 @@ _ASSET_DOMAINS: dict[str, str] = {
     "url": "web_api",
     "application": "web_api",
     "host": "endpoint",
-    "device": "endpoint",
     "cloud_resource": "cloud",
     "software_component": "software_supply_chain",
     "sbom_document": "software_supply_chain",
@@ -71,6 +70,24 @@ _ASSET_DOMAINS: dict[str, str] = {
 
 # The matching vocabulary is intentionally conservative: generic ports and
 # ambiguous service labels do not establish a product or platform.
+_SUPPORTED_OBSERVATION_DOMAINS = frozenset({
+    "network",
+    "web_api",
+    "endpoint",
+    "cloud",
+    "containers",
+    "container",
+    "kubernetes",
+    "database",
+    "mobile",
+    "wireless",
+    "iot_firmware",
+    "network_appliance",
+    "software_supply_chain",
+    "manual",
+})
+
+
 _SERVICE_RULES: tuple[tuple[str, tuple[str, ...], str, str], ...] = (
     ("nginx", ("nginx",), "web_server", "web_api"),
     ("apache_http_server", ("apache httpd", "apache/"), "web_server", "web_api"),
@@ -306,6 +323,22 @@ def classify_asset(
         details = record.get("details")
         if not isinstance(details, Mapping):
             continue
+        observed_domain = details.get("asset_domain")
+        if (
+            asset_domain is None
+            and isinstance(observed_domain, str)
+            and observed_domain in _SUPPORTED_OBSERVATION_DOMAINS
+        ):
+            emit(
+                record,
+                category="domain",
+                value=observed_domain,
+                rule_id="inventory.explicit_asset_domain",
+                evidence={
+                    "field": "asset_domain",
+                    "value": observed_domain,
+                },
+            )
         host = details.get("host")
         if isinstance(host, Mapping):
             os_matches = host.get("os_matches", [])

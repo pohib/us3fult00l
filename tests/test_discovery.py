@@ -224,3 +224,81 @@ def test_unknown_asset_type_remains_unclassified_instead_of_guessing_domain() ->
 
     assert not [item for item in result.claims if item.category == "domain"]
     assert result.status == "insufficient_evidence"
+
+
+
+@pytest.mark.parametrize(
+    "asset_domain",
+    [
+        "network",
+        "web_api",
+        "endpoint",
+        "cloud",
+        "containers",
+        "kubernetes",
+        "database",
+        "mobile",
+        "wireless",
+        "iot_firmware",
+        "network_appliance",
+        "software_supply_chain",
+        "manual",
+    ],
+)
+def test_generic_asset_uses_explicit_provenance_bound_domain_metadata(
+    asset_domain: str,
+) -> None:
+    from vre.core.classification import classify_asset
+
+    observation = {
+        "observation_id": "observation-domain-hint",
+        "engagement_id": "engagement-domain-hint",
+        "asset_id": "asset-generic-device",
+        "source": "operator_inventory",
+        "source_ref": "inventory:asset-domain",
+        "confidence": "medium",
+        "observed_at": "2026-12-22T10:00:00+00:00",
+        "details": {"asset_domain": asset_domain},
+    }
+    result = classify_asset(
+        asset={
+            "asset_id": "asset-generic-device",
+            "asset_type": "device",
+            "canonical_value": "operator-device-1",
+        },
+        engagement_id="engagement-domain-hint",
+        observations=[observation],
+    )
+
+    claim = next(
+        item for item in result.claims
+        if item.category == "domain" and item.rule_id == "inventory.explicit_asset_domain"
+    )
+    assert claim.value == asset_domain
+    assert claim.confidence == "medium"
+    assert claim.source_ref == "inventory:asset-domain"
+    assert claim.observation_id == "observation-domain-hint"
+
+
+def test_generic_asset_rejects_unrecognized_domain_metadata() -> None:
+    from vre.core.classification import classify_asset
+
+    result = classify_asset(
+        asset={
+            "asset_id": "asset-generic-device",
+            "asset_type": "device",
+            "canonical_value": "operator-device-1",
+        },
+        engagement_id="engagement-domain-hint",
+        observations=[{
+            "observation_id": "observation-unknown-domain",
+            "engagement_id": "engagement-domain-hint",
+            "asset_id": "asset-generic-device",
+            "source": "operator_inventory",
+            "source_ref": "inventory:asset-domain",
+            "confidence": "high",
+            "details": {"asset_domain": "made_up_domain"},
+        }],
+    )
+
+    assert not [item for item in result.claims if item.category == "domain"]
