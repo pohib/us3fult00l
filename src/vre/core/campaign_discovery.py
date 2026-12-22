@@ -31,6 +31,15 @@ def _stable_id(*parts: str) -> str:
     return hashlib.sha256(material.encode("utf-8")).hexdigest()[:24]
 
 
+def _worker_feedback_branch_key(
+    parent_candidate_key: str, branch_type: str, operation_id: str, entry_point: str
+) -> str:
+    """Give a derived branch its own durable identity without reusing its parent key."""
+    return "branch:" + _stable_id(
+        parent_candidate_key, branch_type, operation_id, entry_point
+    )
+
+
 def _context_key(context: Mapping[str, Any]) -> str:
     serialized = json.dumps(
         dict(context),
@@ -92,7 +101,7 @@ def resolve_worker_feedback_candidate(
     entry_point: str,
     events: Sequence[Mapping[str, object]],
 ) -> dict[str, object]:
-    """Resolve a candidate only from the latest successful source Task attempt."""
+    """Resolve a current Worker candidate or one of its explicitly suggested branches."""
     if (
         not engagement_id
         or not source_task_id
@@ -125,13 +134,71 @@ def resolve_worker_feedback_candidate(
 
     payload = source_event["payload"]
     candidates = payload.get("candidates")
-    if not isinstance(candidates, list) or not any(
-        isinstance(candidate, Mapping)
-        and candidate.get("candidate_key") == candidate_key
-        and candidate.get("operation_id") == operation_id
-        and candidate.get("entry_point") == entry_point
-        for candidate in candidates
-    ):
+    if not isinstance(candidates, list):
+        raise ValueError("Worker feedback candidate snapshot is invalid.")
+
+    parent_candidate: Mapping[str, object] | None = None
+    branch_type: str | None = None
+    exact_candidate = next(
+        (
+            candidate for candidate in candidates
+            if isinstance(candidate, Mapping)
+            and candidate.get("candidate_key") == candidate_key
+            and candidate.get("operation_id") == operation_id
+            and candidate.get("entry_point") == entry_point
+        ),
+        None,
+    )
+    if exact_candidate is None and candidate_key.startswith("branch:"):
+        operations = {
+            str(item.get("operation_id")): item for item in list_core_operations()
+            if item.get("operation_id")
+        }
+        for candidate in candidates:
+            if not isinstance(candidate, Mapping):
+                continue
+            parent_key = str(candidate.get("candidate_key") or "")
+            if not parent_key:
+                continue
+            branches: list[tuple[str, Mapping[str, object]]] = []
+            for branch in candidate.get("suggested_branches", []):
+                if not isinstance(branch, Mapping):
+                    continue
+                operation_data = branch.get("operation")
+                if isinstance(operation_data, Mapping):
+                    branches.append((
+                        str(branch.get("branch_type") or "backward"), operation_data
+                    ))
+            for branch in candidate.get("forward_candidates", []):
+                if isinstance(branch, Mapping):
+                    branches.append(("forward", branch))
+            for candidate_branch_type, branch_data in branches:
+                branch_operation_id = str(branch_data.get("operation_id") or "")
+                branch_operation = operations.get(branch_operation_id)
+                if branch_operation_id != operation_id or branch_operation is None:
+                    continue
+                declared = tuple(
+                    str(value) for value in branch_operation.get("entry_points", ())
+                )
+                parent_entry = str(candidate.get("entry_point") or "")
+                resolved_entry = (
+                    parent_entry if parent_entry in declared
+                    else next((value for value in declared if value != "*"), "campaign_context")
+                )
+                expected_key = _worker_feedback_branch_key(
+                    parent_key, candidate_branch_type, operation_id, resolved_entry
+                )
+                if expected_key == candidate_key and resolved_entry == entry_point:
+                    parent_candidate = candidate
+                    branch_type = candidate_branch_type
+                    break
+            if parent_candidate is not None:
+                break
+        if parent_candidate is None:
+            raise ValueError(
+                "Worker feedback branch is no longer present in the latest snapshot."
+            )
+    elif exact_candidate is None:
         raise ValueError(
             "Worker feedback candidate is no longer present in the latest snapshot."
         )
@@ -147,13 +214,21 @@ def resolve_worker_feedback_candidate(
     ):
         raise ValueError("Worker feedback source Core plan reference is invalid.")
 
-    return {
+    result: dict[str, object] = {
         "source_task_id": source_task_id,
         "source_attempt": source_attempt,
         "source_plan_id": source_plan_id,
         "source_plan_sha256": source_plan_sha256,
         "candidate_key": candidate_key,
     }
+    if parent_candidate is not None:
+        result.update({
+            "parent_candidate_key": str(parent_candidate.get("candidate_key") or ""),
+            "branch_type": branch_type,
+            "branch_operation_id": operation_id,
+            "branch_entry_point": entry_point,
+        })
+    return result
 
 
 def _asset_evidence_refs(node: Any) -> list[str]:
@@ -637,10 +712,45 @@ def build_worker_feedback_candidates(
                 branch_type,
                 branch_operation_id,
             )
-            # A planner branch is derived from its parent recommendation; it is not
-            # an independently refreshed Worker candidate. Reusing the parent's
-            # candidate key would let a handoff for another operation appear here.
-            # Only top-level Worker candidates can own durable handoff lineage.
+            parent_candidate_key = str(feedback.get("candidate_key") or "")
+            branch_candidate_key = _worker_feedback_branch_key(
+                parent_candidate_key, branch_type, branch_operation_id, branch_entry_point
+            )
+            branch_feedback = {
+                **feedback,
+                "candidate_key": branch_candidate_key,
+                "parent_candidate_key": parent_candidate_key,
+                "branch_type": branch_type,
+                "branch_operation_id": branch_operation_id,
+                "branch_entry_point": branch_entry_point,
+            }
+            branch_handoff = handoffs_by_candidate.get(
+                (
+                    str(feedback.get("source_task_id") or ""),
+                    feedback.get("source_attempt"),
+                    branch_candidate_key,
+                    branch_operation_id,
+                    branch_entry_point,
+                )
+            )
+            branch_handoff_projection = (
+                {
+                    "handoff_id": branch_handoff.get("handoff_id"),
+                    "plan_id": branch_handoff.get("plan_id"),
+                    "task_id": branch_handoff.get("task_id"),
+                    "task_status": branch_handoff.get("task_status"),
+                    "task_attempt": branch_handoff.get("task_attempt"),
+                    "tool_id": branch_handoff.get("tool_id"),
+                    "target": branch_handoff.get("target"),
+                    "artifact_count": branch_handoff.get("artifact_count"),
+                    "resume_supported": branch_handoff.get("resume_supported") is True,
+                    "created_at": branch_handoff.get("created_at"),
+                    "updated_at": branch_handoff.get("updated_at"),
+                }
+                if branch_handoff is not None else None
+            )
+            # Branch actions use a deterministic identity derived from their parent
+            # candidate and exact branch operation/entry point.
             branch_actions[branch_action_id] = {
                 **parent,
                 "action_id": branch_action_id,
@@ -648,8 +758,11 @@ def build_worker_feedback_candidates(
                 "parent_operation_id": parent_operation_id,
                 "branch_type": branch_type,
                 "operation_id": branch_operation_id,
-                "handoff": None,
-                "lifecycle_status": "not_handed_off",
+                "handoff": branch_handoff_projection,
+                "lifecycle_status": (
+                    str(branch_handoff.get("task_status"))
+                    if branch_handoff is not None else "not_handed_off"
+                ),
                 "title": f"{branch_type.title()} branch: "
                          f"{branch_operation.get('title') or branch_operation_id}",
                 "domain": branch_operation.get("domain"),
