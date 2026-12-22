@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from vre.core.models import Finding
+from vre.core.structured_evidence import extract_structured_security_metadata
 
 _CWE_ID_RE = re.compile(r"^CWE-(\d+)$", re.IGNORECASE)
 _CWE_VERSION_RE = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
@@ -1040,38 +1041,10 @@ _STRUCTURED_EVIDENCE_PATTERNS: dict[str, tuple[re.Pattern[str], ...]] = {
     ),
 }
 
-_STRUCTURED_EVIDENCE_KEYS = frozenset({
-    "certificatevalidationenabled",
-    "tlsverificationenabled",
-    "hostnameverificationenabled",
-    "databasetlsenabled",
-    "databasesslenabled",
-    "dbtlsenabled",
-    "dbsslenabled",
-    "wirelesssecurity",
-    "wifisecurity",
-    "wificipher",
-    "wpacipher",
-    "containerprivileged",
-    "privilegedcontainer",
-    "privileged",
-    "allowprivilegeescalation",
-    "publicaccess",
-    "publiclyaccessible",
-    "anonymousaccess",
-    "allowpublicaccess",
-    "defaultcredentials",
-    "usesdefaultcredentials",
-    "factorycredentialsenabled",
-    "androidexported",
-    "exportedcomponent",
-    "managementauthenticationrequired",
-    "apiauthenticationrequired",
-})
-
 
 def _structured_evidence_fields(raw: dict[str, object]) -> dict[str, str]:
     """Extract bounded, allowlisted scalar metadata without copying secret values."""
+    raw = extract_structured_security_metadata(raw)
     extracted: dict[str, str] = {}
     visited = 0
 
@@ -1087,7 +1060,7 @@ def _structured_evidence_fields(raw: dict[str, object]) -> dict[str, str]:
                 key_text = str(key)[:96]
                 normalized_key = re.sub(r"[^a-z0-9]", "", key_text.casefold())
                 path = f"{prefix}.{key_text}" if prefix else key_text
-                if normalized_key in _STRUCTURED_EVIDENCE_KEYS:
+                if normalized_key:
                     if isinstance(child, bool):
                         scalar = str(child).lower()
                     elif isinstance(child, (str, int, float)):
