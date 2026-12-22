@@ -760,3 +760,48 @@ def test_worker_feedback_uses_joined_current_task_attempt_when_snapshot_is_omitt
         engagement_id=ENGAGEMENT,
         events=[event],
     ) == []
+
+
+
+@pytest.mark.parametrize(
+    ("asset_type", "expected_domain"),
+    [
+        ("mobile_application", "mobile"),
+        ("wifi", "wireless"),
+        ("bluetooth", "wireless"),
+        ("cloud_resource", "cloud"),
+        ("container_image", "container"),
+        ("database_instance", "database"),
+        ("firmware_image", "iot_firmware"),
+        ("network_appliance", "network_appliance"),
+    ],
+)
+def test_campaign_discovery_distinguishes_known_domain_from_missing_operation(
+    asset_type: str, expected_domain: str
+) -> None:
+    asset_id = f"asset-{asset_type}"
+    result = build_campaign_discovery_snapshot(
+        engagement={
+            "engagement_id": ENGAGEMENT,
+            "assessment_profile": "black_box",
+            "operating_mode": "manual",
+            "execution_impact_profile": "passive",
+            "scope_mode": "scoped",
+        },
+        assets=[_asset(asset_id, asset_type, f"sample-{asset_type}")],
+        observations=[],
+        relationships=[],
+        registry=(),
+    )
+
+    node = result["attack_surface"]["nodes"][0]
+    coverage = result["coverage"][0]
+    assert node["domain"] == expected_domain
+    assert node["classification_status"] == "insufficient_evidence"
+    assert coverage["gap_type"] == "no_registered_operation_for_entry_point"
+    assert coverage["status"] == "not_assessed"
+    assert coverage["missing_evidence"] == [
+        "select a supported operation or import additional domain-specific evidence"
+    ]
+    assert result["summary"]["unknown_asset_count"] == 0
+    assert result["summary"]["unsupported_asset_count"] == 1
