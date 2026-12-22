@@ -5385,7 +5385,7 @@ def test_structured_scanner_metadata_persists_engagement_cwe_hypothesis() -> Non
         action["related_hypotheses"][0]["hypothesis_id"]
     )
     assert candidate_context["missing_evidence"]
-    assert candidate_context["asset_resolution"]["status"] == "resolved"
+    assert candidate_context["asset_resolution"]["status"] == "not_in_inventory"
     assert candidate_context["target_binding"] is False
     assert candidate_context["scope_recheck_required"] is True
     assert candidates["vulnerability.finding_review"]["target_binding_required"] is True
