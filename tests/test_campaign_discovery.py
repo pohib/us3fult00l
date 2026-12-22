@@ -452,6 +452,12 @@ def test_worker_feedback_branches_are_replanned_against_current_evidence() -> No
             "source_plan_id": "plan-00000000-0000-0000-0000-000000000099",
             "source_plan_sha256": "c" * 64,
             "status": "completed",
+            "source_input_bindings": {
+                "source_ref": {
+                    "value": "sbom://engagement/components",
+                    "asset_types": ["sbom_document"],
+                },
+            },
             "candidates": [{
                 "candidate_key": "source-follow-up",
                 "operation_id": "source.dependency_review",
@@ -524,6 +530,7 @@ def test_worker_feedback_branches_are_replanned_against_current_evidence() -> No
             "phase": "vulnerability_research",
         }]
     )
+    assert branch["inputs"]["source_ref"] == "sbom://engagement/components"
     assert branch["planner_status"] == expected_branch["status"]
     assert branch["missing_prerequisites"] == expected_branch["missing_prerequisites"]
     assert branch["verified_evidence"] == expected_branch["plan"]["verified_evidence"]

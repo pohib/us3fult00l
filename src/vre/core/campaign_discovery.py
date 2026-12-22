@@ -575,6 +575,11 @@ def build_worker_feedback_candidates(
                     "source_attempt": source_attempt,
                     "source_plan_id": source_plan_id,
                     "source_plan_sha256": source_plan_sha256,
+                    "source_input_bindings": (
+                        dict(payload.get("source_input_bindings", {}))
+                        if isinstance(payload.get("source_input_bindings"), Mapping)
+                        else {}
+                    ),
                 },
                 "handoff": handoff_projection,
                 "lifecycle_status": (
