@@ -6653,6 +6653,11 @@ class OperatorWorkspaceApp(App[None]):
         if option is None:
             return
         saved = self._tool_profile_draft.get(key, option.default)
+        workflow_mode = (
+            "operator-supplied evidence only"
+            if action.get("operator_evidence_only")
+            else "Core operation"
+        )
         details = (
             f"{option.flag} · {option.key}\n{self._tr(option.description)}\n"
             f"{self._tr('Default')}: {option.default!r} · "
@@ -10714,8 +10719,7 @@ class OperatorWorkspaceApp(App[None]):
             f"{subject_line}\n"
             f"{self._tr('Stage')}: {action.get('phase')}\n"
             f"{self._tr('Reason')}: {action.get('reason')}\n"
-            f"{self._tr('Workflow mode')}: "
-            f"{self._tr('operator-supplied evidence only') if action.get('operator_evidence_only') else self._tr('Core operation')}\n"
+            f"{self._tr('Workflow mode')}: {self._tr(workflow_mode)}\n"
             f"{self._tr('Operation summary')}: {action.get('summary') or '—'}\n"
             f"{self._tr('Entry points')}: {', '.join(map(str, matched)) or '—'}\n"
             f"{self._tr('Planner')}: "

@@ -894,6 +894,9 @@ def generate_follow_up_recommendations(
         for protocol, top_ports in (("tcp", 1000), ("udp", 20)):
             if protocol in observed_protocols:
                 continue
+            if not host_services and protocol == "tcp":
+                # Preserve the established no-fingerprint TCP command profile below.
+                continue
             objective = (
                 "Establish common TCP service coverage"
                 if protocol == "tcp"

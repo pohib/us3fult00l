@@ -1111,7 +1111,8 @@ def test_campaign_discovery_projects_cross_domain_operations_and_provider_branch
         ("asset-cloud", "cloud.evidence_intake", "cloud.identity_policy_review"),
         ("asset-database", "database.evidence_intake", "database.access_control_review"),
         ("asset-firmware", "iot.evidence_intake", "iot.firmware_security_review"),
-        ("asset-appliance", "network_appliance.evidence_intake", "network_appliance.management_review"),
+        ("asset-appliance", "network_appliance.evidence_intake",
+         "network_appliance.management_review"),
     ]
     for asset_id, intake_id, review_id in pairs:
         intake = actions[(asset_id, intake_id)]

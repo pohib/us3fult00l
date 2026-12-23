@@ -253,9 +253,11 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         "wireless.evidence_intake",
         (
             ("wireless.observations", "Timestamped observations and protocol identifiers."),
-            ("wireless.security_configuration", "Observed authentication and encryption configuration."),
+            ("wireless.security_configuration",
+             "Observed authentication and encryption configuration."),
         ),
-        ("wireless.authentication_controls", "wireless.encryption_assessment", "wireless.coverage_gaps"),
+        ("wireless.authentication_controls", "wireless.encryption_assessment",
+         "wireless.coverage_gaps"),
         "Assess supplied wireless evidence; unobserved channels and clients remain unknown.",
     ),
     _manual_intake_operation(
@@ -275,9 +277,11 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         ("endpoint", "host", "linux_host", "windows_host"), "endpoint.evidence_intake",
         (
             ("endpoint.os_inventory", "OS edition, release/build, and host identity evidence."),
-            ("endpoint.security_controls", "Local security policy, service, and privilege configuration."),
+            ("endpoint.security_controls",
+             "Local security policy, service, and privilege configuration."),
         ),
-        ("endpoint.privilege_boundaries", "endpoint.security_misconfigurations", "endpoint.validation_gaps"),
+        ("endpoint.privilege_boundaries", "endpoint.security_misconfigurations",
+         "endpoint.validation_gaps"),
         "Review privilege boundaries; candidate paths remain hypotheses.",
     ),
     _manual_intake_operation(
@@ -363,7 +367,8 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         ("network_appliance",), "network_appliance.evidence_intake",
         (
             ("appliance.configuration", "Configuration snapshot with device/version provenance."),
-            ("appliance.management_plane", "Management interfaces and access-control configuration."),
+            ("appliance.management_plane",
+             "Management interfaces and access-control configuration."),
         ),
         ("appliance.management_exposure", "appliance.access_controls", "appliance.validation_gaps"),
         "Review management-plane controls; configured interfaces do not prove reachability.",
