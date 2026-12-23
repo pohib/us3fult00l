@@ -4388,7 +4388,7 @@ def test_task_queue_overview_reports_exact_status_tool_and_expired_lease_counts(
             third_party=False,
         )
 
-    new_task("queue-waiting", "nmap")
+    waiting = new_task("queue-waiting", "nmap")
     queued = new_task("queue-queued", "nmap")
     blocked = new_task("queue-blocked", "httpx")
     running = new_task("queue-running", "nmap")
