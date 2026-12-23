@@ -129,6 +129,7 @@ def _refresh_discovery_projection(
             ),
             stage_progress=list_engagement_stage_progress(engagement_id),
         )
+        snapshot.setdefault("engagement_id", engagement_id)
         from vre.core.discovery_service import refresh_campaign_discovery_snapshot
 
         persisted = refresh_campaign_discovery_snapshot(
@@ -547,6 +548,7 @@ def refresh_core_operation_candidates_after_task(
             "automatic_execution": False,
         }
         discovery_refresh = _refresh_discovery_projection(
+            engagement=engagement,
             engagement_id=engagement_id,
             inputs_by_operation=inputs_by_operation,
             verified_evidence=verified_evidence,

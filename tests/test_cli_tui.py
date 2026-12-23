@@ -3466,7 +3466,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "tasks": {"create", "list", "show", "transition", "events", "artifacts"},
         "paths": {"create", "list", "show", "evaluate"},
         "graph": {"show"},
-        "discovery": {"show"},
+        "discovery": {"show", "refresh", "history", "diff"},
         "evidence": {"add", "list"},
         "scope": {"set", "show", "history", "evaluate", "decisions"},
         "recon": {"start"},
