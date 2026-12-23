@@ -6284,3 +6284,73 @@ def test_tui_worker_completion_refreshes_campaign_discovery(tmp_path) -> None:
             assert calls == ["tasks", "discovery"]
 
     asyncio.run(scenario())
+
+
+def test_textual_task_retry_requires_explicit_acknowledgement_and_reason() -> None:
+    async def scenario() -> None:
+        from vre.core.tasks import TaskStatus
+
+        engagement = SimpleNamespace(
+            engagement_id="retry-engagement", name="Retry campaign", status="active"
+        )
+        project = SimpleNamespace(
+            project_id="retry-project", name="Retry project", status="active",
+            description="",
+        )
+        context = _ContextService(projects={"retry-project": project})
+        context.engagements["retry-engagement"] = engagement
+        context.project = project
+        context.engagement = engagement
+        task = SimpleNamespace(
+            task_id="retry-task",
+            engagement_id="retry-engagement",
+            task_type="network_discovery",
+            target="198.51.100.93",
+            status=TaskStatus.FAILED,
+            tool_id="nmap",
+            action="active_scanning",
+            attempt=1,
+            created_by="operator",
+            input={"profile": "quick_tcp"},
+            worker_id=None,
+            lease_expires_at=None,
+            heartbeat_at=None,
+            error="Worker lease expired; execution outcome is uncertain.",
+            started_at="2026-12-24T00:00:00Z",
+            finished_at="2026-12-24T00:01:00Z",
+            updated_at="2026-12-24T00:01:00Z",
+            result=None,
+        )
+        calls = []
+        app = OperatorWorkspaceApp(context_service=context)
+        app.task_loader = lambda _engagement_id, *, limit: [task]
+        app.task_queue_overview_loader = lambda _engagement_id: {
+            "counts": {"failed": 1}, "queue_depth": 0, "running": 0,
+            "expired_leases": 0, "total_tasks": 1,
+        }
+        app.task_getter = lambda task_id: task if task_id == "retry-task" else None
+        app.task_events_loader = lambda _task_id, *, limit: []
+        app.task_artifacts_loader = lambda _task_id: []
+        app.task_transition = lambda task_id, action, **kwargs: calls.append(
+            (task_id, action, kwargs)
+        )
+        async with app.run_test(size=(140, 60)) as pilot:
+            await pilot.click("#nav-tasks")
+            await pilot.pause()
+            app.query_one("#tasks-action", Select).value = "retry"
+            app.query_one("#tasks-retry-reason", Input).value = (
+                "Reviewed uncertain outcome and approved a deliberate retry."
+            )
+            await pilot.click("#tasks-apply")
+            await pilot.pause()
+            assert calls == []
+            assert "acknowledgement" in str(app.query_one("#notice", Static).render()).lower()
+            app.query_one("#tasks-retry-acknowledge").value = True
+            await pilot.click("#tasks-apply")
+            await pilot.pause()
+            assert len(calls) == 1
+            assert calls[0][1].value == "retry"
+            assert calls[0][2]["retry_acknowledged"] is True
+            assert "Reviewed uncertain outcome" in calls[0][2]["retry_reason"]
+
+    asyncio.run(scenario())
