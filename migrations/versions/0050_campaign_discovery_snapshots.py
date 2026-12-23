@@ -6,7 +6,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "0050_campaign_discovery_snapshots"
+revision = "0050_discovery_snapshots"
 down_revision = "0049_core_handoff_backfill"
 branch_labels = None
 depends_on = None
