@@ -4464,3 +4464,4 @@ def test_task_retry_requires_acknowledgement_reason_and_active_engagement():
     assert retry_event.payload["acknowledge_uncertain"] is True
     assert retry_event.payload["retry_reason"].startswith("Reviewed timeout")
     assert retry_event.payload["previous_attempt"] == 1
+    transition_task_record(task.task_id, TaskAction.CANCEL, actor="operator")

@@ -1012,6 +1012,13 @@ def test_cli_creates_and_transitions_persistent_tasks(capsys) -> None:
     assert retried["status"] == "queued"
     assert retried["started_at"] is None
 
+    run([
+        "tasks", "transition", task["task_id"],
+        "--action", "cancel", "--actor", "cli-test-operator",
+    ])
+    cancelled = json.loads(capsys.readouterr().out)
+    assert cancelled["status"] == "cancelled"
+
 
 
 def test_cli_lists_and_downloads_task_artifacts(capsys, tmp_path) -> None:

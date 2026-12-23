@@ -5706,3 +5706,10 @@ def test_task_retry_api_requires_review_acknowledgement_and_reason() -> None:
     retry_event = events[-1]
     assert retry_event["payload"]["acknowledge_uncertain"] is True
     assert retry_event["payload"]["previous_attempt"] == 1
+
+    cancelled = client.post(
+        f"/v1/tasks/{task_id}/transition",
+        json={"action": "cancel", "actor": "api-test-operator"},
+    )
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
