@@ -1,15 +1,15 @@
 """Index the stable Core handoff history cursor.
 
-Revision ID: 0050_core_handoff_cursor_index
-Revises: 0049_core_handoff_backfill
+Revision ID: 0051_core_handoff_cursor_index
+Revises: 0050_discovery_snapshots
 """
 from __future__ import annotations
 
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0050_core_handoff_cursor_index"
-down_revision = "0049_core_handoff_backfill"
+revision = "0051_core_handoff_cursor_index"
+down_revision = "0050_discovery_snapshots"
 branch_labels = None
 depends_on = None
 
