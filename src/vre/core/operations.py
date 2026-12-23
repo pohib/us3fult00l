@@ -167,6 +167,178 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
             "findings remain unconfirmed until independently validated."
         ),
     ),
+
+    # Operator-supplied domain evidence workflows. These are Core planning
+    # contracts, not claims of parsers, provider connections, or executable adapters.
+    CoreOperation(
+        operation_id="mobile.evidence_intake", title="Review supplied mobile application evidence",
+        domain="mobile", phase="external_reconnaissance",
+        entry_points=("mobile_package", "mobile_device"),
+        prerequisites=(
+            OperationPrerequisite("input", "asset_ref", "Exact mobile application/device asset reference.", asset_types=("mobile_application", "mobile_device", "mobile")),
+            OperationPrerequisite("input", "evidence_ref", "Operator-supplied package, manifest, or assessment export reference."),
+        ),
+        expected_evidence=("mobile.application_metadata", "mobile.permissions", "mobile.components"),
+        summary="Organize supplied mobile evidence; no device interaction, installation, or extraction is initiated.",
+    ),
+    CoreOperation(
+        operation_id="mobile.application_surface_review", title="Review mobile component and entry-point exposure",
+        domain="mobile", phase="vulnerability_research",
+        entry_points=("mobile_package", "mobile_device"),
+        prerequisites=(
+            OperationPrerequisite("input", "asset_ref", "The mobile asset represented by the evidence.", asset_types=("mobile_application", "mobile_device", "mobile")),
+            OperationPrerequisite("evidence", "mobile.application_metadata", "Normalized package identity, components, and manifest metadata.", ("mobile.evidence_intake",)),
+            OperationPrerequisite("evidence", "mobile.permissions", "Declared permissions and exported component metadata.", ("mobile.evidence_intake",)),
+        ),
+        assessment_profiles=("gray_box", "white_box", "hybrid"),
+        expected_evidence=("mobile.deep_links", "mobile.exported_components", "mobile.security_controls"),
+        summary="Review exported components, deep links, permissions, and application boundaries; no exploit execution occurs.",
+    ),
+    CoreOperation(
+        operation_id="wireless.evidence_intake", title="Review supplied wireless capture and inventory evidence",
+        domain="wireless", phase="external_reconnaissance",
+        entry_points=("wifi_capture", "bluetooth_capture", "wireless_inventory"),
+        prerequisites=(
+            OperationPrerequisite("input", "asset_ref", "Exact wireless network, radio, or access-point asset reference.", asset_types=("wifi", "wireless", "bluetooth", "wireless_access_point")),
+            OperationPrerequisite("input", "evidence_ref", "Operator-supplied capture, configuration export, or inventory reference."),
+        ),
+        expected_evidence=("wireless.observations", "wireless.protocols", "wireless.security_configuration"),
+        summary="Review supplied wireless evidence; no active association, injection, deauthentication, or radio transmission is initiated.",
+    ),
+    CoreOperation(
+        operation_id="wireless.security_review", title="Review wireless authentication and encryption controls",
+        domain="wireless", phase="vulnerability_research",
+        entry_points=("wifi_capture", "bluetooth_capture", "wireless_inventory"),
+        prerequisites=(
+            OperationPrerequisite("input", "asset_ref", "The wireless asset represented by the supplied evidence.", asset_types=("wifi", "wireless", "bluetooth", "wireless_access_point")),
+            OperationPrerequisite("evidence", "wireless.observations", "Timestamped observations and protocol identifiers.", ("wireless.evidence_intake",)),
+            OperationPrerequisite("evidence", "wireless.security_configuration", "Observed authentication and encryption configuration.", ("wireless.evidence_intake",)),
+        ),
+        assessment_profiles=("gray_box", "white_box", "hybrid"),
+        expected_evidence=("wireless.authentication_controls", "wireless.encryption_assessment", "wireless.coverage_gaps"),
+        summary="Assess supplied wireless evidence and retain unobserved channels, clients, and negotiation states as unknown.",
+    ),
+    CoreOperation(
+        operation_id="endpoint.evidence_intake", title="Review supplied endpoint inventory evidence",
+        domain="endpoint", phase="internal_reconnaissance",
+        entry_points=("endpoint_inventory", "host_configuration"),
+        prerequisites=(
+            OperationPrerequisite("input", "asset_ref", "Exact endpoint asset reference.", asset_types=("endpoint", "host", "linux_host", "windows_host")),
+            OperationPrerequisite("input", "evidence_ref", "Operator-supplied OS, software, or security-configuration inventory reference."),
+        ),
+        expected_evidence=("endpoint.os_inventory", "endpoint.software_inventory", "endpoint.security_controls"),
+        summary="Organize supplied endpoint evidence; no remote shell or authenticated collection is launched.",
+    ),
+    CoreOperation(
+        operation_id="endpoint.privilege_boundary_review", title="Review endpoint privilege and security boundaries",
+        domain="endpoint", phase="privilege_escalation_research",
+        entry_points=("endpoint_inventory", "host_configuration"),
+        prerequisites=(
+            OperationPrerequisite("input", "asset_ref", "The endpoint represented by the imported inventory.", asset_types=("endpoint", "host", "linux_host", "windows_host")),
+            OperationPrerequisite("evidence", "endpoint.os_inventory", "OS edition, release/build, and host identity evidence.", ("endpoint.evidence_intake",)),
+            OperationPrerequisite("evidence", "endpoint.security_controls", "Local security policy, service, and privilege configuration evidence.", ("endpoint.evidence_intake",)),
+        ),
+        assessment_profiles=("gray_box", "white_box", "hybrid"),
+        expected_evidence=("endpoint.privilege_boundaries", "endpoint.security_misconfigurations", "endpoint.validation_gaps"),
+        summary="Review privilege boundaries from supplied evidence; candidate paths remain hypotheses and no privilege change is attempted.",
+    ),
+    CoreOperation(
+        operation_id="cloud.evidence_intake", title="Review supplied cloud inventory and configuration evidence",
+        domain="cloud", phase="internal_reconnaissance",
+        entry_points=("cloud_inventory", "cloud_account_inventory"),
+        prerequisites=(
+            OperationPrerequisite("input", "asset_ref", "Exact cloud account, subscription, or resource reference.", asset_types=("cloud", "cloud_account", "cloud_resource")),
+            OperationPrerequisite("input", "evidence_ref", "Operator-supplied cloud inventory or configuration export reference."),
+        ),
+        expected_evidence=("cloud.resources", "cloud.identity_policies", "cloud.network_controls"),
+        summary="Review supplied cloud exports; no provider authentication or account enumeration is performed.",
+    ),
+    CoreOperation(
+        operation_id="cloud.identity_policy_review", title="Review cloud identity and resource policy boundaries",
+        domain="cloud", phase="privilege_escalation_research",
+        entry_points=("cloud_inventory", "cloud_account_inventory"),
+        prerequisites=(
+            OperationPrerequisite("input", "asset_ref", "The cloud account/resource represented by the evidence.", asset_types=("cloud", "cloud_account", "cloud_resource")),
+            OperationPrerequisite("evidence", "cloud.resources", "Normalized resource inventory with account and region provenance.", ("cloud.evidence_intake",)),
+            OperationPrerequisite("evidence", "cloud.identity_policies", "Identity, role, and resource-policy documents.", ("cloud.evidence_intake",)),
+        ),
+        assessment_profiles=("gray_box", "white_box", "hybrid"),
+        expected_evidence=("cloud.effective_permissions", "cloud.exposure_paths", "cloud.policy_gaps"),
+        summary="Correlate supplied identity/resource policies while retaining inherited-policy and effective-permission unknowns; no cloud API calls are made.",
+    ),
+    CoreOperation(
+        operation_id="database.evidence_intake", title="Review supplied database inventory evidence",
+        domain="database", phase="internal_reconnaissance",
+        entry_points=("database_inventory", "database_schema"),
+        prerequisites=(
+            OperationPrerequisite("input", "asset_ref", "Exact database instance or logical database reference.", asset_types=("database", "database_instance")),
+            OperationPrerequisite("input", "evidence_ref", "Operator-supplied database inventory, schema, or configuration export reference."),
+        ),
+        expected_evidence=("database.instances", "database.configurations", "database.schema_metadata"),
+        summary="Organize supplied database evidence; no database connection or query is initiated.",
+    ),
+    CoreOperation(
+        operation_id="database.access_control_review", title="Review database authentication and access controls",
+        domain="database", phase="vulnerability_research",
+        entry_points=("database_inventory", "database_schema"),
+        prerequisites=(
+            OperationPrerequisite("input", "asset_ref", "The database instance represented by the supplied evidence.", asset_types=("database", "database_instance")),
+            OperationPrerequisite("evidence", "database.instances", "Database engine/version and instance identity evidence.", ("database.evidence_intake",)),
+            OperationPrerequisite("evidence", "database.configurations", "Authentication, transport, and server configuration evidence.", ("database.evidence_intake",)),
+        ),
+        assessment_profiles=("gray_box", "white_box", "hybrid"),
+        expected_evidence=("database.grants", "database.authentication_controls", "database.transport_controls"),
+        summary="Review supplied database grants and security configuration; effective access is not inferred from schema metadata alone.",
+    ),
+    CoreOperation(
+        operation_id="iot.evidence_intake", title="Review supplied IoT and firmware evidence",
+        domain="iot_firmware", phase="external_reconnaissance",
+        entry_points=("firmware_inventory", "iot_inventory"),
+        prerequisites=(
+            OperationPrerequisite("input", "asset_ref", "Exact IoT device or firmware asset reference.", asset_types=("iot", "iot_device", "firmware", "firmware_image")),
+            OperationPrerequisite("input", "evidence_ref", "Operator-supplied firmware analysis or device inventory reference."),
+        ),
+        expected_evidence=("iot.firmware_components", "iot.interfaces", "iot.update_metadata"),
+        summary="Organize supplied firmware/device evidence; no device connection, firmware extraction, or update operation is performed.",
+    ),
+    CoreOperation(
+        operation_id="iot.firmware_security_review", title="Review IoT firmware security boundaries",
+        domain="iot_firmware", phase="vulnerability_research",
+        entry_points=("firmware_inventory", "iot_inventory"),
+        prerequisites=(
+            OperationPrerequisite("input", "asset_ref", "The IoT device or firmware represented by the evidence.", asset_types=("iot", "iot_device", "firmware", "firmware_image")),
+            OperationPrerequisite("evidence", "iot.firmware_components", "A normalized firmware component inventory.", ("iot.evidence_intake",)),
+            OperationPrerequisite("evidence", "iot.interfaces", "Observed interfaces and exposed protocol metadata.", ("iot.evidence_intake",)),
+        ),
+        assessment_profiles=("gray_box", "white_box", "hybrid"),
+        expected_evidence=("iot.security_controls", "iot.update_mechanism", "iot.validation_gaps"),
+        summary="Review firmware components, interfaces, and update controls; candidate weaknesses remain unconfirmed.",
+    ),
+    CoreOperation(
+        operation_id="network_appliance.evidence_intake", title="Review supplied network-appliance configuration evidence",
+        domain="network_appliance", phase="internal_reconnaissance",
+        entry_points=("appliance_configuration", "network_appliance_inventory"),
+        prerequisites=(
+            OperationPrerequisite("input", "asset_ref", "Exact appliance asset reference.", asset_types=("network_appliance",)),
+            OperationPrerequisite("input", "evidence_ref", "Operator-supplied configuration backup or management inventory reference."),
+        ),
+        expected_evidence=("appliance.configuration", "appliance.interfaces", "appliance.management_plane"),
+        summary="Review supplied appliance configuration evidence; no login, configuration change, or traffic interception is performed.",
+    ),
+    CoreOperation(
+        operation_id="network_appliance.management_review", title="Review network-appliance management-plane exposure",
+        domain="network_appliance", phase="vulnerability_research",
+        entry_points=("appliance_configuration", "network_appliance_inventory"),
+        prerequisites=(
+            OperationPrerequisite("input", "asset_ref", "The appliance represented by the supplied configuration.", asset_types=("network_appliance",)),
+            OperationPrerequisite("evidence", "appliance.configuration", "Normalized configuration snapshot with device/version provenance.", ("network_appliance.evidence_intake",)),
+            OperationPrerequisite("evidence", "appliance.management_plane", "Management interfaces and access-control configuration.", ("network_appliance.evidence_intake",)),
+        ),
+        assessment_profiles=("gray_box", "white_box", "hybrid"),
+        expected_evidence=("appliance.management_exposure", "appliance.access_controls", "appliance.validation_gaps"),
+        summary="Review management-plane segmentation and access controls; a configured interface is not proof of network reachability.",
+    ),
+
     CoreOperation(
         operation_id="kubernetes.rbac_path_review",
         title="Kubernetes RBAC and audit-path review",

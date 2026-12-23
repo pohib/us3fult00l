@@ -354,3 +354,44 @@ def test_explicit_domain_evidence_from_another_engagement_is_ignored() -> None:
 
     assert not [item for item in result.claims if item.category == "domain"]
     assert result.evaluated_observation_count == 0
+
+@pytest.mark.parametrize(
+    ("asset_type", "expected_domain", "expected_operations"),
+    [
+        ("mobile_application", "mobile", {"mobile.evidence_intake", "mobile.application_surface_review"}),
+        ("wifi", "wireless", {"wireless.evidence_intake", "wireless.security_review"}),
+        ("windows_host", "endpoint", {"endpoint.evidence_intake", "endpoint.privilege_boundary_review"}),
+        ("cloud_account", "cloud", {"cloud.evidence_intake", "cloud.identity_policy_review"}),
+        ("database_instance", "database", {"database.evidence_intake", "database.access_control_review"}),
+        ("firmware_image", "iot_firmware", {"iot.evidence_intake", "iot.firmware_security_review"}),
+        ("network_appliance", "network_appliance", {"network_appliance.evidence_intake", "network_appliance.management_review"}),
+    ],
+)
+def test_discovery_offers_domain_specific_evidence_workflows_for_supported_assets(
+    asset_type: str, expected_domain: str, expected_operations: set[str]
+) -> None:
+    plan = build_assessment_discovery_plan(entry_point_type=asset_type)
+    candidates = {item["operation_id"]: item for item in plan["candidates"]}
+    assert plan["status"] == "candidates"
+    assert plan["entry_point_domain"] == expected_domain
+    assert expected_operations.issubset(candidates)
+    assert all(candidates[item]["automatic_execution"] is False for item in expected_operations)
+    assert all(candidates[item]["status"] == "candidate" for item in expected_operations)
+    assert all(candidates[item]["required_inputs"] for item in expected_operations if item.endswith("evidence_intake"))
+
+
+def test_discovery_keeps_deeper_domain_reviews_profile_aware() -> None:
+    cases = [
+        ("mobile_application", "mobile.application_surface_review"),
+        ("wifi", "wireless.security_review"),
+        ("windows_host", "endpoint.privilege_boundary_review"),
+        ("cloud_account", "cloud.identity_policy_review"),
+        ("database_instance", "database.access_control_review"),
+        ("firmware_image", "iot.firmware_security_review"),
+        ("network_appliance", "network_appliance.management_review"),
+    ]
+    for asset_type, operation_id in cases:
+        plan = build_assessment_discovery_plan(entry_point_type=asset_type, assessment_profile="black_box")
+        candidate = next(item for item in plan["candidates"] if item["operation_id"] == operation_id)
+        assert candidate["status"] == "profile_incompatible"
+        assert candidate["automatic_execution"] is False

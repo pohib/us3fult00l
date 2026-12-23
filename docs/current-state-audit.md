@@ -63,6 +63,8 @@ The following is already present:
 **Remaining CWE work from the roadmap:** broader evidence-driven domain coverage; inherited/dynamic/cross-module Django/DRF authorization semantics and black-box/hybrid CWE-639 validation; stronger lifecycle states and domain-specific validation; broader source/asset/Evidence correlation; and full CVE/CWE PoC generation, diagnostic validation and execution lifecycle. APTT follows the scanner-first strategy in `roadmap.md`: it integrates specialist SAST/SCA/DAST tools and their output formats; its optional source-context helper is deliberately bounded and must not grow into a replacement for Semgrep, CodeQL or other dedicated scanners.
 
 ## M7 Core foundations
+**2026-12-23 cross-domain Discovery operation contracts:** Core Discovery now exposes explicit evidence-intake and downstream review operations for mobile applications/devices, Wi-Fi/Bluetooth, Linux/Windows endpoints, cloud accounts/resources, database instances, IoT/firmware, and network appliances. Deeper reviews declare evidence providers and remain profile-aware; caller-supplied evidence labels alone cannot satisfy them. These are manual/operator-supplied evidence workflows, not new parsers, provider connections, or executable adapters. Remaining work includes normalized domain evidence sources, persistent workflow state, client surfaces, and end-to-end qualification.
+
 
 | Component | Existing implementation | Remaining integration |
 |---|---|---|
