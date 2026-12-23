@@ -1,6 +1,6 @@
 # PoC Engine specification
 
-**Status (2026-12-17):** PoC identity creation, immutable content-addressed source revisions, append-only revision-bound static validation records, CLI/API operations, and the TUI workbench are implemented. Public-source retrieval/review and applicability analysis, diagnostic/exploit source generation, dependency/runtime validation, bounded repair, CVSS assessment, and Task/Worker execution/result verification are not yet implemented.
+**Status (2026-12-23):** PoC identity creation, immutable content-addressed source revisions, append-only revision-bound static validation records, independent CVE/CWE context resolution, generated-PoC contract checks, CLI/API operations, and the TUI workbench are implemented. Public-source retrieval/review and applicability analysis, diagnostic/exploit source generation, dependency/runtime validation, bounded repair, CVSS assessment, and Task/Worker execution/result verification are not yet implemented.
 
 ## Purpose
 
@@ -16,6 +16,8 @@ The current implementation provides:
 - immutable, content-addressed source revisions with parent revision, author, rationale and source-reference metadata;
 - append-only validation history tied to the exact revision and SHA-256 digest;
 - deterministic metadata checks, Python syntax parsing and heuristic indicators for process, filesystem, network and credential-related behavior;
+- structured validation contracts for generated diagnostic PoCs (objective, success/failure criteria, bounded impact, timeout and cleanup) and generated exploit PoCs (vulnerability context, prerequisites, expected impact, risk, limitations, usage guide and mandatory pre-execution acknowledgement);
+- CLI contract input through `--validation-contract-json` on create and revise, API contract input through the existing `source_reference` object, and TUI workbench contract editing/revision preview;
 - CLI commands for create, list, show, revise and validate;
 - API endpoints under `/v1/pocs`;
 - a TUI workbench reachable directly from the PoC Engineering lifecycle stage.
@@ -30,10 +32,29 @@ aptt poc create --title "Diagnostic check" --purpose "Check a narrow hypothesis"
 aptt poc list --engagement-id "$ENGAGEMENT_ID"
 aptt poc validate "$POC_ID"
 aptt poc revise "$POC_ID" --source ./diagnostic-v2.py --rationale "Correct response parsing"
+aptt poc revise "$POC_ID" --source ./diagnostic-v3.py --rationale "Tighten diagnostic contract" \
+  --validation-contract-json '{"objective":"Check object ownership","success_criteria":["Denied"],"failure_criteria":["Returned"],"max_impact":"low_impact","timeout_seconds":30,"cleanup":"No state changed"}'
 aptt poc show "$POC_ID"
 ```
 
 The current slice does not download or execute public repositories, generate source with an LLM, perform runtime validation, or dispatch exploit attempts. Those capabilities must be added through source adapters, validation sandboxes and the existing Scope/Task/Worker policy path rather than bypassing it.
+
+### Generated PoC validation contracts
+
+Generated PoC metadata may include a `validation_contract` object in revision `source_reference`. Static validation records a separate check for the matching generated origin:
+
+- `generated_diagnostic`: requires an objective, explicit success and failure criteria, a declared impact ceiling (`passive`, `low_impact`, or `active`), a timeout from 1 to 300 seconds, and a cleanup statement. Missing fields produce a warning; invalid impact bounds or timeout produce a failed check.
+- `generated_exploit`: requires vulnerability context, prerequisites, expected impact, risk, limitations, a complete usage guide, and `acknowledgement_required: true`. Missing documentation produces a warning; omitting the explicit acknowledgement requirement fails the check.
+
+Example diagnostic creation:
+
+```bash
+aptt poc create --title "Ownership diagnostic" --purpose "Check object ownership" \
+  --language python --source ./diagnostic.py --origin generated_diagnostic \
+  --validation-contract-json '{"objective":"Check object ownership","success_criteria":["Unauthorized object is denied"],"failure_criteria":["Unauthorized object is returned"],"max_impact":"low_impact","timeout_seconds":30,"cleanup":"No state is changed"}'
+```
+
+These checks validate that the contract is documented, not that the source follows it. A passing contract is not runtime validation, proof of safety, or authorization. The exploit acknowledgement field records a required future execution gate; it does not itself acknowledge anything and does not enable execution. Execution remains unimplemented and must be separately wired through Task/Worker policy checks.
 
 ## Supported origins
 

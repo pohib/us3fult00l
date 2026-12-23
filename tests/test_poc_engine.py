@@ -56,6 +56,128 @@ def test_unknown_language_syntax_check_is_not_run() -> None:
     assert next(item for item in result.checks if item.check_id == "syntax").status == "not_run"
 
 
+def test_generated_diagnostic_contract_requires_bounded_success_failure_and_cleanup() -> None:
+    revision = _revision("def check(target):\n    return target")
+    valid = validate_poc_source(
+        revision,
+        language="python",
+        title="Diagnostic check",
+        purpose="Check a narrow condition",
+        origin="generated_diagnostic",
+        source_reference={"validation_contract": {
+            "objective": "Check whether the endpoint enforces object ownership.",
+            "success_criteria": ["Unauthorized object is rejected."],
+            "failure_criteria": ["Unauthorized object is returned."],
+            "max_impact": "low_impact",
+            "timeout_seconds": 30,
+            "cleanup": "No persistent state is changed.",
+        }},
+    )
+    assert valid.status == "passed"
+    assert next(item for item in valid.checks if item.check_id == "diagnostic_contract").status == "passed"
+
+    incomplete = validate_poc_source(
+        revision,
+        language="python",
+        title="Diagnostic check",
+        purpose="Check a narrow condition",
+        origin="generated_diagnostic",
+        source_reference={"validation_contract": {
+            "objective": "Check a narrow condition",
+            "max_impact": "intrusive",
+            "timeout_seconds": 900,
+        }},
+    )
+    contract = next(item for item in incomplete.checks if item.check_id == "diagnostic_contract")
+    assert contract.status == "failed"
+    assert "success_criteria" in contract.details[0]
+    assert "timeout_seconds must be 1..300" in contract.details[1]
+
+
+def test_generated_diagnostic_contract_warns_for_missing_but_not_invalid_bounds() -> None:
+    result = validate_poc_source(
+        _revision("def check(target):\n    return target"),
+        language="python",
+        title="Diagnostic check",
+        purpose="Check a narrow condition",
+        origin="generated_diagnostic",
+        source_reference={"validation_contract": {
+            "objective": "Check a narrow condition",
+            "success_criteria": ["denied"],
+            "failure_criteria": ["allowed"],
+            "cleanup": "No state is changed",
+        }},
+    )
+    contract = next(item for item in result.checks if item.check_id == "diagnostic_contract")
+    assert contract.status == "warning"
+    assert "Missing:" in contract.details[0]
+
+
+def test_generated_diagnostic_contract_handles_malformed_impact_type() -> None:
+    result = validate_poc_source(
+        _revision("def check(target):\n    return target"),
+        language="python",
+        title="Diagnostic check",
+        purpose="Check a narrow condition",
+        origin="generated_diagnostic",
+        source_reference={"validation_contract": {
+            "objective": "Check a narrow condition",
+            "success_criteria": ["denied"],
+            "failure_criteria": ["allowed"],
+            "max_impact": ["active"],
+            "timeout_seconds": 30,
+            "cleanup": "No state is changed",
+        }},
+    )
+    contract = next(item for item in result.checks if item.check_id == "diagnostic_contract")
+    assert contract.status == "failed"
+    assert "max_impact must be passive" in contract.details[-1]
+
+
+def test_generated_exploit_contract_requires_explicit_execution_acknowledgement() -> None:
+    revision = _revision("def exploit(target):\n    return target")
+    result = validate_poc_source(
+        revision,
+        language="python",
+        title="Exploit PoC",
+        purpose="Demonstrate the confirmed condition",
+        origin="generated_exploit",
+        source_reference={"validation_contract": {
+            "vulnerability_context": "CVE-2026-1234; CWE context unknown.",
+            "prerequisites": ["Affected product version"],
+            "expected_impact": "Read one controlled test record.",
+            "risk": "Potential unauthorized data access.",
+            "limitations": ["Requires authenticated test account."],
+            "usage_guide": ["Use only against the approved test target."],
+            "acknowledgement_required": False,
+        }},
+    )
+    contract = next(item for item in result.checks if item.check_id == "exploit_contract")
+    assert contract.status == "failed"
+    assert "explicit pre-execution acknowledgement" in contract.summary
+    assert "do not authorize execution" in contract.details[0]
+
+
+def test_generated_exploit_contract_passes_when_usage_and_acknowledgement_are_complete() -> None:
+    result = validate_poc_source(
+        _revision("def exploit(target):\n    return target"),
+        language="python",
+        title="Exploit PoC",
+        purpose="Demonstrate the confirmed condition",
+        origin="generated_exploit",
+        source_reference={"validation_contract": {
+            "vulnerability_context": "CWE-639; no CVE assigned.",
+            "prerequisites": ["Test identity", "Known object identifier"],
+            "expected_impact": "Read one controlled test record.",
+            "risk": "Potential unauthorized data access.",
+            "limitations": ["Requires authenticated test account."],
+            "usage_guide": ["Select the approved target.", "Review expected output."],
+            "acknowledgement_required": True,
+        }},
+    )
+    assert next(item for item in result.checks if item.check_id == "exploit_contract").status == "passed"
+
+
 def test_poc_context_keeps_cve_and_cwe_sources_independent(monkeypatch) -> None:
     from types import SimpleNamespace
 
@@ -246,7 +368,71 @@ def test_poc_context_rejects_cross_engagement_report_metadata(monkeypatch) -> No
     assert context["cve"]["candidates"] == []
     assert context["cve"]["unresolved_ids"] == ["CVE-2026-4321"]
     assert context["source_report"] is None
+    assert context["finding"]["last_report_id"] is None
     assert "report:91" not in context["evidence_refs"]
+    assert any("different Engagement" in item for item in context["missing_context"])
+
+
+def test_poc_context_rejects_report_with_foreign_origin_task(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from vre.core.models import Finding, VulnerabilityCandidate
+    from vre.poc_engine import resolve_poc_context
+
+    engagement_id = "00000000-0000-0000-0000-000000000013"
+    finding_id = "e" * 24
+    record = SimpleNamespace(
+        finding_id=finding_id,
+        finding=Finding(
+            source="nuclei",
+            title="Legacy report with foreign task",
+            cve_ids=["CVE-2026-9876"],
+        ),
+        last_report_id=92,
+        occurrence_count=1,
+    )
+    report = SimpleNamespace(
+        report_id=92,
+        engagement_id=None,
+        source_name="legacy-report.json",
+        source_sha256="a" * 64,
+        origin_task_id="foreign-task",
+        origin_task_attempt=1,
+        vulnerabilities=[
+            VulnerabilityCandidate(
+                cve_id="CVE-2026-9876",
+                affected="foreign task component",
+                public_poc=True,
+            )
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.get_engagement",
+        lambda _engagement_id: SimpleNamespace(status="active"),
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.get_engagement_findings",
+        lambda _engagement_id: [record],
+    )
+    monkeypatch.setattr("vre.poc_engine.get_report", lambda _report_id: report)
+    monkeypatch.setattr(
+        "vre.poc_engine.get_task",
+        lambda _task_id: SimpleNamespace(engagement_id="another-engagement"),
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.get_engagement_cwe_hypotheses",
+        lambda _engagement_id, _finding_id: [],
+    )
+
+    context = resolve_poc_context(
+        engagement_id=engagement_id,
+        finding_id=finding_id,
+    )
+
+    assert context["cve"]["candidates"] == []
+    assert context["source_report"] is None
+    assert context["finding"]["last_report_id"] is None
+    assert "report:92" not in context["evidence_refs"]
     assert any("different Engagement" in item for item in context["missing_context"])
 
 

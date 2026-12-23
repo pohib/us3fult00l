@@ -3889,7 +3889,7 @@ def test_textual_workspace_exposes_campaign_start_and_assessment_navigation() ->
                 assert app.query_one("#sidebar").styles.scrollbar_size_vertical == 1
         except Exception:
             import pprint
-            print("\\n===== APTT TUI NAVIGATION FAILURE TRACE =====")
+            print("\n===== APTT TUI NAVIGATION FAILURE TRACE =====")
             pprint.pp(trace, sort_dicts=False)
             print("===== APTT TUI FINAL STATE =====")
             snapshot("failure-final-state")
@@ -5854,6 +5854,87 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
             assert app.pending_operation_plan["status"] == "ready_for_analysis"
 
     asyncio.run(scenario())
+
+
+def test_tui_poc_create_preserves_generated_validation_contract(tmp_path) -> None:
+    captured: dict[str, object] = {}
+    revision_capture: dict[str, object] = {}
+    record = SimpleNamespace(
+        poc_id="00000000-0000-0000-0000-000000000099",
+        current_revision=1,
+        title="Diagnostic",
+        purpose="Check ownership",
+        language="python",
+        origin="generated_diagnostic",
+        updated_at="2026-12-23T00:00:00Z",
+        created_by="operator",
+        cve_ids=[],
+        cwe_ids=[],
+        finding_id=None,
+    )
+    revision = SimpleNamespace(
+        revision_number=1,
+        source_sha256="e" * 64,
+        author="operator",
+        created_at="2026-12-23T00:00:00Z",
+        source_reference={"validation_contract": {}},
+        source_code="def check(target):\n    return target",
+    )
+
+    def create_poc(**kwargs):
+        captured.update(kwargs)
+        revision.source_reference = {
+            "validation_contract": kwargs["source_reference"]["validation_contract"]
+        }
+        return record
+
+    def revise_poc(*_args, **kwargs):
+        revision_capture.update(kwargs)
+        return SimpleNamespace(revision_number=2, source_sha256="f" * 64)
+
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        poc_creator=create_poc,
+        poc_revision_adder=revise_poc,
+        poc_loader=lambda: [record],
+        poc_getter=lambda _poc_id: record,
+        poc_revision_loader=lambda _poc_id: [revision],
+        poc_revision_getter=lambda _poc_id, _revision_number: revision,
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)):
+            app.action_show_poc()
+            app.query_one("#poc-name", Input).value = "Diagnostic"
+            app.query_one("#poc-purpose", Input).value = "Check ownership"
+            app.query_one("#poc-origin", Select).value = "generated_diagnostic"
+            app.query_one("#poc-validation-contract", TextArea).text = json.dumps({
+                "objective": "Check object ownership",
+                "success_criteria": ["Unauthorized object denied"],
+                "failure_criteria": ["Unauthorized object returned"],
+                "max_impact": "low_impact",
+                "timeout_seconds": 30,
+                "cleanup": "No state changed",
+            })
+            app.query_one("#poc-source", TextArea).text = "def check(target):\n    return target"
+            app._create_poc_from_form()
+            assert app.query_one("#poc-validation-contract", TextArea).text
+            app.query_one("#poc-validation-contract", TextArea).text = json.dumps({
+                "vulnerability_context": "CWE-639",
+                "prerequisites": ["test account"],
+                "expected_impact": "controlled read",
+                "risk": "data exposure",
+                "limitations": ["test environment only"],
+                "usage_guide": ["select target", "review result"],
+                "acknowledgement_required": True,
+            })
+            app._save_poc_revision()
+
+    asyncio.run(scenario())
+    assert captured["source_reference"]["validation_contract"]["max_impact"] == "low_impact"
+    assert captured["source_reference"]["validation_contract"]["timeout_seconds"] == 30
+    assert revision_capture["source_reference"]["validation_contract"]["acknowledgement_required"] is True
 
 
 def test_tui_poc_context_preview_keeps_explicit_cve_and_cwe_independent(

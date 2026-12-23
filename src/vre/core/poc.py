@@ -74,9 +74,15 @@ def source_sha256(source_code: str) -> str:
 
 
 def validate_poc_source(
-    revision: PoCRevisionRecord, *, language: str, title: str, purpose: str
+    revision: PoCRevisionRecord,
+    *,
+    language: str,
+    title: str,
+    purpose: str,
+    origin: PoCOrigin | None = None,
+    source_reference: dict[str, object] | None = None,
 ) -> PoCValidationRecord:
-    """Validate metadata, Python syntax and risky source patterns without execution."""
+    """Validate source and the structured contract without executing PoC code."""
     source = revision.source_code
     checks: list[PoCCheck] = []
     metadata_ok = bool(title.strip() and purpose.strip() and revision.author.strip())
@@ -133,6 +139,81 @@ def validate_poc_source(
         if warnings else "No configured high-risk source indicators were detected.",
         details=warnings,
     ))
+    # Generated PoCs carry an explicit, reviewable contract. Missing contract
+    # fields are warnings rather than generation blockers; malformed safety
+    # bounds or a missing exploit acknowledgement are validation failures.
+    reference = source_reference if isinstance(source_reference, dict) else {}
+    contract = reference.get("validation_contract")
+    contract = contract if isinstance(contract, dict) else {}
+    if origin == "generated_diagnostic":
+        required = (
+            "objective", "success_criteria", "failure_criteria", "max_impact",
+            "timeout_seconds", "cleanup",
+        )
+        missing = [
+            key for key in required
+            if contract.get(key) in (None, "", [], {})
+        ]
+        impact_ceiling = contract.get("max_impact")
+        timeout_seconds = contract.get("timeout_seconds")
+        invalid_bounds = (
+            impact_ceiling not in (None, "")
+            and (
+                not isinstance(impact_ceiling, str)
+                or impact_ceiling not in {"passive", "low_impact", "active"}
+            )
+        ) or (
+            timeout_seconds not in (None, "")
+            and (
+                isinstance(timeout_seconds, bool)
+                or not isinstance(timeout_seconds, int)
+                or not 1 <= timeout_seconds <= 300
+            )
+        )
+        checks.append(PoCCheck(
+            check_id="diagnostic_contract",
+            status="failed" if invalid_bounds else "warning" if missing else "passed",
+            summary=(
+                "Diagnostic contract has an invalid impact ceiling or timeout."
+                if invalid_bounds else
+                "Diagnostic contract is incomplete."
+                if missing else
+                "Diagnostic objective, success/failure criteria, bounded impact, timeout and cleanup are declared."
+            ),
+            details=(
+                [f"Missing: {', '.join(missing)}"] if missing else []
+            ) + (
+                ["max_impact must be passive, low_impact, or active; timeout_seconds must be 1..300."]
+                if invalid_bounds else []
+            ),
+        ))
+    elif origin == "generated_exploit":
+        required = (
+            "vulnerability_context", "prerequisites", "expected_impact",
+            "risk", "limitations", "usage_guide",
+        )
+        missing = [
+            key for key in required
+            if contract.get(key) in (None, "", [], {})
+        ]
+        acknowledgement_missing = contract.get("acknowledgement_required") is not True
+        checks.append(PoCCheck(
+            check_id="exploit_contract",
+            status="failed" if acknowledgement_missing else "warning" if missing else "passed",
+            summary=(
+                "Exploit contract must require an explicit pre-execution acknowledgement."
+                if acknowledgement_missing else
+                "Exploit usage contract is incomplete."
+                if missing else
+                "Exploit context, prerequisites, impact, risk, limitations, usage guide and acknowledgement requirement are declared."
+            ),
+            details=(
+                [f"Missing: {', '.join(missing)}"] if missing else []
+            ) + (
+                ["acknowledgement_required must be true; generation and static review do not authorize execution."]
+                if acknowledgement_missing else []
+            ),
+        ))
     statuses = {item.status for item in checks}
     overall: PoCValidationStatus = (
         "failed" if "failed" in statuses

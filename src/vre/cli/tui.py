@@ -2940,6 +2940,11 @@ class OperatorWorkspaceApp(App[None]):
                         id="poc-context-preview-details",
                         classes="view-panel",
                     )
+                    yield Label(self._tr("Additional context JSON"), classes="field-label")
+                    yield TextArea(
+                        id="poc-validation-contract",
+                        soft_wrap=True,
+                    )
                     yield TextArea(id="poc-source", soft_wrap=True)
                     with Horizontal(classes="workflow-actions"):
                         yield Button(self._tr("Create PoC"), id="poc-create", variant="primary")
@@ -12483,6 +12488,11 @@ class OperatorWorkspaceApp(App[None]):
             json.dumps(context, ensure_ascii=False, indent=2) if context else ""
         )
         if current is not None:
+            validation_contract = current.source_reference.get("validation_contract")
+            self.query_one("#poc-validation-contract", TextArea).text = (
+                json.dumps(validation_contract, ensure_ascii=False, indent=2)
+                if isinstance(validation_contract, dict) else ""
+            )
             self.query_one("#poc-name", Input).value = record.title
             self.query_one("#poc-purpose", Input).value = record.purpose
             self.query_one("#poc-origin", Select).value = record.origin
@@ -12506,6 +12516,11 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_poc_revision_number = revision_number
         self.query_one("#poc-source", TextArea).text = revision.source_code
         context = revision.source_reference.get("aptt_context")
+        validation_contract = revision.source_reference.get("validation_contract")
+        self.query_one("#poc-validation-contract", TextArea).text = (
+            json.dumps(validation_contract, ensure_ascii=False, indent=2)
+            if isinstance(validation_contract, dict) else ""
+        )
         self._poc_context_preview = context
         self.query_one("#poc-context-preview-details", Static).update(
             json.dumps(context, ensure_ascii=False, indent=2) if context else ""
@@ -12545,6 +12560,15 @@ class OperatorWorkspaceApp(App[None]):
 
     def _create_poc_from_form(self) -> None:
         try:
+            source_reference: dict[str, object] = {}
+            contract_text = self.query_one(
+                "#poc-validation-contract", TextArea
+            ).text.strip()
+            if contract_text:
+                validation_contract = json.loads(contract_text)
+                if not isinstance(validation_contract, dict):
+                    raise ValueError("Validation contract JSON must contain an object.")
+                source_reference["validation_contract"] = validation_contract
             record = self.poc_creator(
                 title=self.query_one("#poc-name", Input).value,
                 purpose=self.query_one("#poc-purpose", Input).value,
@@ -12562,6 +12586,7 @@ class OperatorWorkspaceApp(App[None]):
                     item.strip() for item in self.query_one("#poc-cwes", Input).value.split(",")
                     if item.strip()
                 ],
+                source_reference=source_reference,
             )
             self.selected_poc_id = record.poc_id
             self.selected_poc_revision_number = record.current_revision
@@ -12576,11 +12601,21 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice(self._tr("Select a PoC before saving a revision."))
             return
         try:
+            source_reference: dict[str, object] = {}
+            contract_text = self.query_one(
+                "#poc-validation-contract", TextArea
+            ).text.strip()
+            if contract_text:
+                validation_contract = json.loads(contract_text)
+                if not isinstance(validation_contract, dict):
+                    raise ValueError("Validation contract JSON must contain an object.")
+                source_reference["validation_contract"] = validation_contract
             revision = self.poc_revision_adder(
                 self.selected_poc_id,
                 self.query_one("#poc-source", TextArea).text,
                 author=self.query_one("#poc-author", Input).value,
                 rationale="Operator-authored TUI revision",
+                source_reference=source_reference,
             )
             self.selected_poc_revision_number = revision.revision_number
             self._refresh_pocs()

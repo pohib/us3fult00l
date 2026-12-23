@@ -1517,7 +1517,21 @@ def test_cli_exposes_poc_create_revision_and_validation_commands() -> None:
         "--revision", "1",
     ])
     assert create.command == "poc" and create.poc_action == "create"
+    contracted = parser.parse_args([
+        "poc", "create", "--title", "diagnostic", "--purpose", "bounded check",
+        "--language", "python", "--source", "probe.py", "--origin", "generated_diagnostic",
+        "--validation-contract-json",
+        '{"objective":"check","success_criteria":["denied"],"failure_criteria":["allowed"],'
+        '"max_impact":"low_impact","timeout_seconds":30,"cleanup":"none"}',
+    ])
+    assert contracted.validation_contract_json.startswith('{"objective"')
     assert revise.poc_action == "revise"
+    revised_contract = parser.parse_args([
+        "poc", "revise", "00000000-0000-0000-0000-000000000001",
+        "--source", "probe-v2.py", "--rationale", "update contract",
+        "--validation-contract-json", '{"acknowledgement_required":true}',
+    ])
+    assert revised_contract.validation_contract_json == '{"acknowledgement_required":true}'
     assert validate.poc_action == "validate" and validate.revision == 1
 
 

@@ -23,6 +23,7 @@ from vre.storage import (
     get_engagement_cwe_hypotheses,
     get_engagement_findings,
     get_report,
+    get_task,
 )
 
 
@@ -106,13 +107,22 @@ def resolve_poc_context(
             )
             # A Finding's report link is engagement-scoped. Never expose CVE
             # metadata from a report whose ownership contradicts that link.
-            report_linkage_mismatch = bool(
-                report is not None
-                and getattr(report, "engagement_id", None) is not None
-                and str(report.engagement_id) != engagement_id
-            )
-            if report_linkage_mismatch:
-                report = None
+            report_linkage_mismatch = False
+            if report is not None:
+                report_engagement_id = getattr(report, "engagement_id", None)
+                report_linkage_mismatch = (
+                    report_engagement_id is not None
+                    and str(report_engagement_id) != engagement_id
+                )
+                origin_task_id = getattr(report, "origin_task_id", None)
+                if origin_task_id and not report_linkage_mismatch:
+                    origin_task = get_task(str(origin_task_id))
+                    report_linkage_mismatch = (
+                        origin_task is None
+                        or str(getattr(origin_task, "engagement_id", "")) != engagement_id
+                    )
+                if report_linkage_mismatch:
+                    report = None
             hypotheses = get_engagement_cwe_hypotheses(engagement_id, finding_id)
             finding_context = {
                 "finding_id": finding_record.finding_id,
@@ -124,7 +134,9 @@ def resolve_poc_context(
                 "severity": finding.severity,
                 "cvss_score": finding.cvss_score,
                 "references": list(finding.references),
-                "last_report_id": finding_record.last_report_id,
+                "last_report_id": (
+                    None if report_linkage_mismatch else finding_record.last_report_id
+                ),
                 "occurrence_count": finding_record.occurrence_count,
             }
 
@@ -443,7 +455,12 @@ def validate_poc(poc_id: str, *, revision_number: int | None = None) -> PoCValid
     if revision is None:
         raise ValueError("PoC revision not found.")
     result = validate_poc_source(
-        revision, language=record.language, title=record.title, purpose=record.purpose
+        revision,
+        language=record.language,
+        title=record.title,
+        purpose=record.purpose,
+        origin=record.origin,
+        source_reference=revision.source_reference,
     )
     with _connect() as connection:
         connection.execute(

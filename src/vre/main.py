@@ -189,6 +189,10 @@ def _build_parser() -> argparse.ArgumentParser:
     poc_create.add_argument("--finding-id")
     poc_create.add_argument("--cve", action="append", default=[])
     poc_create.add_argument("--cwe", action="append", default=[])
+    poc_create.add_argument(
+        "--validation-contract-json",
+        help="JSON object describing diagnostic bounds or exploit usage/risk requirements.",
+    )
     poc_create.add_argument("--json", action="store_true")
     poc_list = poc_sub.add_parser("list", help="List managed PoCs.")
     poc_list.add_argument("--engagement-id")
@@ -211,6 +215,10 @@ def _build_parser() -> argparse.ArgumentParser:
     poc_revise.add_argument("--source", required=True)
     poc_revise.add_argument("--author", default=getpass.getuser())
     poc_revise.add_argument("--rationale", required=True)
+    poc_revise.add_argument(
+        "--validation-contract-json",
+        help="Replace the generated diagnostic/exploit validation contract.",
+    )
     poc_revise.add_argument("--json", action="store_true")
     poc_validate = poc_sub.add_parser(
         "validate", help="Run non-executing static validation."
@@ -1416,11 +1424,18 @@ def run(argv: Sequence[str] | None = None) -> None:
                 emit_poc(context, args.json)
             elif args.poc_action == "create":
                 source = Path(args.source).read_text(encoding="utf-8")
+                source_reference = {}
+                if args.validation_contract_json:
+                    validation_contract = json.loads(args.validation_contract_json)
+                    if not isinstance(validation_contract, dict):
+                        raise ValueError("--validation-contract-json must contain a JSON object.")
+                    source_reference["validation_contract"] = validation_contract
                 record = create_poc(
                     title=args.title, purpose=args.purpose, origin=args.origin,
                     language=args.language, source_code=source, author=args.author,
                     runtime=args.runtime, engagement_id=args.engagement_id,
                     finding_id=args.finding_id, cve_ids=args.cve, cwe_ids=args.cwe,
+                    source_reference=source_reference,
                 )
                 emit_poc(record.model_dump(mode="json"), args.json)
             elif args.poc_action == "list":
@@ -1443,8 +1458,18 @@ def run(argv: Sequence[str] | None = None) -> None:
                 }, args.json)
             elif args.poc_action == "revise":
                 source = Path(args.source).read_text(encoding="utf-8")
+                source_reference = {}
+                if args.validation_contract_json:
+                    validation_contract = json.loads(args.validation_contract_json)
+                    if not isinstance(validation_contract, dict):
+                        raise ValueError("--validation-contract-json must contain a JSON object.")
+                    source_reference["validation_contract"] = validation_contract
                 revision = add_poc_revision(
-                    args.poc_id, source, author=args.author, rationale=args.rationale
+                    args.poc_id,
+                    source,
+                    author=args.author,
+                    rationale=args.rationale,
+                    source_reference=source_reference,
                 )
                 emit_poc(revision.model_dump(mode="json"), args.json)
             elif args.poc_action == "validate":
