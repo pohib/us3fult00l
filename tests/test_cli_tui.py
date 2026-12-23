@@ -5815,6 +5815,24 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
             },
         }],
         discovery_snapshot_saver=save_discovery_snapshot,
+        discovery_snapshot_history_loader=lambda _engagement_id, limit: [
+            {
+                "snapshot_id": item["snapshot_id"],
+                "engagement_id": item["engagement_id"],
+                "revision": item["revision"],
+                "snapshot_sha256": item["snapshot_sha256"],
+                "created_by": item["created_by"],
+                "created_at": item["created_at"],
+            }
+            for item in reversed(saved_snapshots)
+        ][:limit],
+        discovery_snapshot_revision_loader=lambda _engagement_id, revision: next(
+            (
+                item for item in saved_snapshots
+                if item["revision"] == revision
+            ),
+            None,
+        ),
         operation_handoffs_loader=lambda *_args, **_kwargs: [{
             "handoff_id": "handoff-1",
             "source_task_id": "source-task",
@@ -5878,6 +5896,13 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
             assert f"Snapshot: r{revision}" in str(
                 app.query_one("#campaign-discovery-summary", Static).render()
             )
+            baseline = app.query_one("#campaign-discovery-baseline-revision", Select)
+            assert baseline.value not in (None, Select.BLANK)
+            assert app.query_one("#campaign-discovery-compare", Button).disabled is False
+            app._compare_campaign_discovery_revisions()
+            diff_text = str(app.query_one("#campaign-discovery-diff", Static).render())
+            assert "DISCOVERY DIFF" in diff_text
+            assert "campaign_operations" in diff_text
 
     asyncio.run(scenario())
 

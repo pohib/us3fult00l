@@ -2039,6 +2039,8 @@ class OperatorWorkspaceApp(App[None]):
         operation_task_results_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
         operation_review_history_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
         discovery_snapshot_saver: Callable[..., dict[str, Any]] | None = None,
+        discovery_snapshot_history_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
+        discovery_snapshot_revision_loader: Callable[..., dict[str, Any] | None] | None = None,
         operation_artifact_reviewer: Callable[..., Any] | None = None,
         sbom_document_loader: Callable[..., Any] | None = None,
         tool_registry: Any | None = None,
@@ -2098,6 +2100,7 @@ class OperatorWorkspaceApp(App[None]):
             create_engagement,
             create_project,
             evaluate_engagement_attack_path,
+            get_campaign_discovery_snapshot_by_revision,
             get_core_operation_plan,
             get_engagement,
             get_engagement_attack_graph_projection,
@@ -2121,6 +2124,7 @@ class OperatorWorkspaceApp(App[None]):
             list_assets,
             list_core_operation_handoffs,
             list_core_operation_plans,
+            list_campaign_discovery_snapshots,
             list_core_operation_task_results,
             list_core_task_artifact_reviews,
             list_engagement_asset_observations,
@@ -2289,6 +2293,12 @@ class OperatorWorkspaceApp(App[None]):
         self.operation_plan_saver = operation_plan_saver or save_core_operation_plan
         self.discovery_snapshot_saver = (
             discovery_snapshot_saver or save_campaign_discovery_snapshot
+        )
+        self.discovery_snapshot_history_loader = (
+            discovery_snapshot_history_loader or list_campaign_discovery_snapshots
+        )
+        self.discovery_snapshot_revision_loader = (
+            discovery_snapshot_revision_loader or get_campaign_discovery_snapshot_by_revision
         )
         self.operation_plan_getter = operation_plan_getter or get_core_operation_plan
         self.operation_plan_history_loader = (
@@ -3722,6 +3732,20 @@ class OperatorWorkspaceApp(App[None]):
                         classes="section-title",
                     )
                     yield Static("", id="campaign-discovery-summary", classes="view-panel")
+                    with Horizontal(classes="workflow-actions"):
+                        yield Select(
+                            [],
+                            allow_blank=True,
+                            prompt="Compare baseline revision",
+                            id="campaign-discovery-baseline-revision",
+                        )
+                        yield Button(
+                            "Compare with latest",
+                            id="campaign-discovery-compare",
+                            disabled=True,
+                        )
+                    yield Static("", id="campaign-discovery-history", classes="view-panel")
+                    yield Static("", id="campaign-discovery-diff", classes="view-panel")
                     with Horizontal(classes="workflow-actions"):
                         yield Button(
                             self._tr("Refresh campaign discovery"),
@@ -9339,6 +9363,8 @@ class OperatorWorkspaceApp(App[None]):
             self._refresh_attack_graph()
         elif button_id == "campaign-discovery-refresh":
             self._refresh_campaign_discovery()
+        elif button_id == "campaign-discovery-compare":
+            self._compare_campaign_discovery_revisions()
         elif button_id == "campaign-discovery-open":
             self._open_selected_campaign_discovery_action()
         elif button_id == "attack-graph-apply-filters":
@@ -10533,6 +10559,10 @@ class OperatorWorkspaceApp(App[None]):
                 self._tr("No active Engagement is selected.")
             )
             details.update("")
+            self.query_one("#campaign-discovery-history", Static).update("")
+            self.query_one("#campaign-discovery-diff", Static).update("")
+            self.query_one("#campaign-discovery-baseline-revision", Select).set_options([])
+            self.query_one("#campaign-discovery-compare", Button).disabled = True
             return
         try:
             from vre.core.campaign_discovery import (
@@ -10575,6 +10605,10 @@ class OperatorWorkspaceApp(App[None]):
                 f"{self._tr('Campaign discovery could not be refreshed')}: {exc}"
             )
             details.update("")
+            self.query_one("#campaign-discovery-history", Static).update("")
+            self.query_one("#campaign-discovery-diff", Static).update("")
+            self.query_one("#campaign-discovery-baseline-revision", Select).set_options([])
+            self.query_one("#campaign-discovery-compare", Button).disabled = True
             return
 
         try:
@@ -10587,6 +10621,35 @@ class OperatorWorkspaceApp(App[None]):
                 f"{self._tr('Discovery snapshot could not be persisted')}: {exc}"
             )
         self._campaign_discovery_snapshot = snapshot
+        history: Sequence[dict[str, Any]] = ()
+        try:
+            history = self.discovery_snapshot_history_loader(engagement_id, limit=20)
+        except (OSError, RuntimeError, TypeError, ValueError):
+            history = ()
+        history_lines = [
+            f"r{item.get('revision')} · {item.get('created_at')} · "
+            f"{str(item.get('snapshot_sha256') or '')[:12]}"
+            for item in history
+        ]
+        self.query_one("#campaign-discovery-history", Static).update(
+            "Discovery revision history\\n" + ("\\n".join(history_lines) or "No persisted revisions.")
+        )
+        latest_revision = int(
+            self._campaign_discovery_snapshot_record.get("revision", 0)
+            if self._campaign_discovery_snapshot_record else 0
+        )
+        baseline_options = [
+            (f"r{item.get('revision')} · {item.get('created_at')}", str(item.get("revision")))
+            for item in history
+            if int(item.get("revision", 0)) < latest_revision
+        ]
+        baseline_select = self.query_one("#campaign-discovery-baseline-revision", Select)
+        baseline_select.set_options(baseline_options)
+        baseline_select.value = baseline_options[0][1] if baseline_options else Select.BLANK
+        self.query_one("#campaign-discovery-compare", Button).disabled = not baseline_options
+        self.query_one("#campaign-discovery-diff", Static).update(
+            "Choose a baseline revision to compare with the latest snapshot."
+        )
         summary = snapshot["summary"]
         snapshot_label = (
             f" · {self._tr('Snapshot')}: "
@@ -10646,6 +10709,47 @@ class OperatorWorkspaceApp(App[None]):
                 )
             )
         self._set_notice(self._tr("Campaign discovery refreshed."))
+
+    def _compare_campaign_discovery_revisions(self) -> None:
+        engagement_id = self._require_active_engagement()
+        current = self._campaign_discovery_snapshot_record
+        selected = self.query_one("#campaign-discovery-baseline-revision", Select).value
+        output = self.query_one("#campaign-discovery-diff", Static)
+        if engagement_id is None or current is None or selected in (None, Select.BLANK):
+            output.update("Select a saved baseline revision first.")
+            return
+        try:
+            baseline_revision = int(str(selected))
+            latest_revision = int(current["revision"])
+            if baseline_revision < 1 or baseline_revision >= latest_revision:
+                raise ValueError("Baseline revision must be older than the latest snapshot.")
+            before = self.discovery_snapshot_revision_loader(
+                engagement_id, baseline_revision
+            )
+            after = self.discovery_snapshot_revision_loader(
+                engagement_id, latest_revision
+            )
+            if before is None or after is None:
+                raise ValueError("A requested Discovery revision is unavailable.")
+            from vre.core.discovery_diff import build_campaign_discovery_diff
+
+            diff = build_campaign_discovery_diff(
+                before["snapshot"], after["snapshot"]
+            )
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
+            output.update(f"Discovery comparison failed: {exc}")
+            return
+        lines = [
+            f"DISCOVERY DIFF // r{baseline_revision} → r{latest_revision}",
+            f"Changes: {diff['change_count']}",
+        ]
+        for name, section in diff["sections"].items():
+            lines.append(
+                f"{name}: +{section['added_count']} "
+                f"-{section['removed_count']} ~{section['changed_count']}"
+            )
+        lines.append("Planning differences only; no Task was created or executed.")
+        output.update("\\n".join(lines))
 
     def _select_campaign_discovery_action(self, action_id: str) -> None:
         action = self._campaign_discovery_actions_by_id.get(action_id)
