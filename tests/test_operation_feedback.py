@@ -1,7 +1,28 @@
 from types import SimpleNamespace
 
+import pytest
+
 from vre.core import operation_feedback
 from vre.core.tasks import TaskStatus
+
+
+@pytest.fixture(autouse=True)
+def _stub_discovery_snapshot_persistence(monkeypatch):
+    from vre.core import discovery_service
+
+    monkeypatch.setattr(
+        discovery_service,
+        "refresh_campaign_discovery_snapshot",
+        lambda engagement_id, *, actor="operator", snapshot_override=None, **_kwargs: {
+            "snapshot_id": "snapshot-test",
+            "engagement_id": engagement_id,
+            "revision": 1,
+            "snapshot_sha256": "a" * 64,
+            "duplicate": False,
+            "snapshot": dict(snapshot_override or {}),
+            "summary": (snapshot_override or {}).get("summary", {}),
+        },
+    )
 
 
 def _completed_task(*, tool_id="nmap", result=None):

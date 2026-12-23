@@ -40,6 +40,39 @@ def test_discovery_refresh_persists_deduplicated_revisions() -> None:
     assert latest["snapshot"] == first["snapshot"]
 
 
+
+def test_worker_discovery_projection_override_is_engagement_bound_and_persisted() -> None:
+    project = create_project("Worker Discovery projection")
+    engagement = create_engagement(project.project_id, "Worker Discovery projection")
+    snapshot = {
+        "engagement_id": engagement.engagement_id,
+        "summary": {"asset_count": 1, "coverage_gap_count": 2},
+        "coverage": [{"asset_id": "asset-1", "status": "partial"}],
+        "next_actions": [],
+        "worker_feedback_candidates": [],
+        "campaign_operation_candidates": {"candidates": []},
+        "automatic_task_creation": False,
+        "automatic_execution": False,
+    }
+
+    persisted = refresh_campaign_discovery_snapshot(
+        engagement.engagement_id,
+        actor="worker",
+        snapshot_override=snapshot,
+    )
+    assert persisted["revision"] == 1
+    assert persisted["snapshot"] == snapshot
+    assert persisted["summary"]["coverage_gap_count"] == 2
+
+    with pytest.raises(ValueError, match="another Engagement"):
+        refresh_campaign_discovery_snapshot(
+            engagement.engagement_id,
+            snapshot_override={
+                **snapshot,
+                "engagement_id": "engagement-00000000-0000-0000-0000-000000000099",
+            },
+        )
+
 def test_discovery_refresh_rejects_closed_engagement() -> None:
     project = create_project("Closed Discovery service")
     engagement = create_engagement(project.project_id, "Closed Discovery service")
