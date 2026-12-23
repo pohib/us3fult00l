@@ -4297,6 +4297,103 @@ def list_tasks(
     ]
 
 
+
+def get_task_queue_overview(engagement_id: str) -> dict[str, object]:
+    """Return exact PostgreSQL task queue counts and lease health for one engagement."""
+    if not isinstance(engagement_id, str) or not engagement_id.strip():
+        raise ValueError("Task queue overview requires an engagement ID.")
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        status_rows = connection.execute(
+            "SELECT status, COUNT(*) AS task_count, MIN(created_at) AS oldest_created_at "
+            "FROM tasks WHERE engagement_id = ? GROUP BY status",
+            (engagement_id,),
+        ).fetchall()
+        tool_rows = connection.execute(
+            "SELECT tool_id, status, COUNT(*) AS task_count FROM tasks "
+            "WHERE engagement_id = ? GROUP BY tool_id, status ORDER BY tool_id, status",
+            (engagement_id,),
+        ).fetchall()
+        lease_row = connection.execute(
+            "SELECT "
+            "COUNT(*) FILTER (WHERE status = ?) AS running_count, "
+            "COUNT(*) FILTER (WHERE status = ? AND lease_expires_at > ?) AS active_leases, "
+            "COUNT(*) FILTER (WHERE status IN (?, ?) AND lease_expires_at IS NOT NULL "
+            "AND lease_expires_at <= ?) AS expired_leases, "
+            "MIN(lease_expires_at) FILTER (WHERE status IN (?, ?) "
+            "AND lease_expires_at > ?) AS next_lease_expiry "
+            "FROM tasks WHERE engagement_id = ?",
+            (
+                TaskStatus.RUNNING.value,
+                TaskStatus.RUNNING.value,
+                now,
+                TaskStatus.RUNNING.value,
+                TaskStatus.CANCELLATION_REQUESTED.value,
+                now,
+                TaskStatus.RUNNING.value,
+                TaskStatus.CANCELLATION_REQUESTED.value,
+                now,
+                engagement_id,
+            ),
+        ).fetchone()
+
+    counts = {status.value: 0 for status in TaskStatus}
+    oldest_queued = None
+    for row in status_rows:
+        status = str(row["status"])
+        counts[status] = int(row["task_count"])
+        if status == TaskStatus.QUEUED.value:
+            oldest_queued = row["oldest_created_at"]
+    by_tool: dict[str, dict[str, int]] = {}
+    for row in tool_rows:
+        by_tool.setdefault(str(row["tool_id"]), {})[str(row["status"])] = int(
+            row["task_count"]
+        )
+    total = sum(counts.values())
+    queued_count = counts[TaskStatus.QUEUED.value]
+    queued_age = None
+    if isinstance(oldest_queued, datetime):
+        if oldest_queued.tzinfo is None:
+            oldest_queued = oldest_queued.replace(tzinfo=UTC)
+        queued_age = max(0, int((now - oldest_queued).total_seconds()))
+    elif isinstance(oldest_queued, str):
+        try:
+            parsed = datetime.fromisoformat(oldest_queued.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=UTC)
+            queued_age = max(0, int((now - parsed).total_seconds()))
+        except ValueError:
+            queued_age = None
+    next_expiry = lease_row["next_lease_expiry"] if lease_row else None
+    if isinstance(next_expiry, datetime):
+        next_expiry = next_expiry.isoformat()
+    return {
+        "engagement_id": engagement_id,
+        "total_tasks": total,
+        "counts": counts,
+        "queue_depth": queued_count,
+        "waiting_for_operator": (
+            counts[TaskStatus.AWAITING_OPERATOR.value]
+            + counts[TaskStatus.AWAITING_APPROVAL.value]
+        ),
+        "running": int(lease_row["running_count"] or 0) if lease_row else 0,
+        "active_leases": int(lease_row["active_leases"] or 0) if lease_row else 0,
+        "expired_leases": int(lease_row["expired_leases"] or 0) if lease_row else 0,
+        "oldest_queued_at": (
+            oldest_queued.isoformat()
+            if isinstance(oldest_queued, datetime)
+            else oldest_queued
+        ),
+        "oldest_queued_age_seconds": queued_age,
+        "next_lease_expiry": next_expiry,
+        "by_tool": [
+            {"tool_id": tool_id, "counts": tool_counts}
+            for tool_id, tool_counts in sorted(by_tool.items())
+        ],
+        "generated_at": now.isoformat(),
+    }
+
+
 def transition_task_record(
     task_id: str,
     action: TaskAction,
