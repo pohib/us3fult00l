@@ -3242,6 +3242,23 @@ def test_core_operation_plan_handoff_creates_policy_checked_task() -> None:
     assert len(history.json()["handoffs"]) == 1
     assert history.json()["handoffs"][0]["task_status"] == "awaiting_operator"
     assert history.json()["automatic_execution"] is False
+    cursor = history.json()["next_cursor"]
+    assert cursor["handoff_id"] == body["lifecycle"]["handoff_id"]
+    next_page = client.get(
+        f"{base}/operation-handoffs",
+        params={
+            "before_created_at": cursor["created_at"],
+            "before_handoff_id": cursor["handoff_id"],
+        },
+    )
+    assert next_page.status_code == 200
+    assert next_page.json()["handoffs"] == []
+    assert next_page.json()["next_cursor"] is None
+    invalid_cursor = client.get(
+        f"{base}/operation-handoffs",
+        params={"before_handoff_id": cursor["handoff_id"]},
+    )
+    assert invalid_cursor.status_code == 422
 
 
 

@@ -74,6 +74,7 @@ from vre.storage import (
     import_docker_image_inventory,
     import_docker_inventory,
     import_kubernetes_inventory,
+    list_all_engagement_core_operation_handoffs,
     list_all_engagement_core_operation_refreshes,
     list_asset_observations,
     list_asset_relationships,
@@ -418,6 +419,14 @@ def _build_parser() -> argparse.ArgumentParser:
     operation_handoffs.add_argument("--engagement-id", required=True)
     operation_handoffs.add_argument("--plan-id")
     operation_handoffs.add_argument("--limit", type=int, default=100)
+    operation_handoffs.add_argument(
+        "--before-created-at",
+        help="Continue after the last page timestamp (ISO 8601 with timezone).",
+    )
+    operation_handoffs.add_argument(
+        "--before-handoff-id",
+        help="Handoff ID paired with --before-created-at as a stable cursor.",
+    )
     operation_results = operation_sub.add_parser(
         "task-results", help="Show Task results and artifact integrity for one Core plan."
     )
@@ -1872,8 +1881,20 @@ def run(argv: Sequence[str] | None = None) -> None:
                 engagement = get_engagement(args.engagement_id)
                 if engagement is None:
                     raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                if bool(args.before_created_at) != bool(args.before_handoff_id):
+                    raise ValueError(
+                        "--before-created-at and --before-handoff-id must be supplied together."
+                    )
+                cursor_created_at = (
+                    datetime.fromisoformat(args.before_created_at)
+                    if args.before_created_at else None
+                )
                 handoffs = list_core_operation_handoffs(
-                    args.engagement_id, plan_id=args.plan_id, limit=args.limit
+                    args.engagement_id,
+                    plan_id=args.plan_id,
+                    limit=args.limit,
+                    before_created_at=cursor_created_at,
+                    before_handoff_id=args.before_handoff_id,
                 )
                 for item in handoffs:
                     item["resume_command"] = [
@@ -3691,8 +3712,8 @@ def run(argv: Sequence[str] | None = None) -> None:
                         engagement_id=engagement_id,
                         events=refresh_events,
                     ),
-                    core_operation_handoffs=list_core_operation_handoffs(
-                        engagement_id, limit=500
+                    core_operation_handoffs=list_all_engagement_core_operation_handoffs(
+                        engagement_id
                     ),
                     stage_progress=list_engagement_stage_progress(engagement_id),
                 )

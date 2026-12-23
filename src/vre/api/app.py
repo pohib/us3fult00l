@@ -1454,17 +1454,36 @@ def engagement_operation_plans_endpoint(
 
 @app.get("/v1/engagements/{engagement_id}/operation-handoffs")
 def engagement_operation_handoffs_endpoint(
-    engagement_id: str, plan_id: str | None = None, limit: int = 100
+    engagement_id: str,
+    plan_id: str | None = None,
+    limit: int = 100,
+    before_created_at: datetime | None = None,
+    before_handoff_id: str | None = None,
 ) -> dict[str, object]:
-    """List durable Core plan-to-Task handoffs and their live Task states."""
+    """List a stable page of durable Core plan-to-Task handoffs."""
     if get_engagement(engagement_id) is None:
         raise HTTPException(status_code=404, detail="Engagement not found")
     if not 1 <= limit <= 500:
         raise HTTPException(status_code=422, detail="Core handoff history limit must be 1..500")
+    if (before_created_at is None) != (before_handoff_id is None):
+        raise HTTPException(
+            status_code=422,
+            detail="Core handoff cursor requires both timestamp and handoff ID.",
+        )
+    handoffs = list_core_operation_handoffs(
+        engagement_id,
+        plan_id=plan_id,
+        limit=limit,
+        before_created_at=before_created_at,
+        before_handoff_id=before_handoff_id,
+    )
+    last = handoffs[-1] if handoffs else None
     return {
         "engagement_id": engagement_id,
-        "handoffs": list_core_operation_handoffs(
-            engagement_id, plan_id=plan_id, limit=limit
+        "handoffs": handoffs,
+        "next_cursor": (
+            {"created_at": last["created_at"], "handoff_id": last["handoff_id"]}
+            if last else None
         ),
         "automatic_execution": False,
     }
