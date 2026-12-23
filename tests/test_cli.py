@@ -980,6 +980,11 @@ def test_cli_creates_and_transitions_persistent_tasks(capsys) -> None:
     events = json.loads(capsys.readouterr().out)
     assert [item["event_type"] for item in events] == ["created", "operator_start"]
 
+    run(["tasks", "attempts", task["task_id"]])
+    attempts = json.loads(capsys.readouterr().out)
+    assert attempts["attempt_count"] == 0
+    assert attempts["history_complete"] is True
+
 
 
 def test_cli_lists_and_downloads_task_artifacts(capsys, tmp_path) -> None:

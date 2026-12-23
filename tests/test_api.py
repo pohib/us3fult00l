@@ -751,6 +751,12 @@ def test_task_manager_api_persists_idempotent_tasks_and_transitions() -> None:
     assert completed.status_code == 200
     assert completed.json()["status"] == "succeeded"
 
+    attempts = client.get(f"/v1/tasks/{task['task_id']}/attempts")
+    assert attempts.status_code == 200
+    assert attempts.json()["attempt_count"] == 1
+    assert attempts.json()["attempts"][0]["status"] == "succeeded"
+    assert attempts.json()["summary"]["succeeded"] == 1
+
     events = client.get(f"/v1/tasks/{task['task_id']}/events")
     assert events.status_code == 200
     assert [item["event_type"] for item in events.json()["events"]] == [

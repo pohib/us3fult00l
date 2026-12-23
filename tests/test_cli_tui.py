@@ -2995,6 +2995,9 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
             assert "Queue overview" in overview
             assert "hosts" in result
             assert "created" in str(app.query_one("#tasks-events", Static).render())
+            assert "Attempt history" in str(
+                app.query_one("#tasks-events", Static).render()
+            )
             assert app.query_one("#tasks-apply", Button).disabled is False
             assert "artifact-1" in str(app.query_one("#tasks-artifacts", Static).render())
 
