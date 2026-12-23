@@ -89,6 +89,7 @@ from vre.poc_engine import (
     list_pocs,
     validate_poc,
 )
+from vre.core.task_attempts import build_task_attempt_history
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,
@@ -2379,6 +2380,22 @@ def task_artifact_download_endpoint(task_id: str, artifact_id: str) -> Response:
             "Cache-Control": "no-store",
         },
     )
+
+
+@app.get("/v1/tasks/{task_id}/attempts")
+def task_attempts_endpoint(task_id: str) -> dict[str, object]:
+    """Return per-dispatch attempt history with artifact provenance."""
+    task = get_task(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    try:
+        return build_task_attempt_history(
+            task=task,
+            events=list_task_events(task_id, limit=1000),
+            artifacts=list_task_artifacts(task_id),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get("/v1/tasks/{task_id}/events")
