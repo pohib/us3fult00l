@@ -6653,11 +6653,6 @@ class OperatorWorkspaceApp(App[None]):
         if option is None:
             return
         saved = self._tool_profile_draft.get(key, option.default)
-        workflow_mode = (
-            "operator-supplied evidence only"
-            if action.get("operator_evidence_only")
-            else "Core operation"
-        )
         details = (
             f"{option.flag} · {option.key}\n{self._tr(option.description)}\n"
             f"{self._tr('Default')}: {option.default!r} · "
@@ -10713,6 +10708,11 @@ class OperatorWorkspaceApp(App[None]):
                 f"{self._tr('Asset')}: {action.get('asset_id')} "
                 f"({action.get('asset_type')}) · {action.get('asset_value', 'unknown')}"
             )
+        )
+        workflow_mode = (
+            "operator-supplied evidence only"
+            if action.get("operator_evidence_only")
+            else "Core operation"
         )
         details = (
             f"{action.get('title')} · {action.get('operation_id')}\n"
