@@ -991,6 +991,27 @@ def test_cli_creates_and_transitions_persistent_tasks(capsys) -> None:
     assert attempts["attempt_count"] == 0
     assert attempts["history_complete"] is True
 
+    run(["tasks", "transition", task["task_id"], "--action", "dispatch"])
+    capsys.readouterr()
+    run([
+        "tasks", "transition", task["task_id"], "--action", "fail",
+        "--error", "timeout",
+    ])
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as missing_ack:
+        run(["tasks", "transition", task["task_id"], "--action", "retry"])
+    assert missing_ack.value.code == 2
+    assert "explicit acknowledgement" in capsys.readouterr().err
+
+    run([
+        "tasks", "transition", task["task_id"], "--action", "retry",
+        "--acknowledge-uncertain",
+        "--retry-reason", "Reviewed the partial output and approved another attempt.",
+    ])
+    retried = json.loads(capsys.readouterr().out)
+    assert retried["status"] == "queued"
+    assert retried["started_at"] is None
+
 
 
 def test_cli_lists_and_downloads_task_artifacts(capsys, tmp_path) -> None:
