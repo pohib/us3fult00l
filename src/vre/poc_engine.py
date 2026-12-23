@@ -104,6 +104,15 @@ def resolve_poc_context(
                 if last_report_id is not None
                 else None
             )
+            # A Finding's report link is engagement-scoped. Never expose CVE
+            # metadata from a report whose ownership contradicts that link.
+            report_linkage_mismatch = bool(
+                report is not None
+                and getattr(report, "engagement_id", None) is not None
+                and str(report.engagement_id) != engagement_id
+            )
+            if report_linkage_mismatch:
+                report = None
             hypotheses = get_engagement_cwe_hypotheses(engagement_id, finding_id)
             finding_context = {
                 "finding_id": finding_record.finding_id,
@@ -142,7 +151,9 @@ def resolve_poc_context(
         set(explicit_cwes) - set(scanner_cwes) - known_hypothesis_ids
     )
     report_id = (
-        getattr(report, "report_id", None)
+        None
+        if finding_record is not None and report_linkage_mismatch
+        else getattr(report, "report_id", None)
         if report is not None
         else getattr(finding_record, "last_report_id", None)
     )
@@ -169,6 +180,11 @@ def resolve_poc_context(
         evidence_refs.update(hypothesis.contradictory_evidence_refs)
 
     missing_context: list[str] = []
+    if finding_record is not None and report_linkage_mismatch:
+        missing_context.append(
+            "The Finding's linked report belongs to a different Engagement; "
+            "its vulnerability details were excluded."
+        )
     if unresolved_cves:
         missing_context.append(
             "No matching CVE candidate details were found in the Finding's latest linked report "

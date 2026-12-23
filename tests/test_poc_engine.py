@@ -190,6 +190,66 @@ def test_poc_context_keeps_cwe_hypotheses_without_inventing_cves(monkeypatch) ->
     ]
 
 
+def test_poc_context_rejects_cross_engagement_report_metadata(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from vre.core.models import Finding, VulnerabilityCandidate
+    from vre.poc_engine import resolve_poc_context
+
+    engagement_id = "00000000-0000-0000-0000-000000000012"
+    finding_id = "d" * 24
+    record = SimpleNamespace(
+        finding_id=finding_id,
+        finding=Finding(
+            source="nuclei",
+            title="Cross-engagement report must not leak",
+            cve_ids=["CVE-2026-4321"],
+        ),
+        last_report_id=91,
+        occurrence_count=1,
+    )
+    foreign_report = SimpleNamespace(
+        report_id=91,
+        engagement_id="00000000-0000-0000-0000-000000000099",
+        source_name="foreign-report.json",
+        source_sha256="f" * 64,
+        origin_task_id=None,
+        origin_task_attempt=None,
+        vulnerabilities=[
+            VulnerabilityCandidate(
+                cve_id="CVE-2026-4321",
+                affected="foreign engagement component",
+                public_poc=True,
+            )
+        ],
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.get_engagement",
+        lambda _engagement_id: SimpleNamespace(status="active"),
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.get_engagement_findings",
+        lambda _engagement_id: [record],
+    )
+    monkeypatch.setattr("vre.poc_engine.get_report", lambda _report_id: foreign_report)
+    monkeypatch.setattr(
+        "vre.poc_engine.get_engagement_cwe_hypotheses",
+        lambda _engagement_id, _finding_id: [],
+    )
+
+    context = resolve_poc_context(
+        engagement_id=engagement_id,
+        finding_id=finding_id,
+    )
+
+    assert context["cve"]["ids"] == ["CVE-2026-4321"]
+    assert context["cve"]["candidates"] == []
+    assert context["cve"]["unresolved_ids"] == ["CVE-2026-4321"]
+    assert context["source_report"] is None
+    assert "report:91" not in context["evidence_refs"]
+    assert any("different Engagement" in item for item in context["missing_context"])
+
+
 def test_poc_context_rejects_malformed_operator_identifiers() -> None:
     import pytest
 
