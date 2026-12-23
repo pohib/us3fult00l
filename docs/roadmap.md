@@ -2061,3 +2061,6 @@ This work is partial. Continue with persisted per-tool profiles, shared profile 
 
 
 > **Implementation progress (2026-12-24, complete handoff projection and usable page continuation):** Post-Worker Discovery refresh now consumes the complete bounded Core handoff history rather than a fixed latest-500 slice, matching the explicit Discovery refresh path. API and CLI handoff history now use one-row look-ahead pagination, report whether another page exists, and expose a continuation cursor only when needed; CLI preserves its legacy JSON-array output unless `--page-info` is requested. Invalid, partial, and timezone-naive cursors are rejected at the interface boundary. This improves history completeness and operator navigation without changing Task dispatch or handoff authorization.
+
+
+> **Implementation progress (2026-12-24, TUI Discovery history parity):** TUI plan creation and Campaign Discovery now resolve Worker feedback and Core handoff lineage from the same complete bounded history readers used by CLI, API and the shared refresh service. The TUI's explicitly recent Task activity feed remains bounded; only candidate freshness and Discovery projection inputs use complete history. This removes a cross-interface divergence where older Worker candidates or handoffs could disappear from TUI planning after the recent-event window.

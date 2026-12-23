@@ -2123,13 +2123,13 @@ class OperatorWorkspaceApp(App[None]):
             list_asset_relationships,
             list_assets,
             list_campaign_discovery_snapshots,
-            list_core_operation_handoffs,
+            list_all_engagement_core_operation_handoffs,
             list_core_operation_plans,
             list_core_operation_task_results,
             list_core_task_artifact_reviews,
             list_engagement_asset_observations,
             list_engagement_attack_path_claims,
-            list_engagement_core_operation_refreshes,
+            list_all_engagement_core_operation_refreshes,
             list_engagement_evidence_records,
             list_engagement_stage_events,
             list_engagement_stage_progress,
@@ -2341,10 +2341,10 @@ class OperatorWorkspaceApp(App[None]):
             stage_progress_events_loader or list_engagement_stage_events
         )
         self.operation_refresh_event_loader = (
-            operation_refresh_event_loader or list_engagement_core_operation_refreshes
+            operation_refresh_event_loader or list_all_engagement_core_operation_refreshes
         )
         self.operation_handoffs_loader = (
-            operation_handoffs_loader or list_core_operation_handoffs
+            operation_handoffs_loader or list_all_engagement_core_operation_handoffs
         )
         self.task_getter = get_task
         self.task_transition = transition_task_record
@@ -6168,9 +6168,7 @@ class OperatorWorkspaceApp(App[None]):
                             ),
                             operation_id=str(operation_id),
                             entry_point=str(entry_point),
-                            events=self.operation_refresh_event_loader(
-                                engagement_id, limit=200
-                            ),
+                            events=self.operation_refresh_event_loader(engagement_id),
                         )
                     )
                 stored = self.operation_plan_saver(
@@ -10580,7 +10578,7 @@ class OperatorWorkspaceApp(App[None]):
             engagement_data.setdefault("engagement_id", engagement_id)
             worker_feedback_events = current_worker_feedback_events(
                 engagement_id=engagement_id,
-                events=self.operation_refresh_event_loader(engagement_id, limit=200),
+                events=self.operation_refresh_event_loader(engagement_id),
             )
             try:
                 stage_progress = self.stage_progress_loader(engagement_id)
@@ -10593,9 +10591,7 @@ class OperatorWorkspaceApp(App[None]):
                 relationships=list(self.relationship_loader(engagement_id)),
                 verified_evidence=self.operation_reviewed_evidence_loader(engagement_id),
                 worker_feedback_events=worker_feedback_events,
-                core_operation_handoffs=self.operation_handoffs_loader(
-                    engagement_id, limit=500
-                ),
+                core_operation_handoffs=self.operation_handoffs_loader(engagement_id),
                 stage_progress=stage_progress,
             )
         except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:

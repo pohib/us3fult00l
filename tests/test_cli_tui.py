@@ -6175,7 +6175,7 @@ def test_tui_worker_feedback_shows_branch_dependencies_and_opens_planner(tmp_pat
         relationship_loader=lambda _engagement_id: [],
         operation_evidence_resolver=lambda *_args, **_kwargs: {},
         operation_reviewed_evidence_loader=lambda _engagement_id: {},
-        operation_refresh_event_loader=lambda _engagement_id, limit=200: [{
+        operation_refresh_event_loader=lambda _engagement_id: [{
             "task_id": task_id,
             "event_type": event.event_type,
             "payload": event.payload,
