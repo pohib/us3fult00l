@@ -1598,7 +1598,10 @@ def test_cwe_hypothesis_persists_evidence_and_independent_lifecycle() -> None:
         task.task_id, TaskAction.FAIL, actor="test-worker",
         error="first evidence attempt failed",
     )
-    transition_task_record(task.task_id, TaskAction.RETRY, actor="test-analyst")
+    transition_task_record(
+        task.task_id, TaskAction.RETRY, actor="test-analyst",
+        retry_acknowledged=True, retry_reason="Operator reviewed the failed attempt.",
+    )
     transition_task_record(task.task_id, TaskAction.DISPATCH, actor="test-worker")
     current_artifact = save_task_artifact(
         task.task_id,
@@ -2863,7 +2866,8 @@ def test_evidence_records_validate_artifacts_and_preserve_append_only_history() 
         error="first attempt failed",
     )
     transition_task_record(
-        retry_task.task_id, TaskAction.RETRY, actor="test-analyst"
+        retry_task.task_id, TaskAction.RETRY, actor="test-analyst",
+        retry_acknowledged=True, retry_reason="Operator reviewed retained artifacts.",
     )
     transition_task_record(
         retry_task.task_id, TaskAction.DISPATCH, actor="test-worker"
@@ -4415,3 +4419,47 @@ def test_task_queue_overview_reports_exact_status_tool_and_expired_lease_counts(
     assert tools["nmap"]["queued"] == 1
     assert tools["httpx"]["blocked"] == 1
     assert overview["oldest_queued_age_seconds"] is not None
+
+
+def test_task_retry_requires_acknowledgement_reason_and_active_engagement():
+    project = create_project("Reviewed retry")
+    engagement = create_engagement(
+        project.project_id, "Retry safety", operating_mode="manual",
+        scope_mode="unscoped", execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.91",
+        action=ScopeAction.ACTIVE_SCANNING,
+        tool_id="nmap",
+        idempotency_key="reviewed-retry-001",
+        created_by="operator",
+        third_party=False,
+    )
+    transition_task_record(task.task_id, TaskAction.OPERATOR_START, actor="operator")
+    transition_task_record(task.task_id, TaskAction.DISPATCH, actor="worker")
+    transition_task_record(
+        task.task_id, TaskAction.FAIL, actor="worker", error="timeout"
+    )
+
+    with pytest.raises(ValueError, match="explicit acknowledgement"):
+        transition_task_record(task.task_id, TaskAction.RETRY, actor="operator")
+    with pytest.raises(ValueError, match="operator reason"):
+        transition_task_record(
+            task.task_id, TaskAction.RETRY, actor="operator",
+            retry_acknowledged=True,
+        )
+
+    retried = transition_task_record(
+        task.task_id, TaskAction.RETRY, actor="operator",
+        retry_acknowledged=True,
+        retry_reason="Reviewed timeout and partial output; retrying deliberately.",
+    )
+    assert retried.status.value == "queued"
+    assert retried.started_at is None
+    assert retried.finished_at is None
+    retry_event = list_task_events(task.task_id)[-1]
+    assert retry_event.payload["acknowledge_uncertain"] is True
+    assert retry_event.payload["retry_reason"].startswith("Reviewed timeout")
+    assert retry_event.payload["previous_attempt"] == 1
