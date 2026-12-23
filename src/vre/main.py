@@ -109,6 +109,7 @@ from vre.storage import (
     update_finding_status,
     update_recommendation_status,
 )
+from vre.core.task_attempts import build_task_attempt_history
 from vre.tools.integrations import create_default_adapter_registry
 from vre.tools.registry import create_default_tool_registry
 from vre.worker import TaskWorker, WorkerConfig
@@ -933,6 +934,10 @@ def _build_parser() -> argparse.ArgumentParser:
     task_transition.add_argument("--actor", default=getpass.getuser())
     task_transition.add_argument("--result-json")
     task_transition.add_argument("--error")
+    task_attempts = task_sub.add_parser(
+        "attempts", help="Show execution attempts, outcomes and attempt-scoped artifacts."
+    )
+    task_attempts.add_argument("task_id")
     task_events = task_sub.add_parser("events", help="Show immutable task event history.")
     task_events.add_argument("task_id")
     task_artifacts = task_sub.add_parser(
@@ -3992,6 +3997,16 @@ def run(argv: Sequence[str] | None = None) -> None:
                     error=args.error,
                 )
                 print(json.dumps(task.model_dump(mode="json"), ensure_ascii=False, indent=2))
+            elif args.task_action == "attempts":
+                task = get_task(args.task_id)
+                if task is None:
+                    raise ValueError(f"Unknown task: {args.task_id}")
+                history = build_task_attempt_history(
+                    task=task,
+                    events=list_task_events(args.task_id, limit=1000),
+                    artifacts=list_task_artifacts(args.task_id),
+                )
+                print(json.dumps(history, ensure_ascii=False, indent=2, default=str))
             elif args.task_action == "events":
                 if get_task(args.task_id) is None:
                     raise ValueError(f"Unknown task: {args.task_id}")
