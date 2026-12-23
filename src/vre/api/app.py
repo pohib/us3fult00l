@@ -139,7 +139,7 @@ from vre.storage import (
     list_core_task_artifact_reviews,
     list_cwe_hypothesis_events,
     list_engagement_attack_path_claims,
-    list_engagement_core_operation_refreshes,
+    list_all_engagement_core_operation_refreshes,
     list_engagement_evidence_gap_events,
     list_engagement_evidence_gaps,
     list_engagement_evidence_records,
@@ -1332,9 +1332,7 @@ def engagement_operation_plan_endpoint(
                 candidate_key=str(source_reference.get("candidate_key") or ""),
                 operation_id=request.operation_id,
                 entry_point=request.entry_point,
-                events=list_engagement_core_operation_refreshes(
-                    engagement_id, limit=200
-                ),
+                events=list_all_engagement_core_operation_refreshes(engagement_id),
             )
         plan_request = request.model_copy(update={
             "inputs": effective_inputs,

@@ -82,7 +82,7 @@ from vre.storage import (
     list_core_operation_task_results,
     list_core_task_artifact_reviews,
     list_engagement_asset_observations,
-    list_engagement_core_operation_refreshes,
+    list_all_engagement_core_operation_refreshes,
     list_engagement_stealth_strategy_events,
     list_engagements,
     list_finding_events,
@@ -1998,9 +1998,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                         candidate_key=args.candidate_key or "",
                         operation_id=args.operation_id,
                         entry_point=entry_point,
-                        events=list_engagement_core_operation_refreshes(
-                            engagement_id, limit=200
-                        ),
+                        events=list_all_engagement_core_operation_refreshes(engagement_id),
                     )
                 verified_evidence = resolve_core_evidence_sources(
                     engagement_id,
@@ -3682,9 +3680,7 @@ def run(argv: Sequence[str] | None = None) -> None:
             if persisted is not None:
                 snapshot = persisted["snapshot"]
             else:
-                refresh_events = list_engagement_core_operation_refreshes(
-                    engagement_id, limit=200
-                )
+                refresh_events = list_all_engagement_core_operation_refreshes(engagement_id)
                 snapshot = build_campaign_discovery_snapshot(
                     engagement=engagement.model_dump(mode="python"),
                     assets=list_assets(engagement_id),

@@ -621,3 +621,25 @@ def test_worker_feedback_preflight_preserves_exact_source_lineage(monkeypatch) -
     )
     assert result["task"]["task_id"] == "follow-up-task"
     assert created["input_data"]["source_feedback"] == source_feedback
+
+
+
+def test_handoff_resolves_feedback_from_complete_refresh_history(monkeypatch) -> None:
+    from vre.core import task_handoff
+    from vre.storage import list_all_engagement_core_operation_refreshes
+
+    seen = []
+
+    def complete_history(engagement_id):
+        seen.append(engagement_id)
+        return [{"event_id": value} for value in range(450, 0, -1)]
+
+    monkeypatch.setattr(
+        task_handoff,
+        "list_all_engagement_core_operation_refreshes",
+        complete_history,
+    )
+    assert task_handoff.list_all_engagement_core_operation_refreshes(
+        "engagement-with-long-history"
+    )[-1]["event_id"] == 1
+    assert seen == ["engagement-with-long-history"]

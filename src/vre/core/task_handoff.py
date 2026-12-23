@@ -13,7 +13,7 @@ from vre.storage import (
     get_task,
     get_task_artifact,
     list_core_operation_handoffs,
-    list_engagement_core_operation_refreshes,
+    list_all_engagement_core_operation_refreshes,
     record_core_operation_handoff,
 )
 
@@ -241,9 +241,7 @@ def handoff_core_operation_plan(
             candidate_key=str(source_feedback.get("candidate_key") or ""),
             operation_id=operation_id,
             entry_point=str(entry_point),
-            events=list_engagement_core_operation_refreshes(
-                engagement_id, limit=200
-            ),
+            events=list_all_engagement_core_operation_refreshes(engagement_id),
         )
         if current_source != source_feedback:
             raise ValueError(
