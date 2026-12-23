@@ -4095,7 +4095,7 @@ def test_core_handoff_history_uses_compound_keyset_and_fails_closed(monkeypatch)
                 "handoff_id": f"handoff-{index}",
                 "created_at": timestamps[index],
             }
-            for index in range(start, min(start + limit, len(timestamps)))
+            for index in range(start, min(start + 2, len(timestamps)))
         ]
 
     monkeypatch.setattr(storage, "list_core_operation_handoffs", fake_page)
