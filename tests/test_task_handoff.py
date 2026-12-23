@@ -527,7 +527,7 @@ def test_stale_worker_feedback_is_rejected_before_task_creation(monkeypatch) -> 
         lambda *_args, **_kwargs: [],
     )
     monkeypatch.setattr(
-        "vre.core.task_handoff.list_engagement_core_operation_refreshes",
+        "vre.core.task_handoff.list_all_engagement_core_operation_refreshes",
         lambda *_args, **_kwargs: [],
     )
     monkeypatch.setattr(
@@ -577,18 +577,22 @@ def test_worker_feedback_preflight_preserves_exact_source_lineage(monkeypatch) -
         lambda *_args, **_kwargs: [],
     )
     monkeypatch.setattr(
-        "vre.core.task_handoff.list_engagement_core_operation_refreshes",
-        lambda *_args, **_kwargs: [{"event_type": "core_operation_candidates_refreshed"}],
+        "vre.core.task_handoff.list_all_engagement_core_operation_refreshes",
+        lambda *_args, **_kwargs: [{"event_id": event_id} for event_id in range(250, 0, -1)],
     )
     monkeypatch.setattr(
         "vre.core.campaign_discovery.resolve_worker_feedback_candidate",
-        lambda **kwargs: {
+        lambda **kwargs: (
+            pytest.fail("Handoff preflight did not load the complete Worker history")
+            if len(kwargs["events"]) != 250
+            else {
             "source_task_id": kwargs["source_task_id"],
             "source_attempt": kwargs["source_attempt"],
             "source_plan_id": "source-plan",
             "source_plan_sha256": "a" * 64,
             "candidate_key": kwargs["candidate_key"],
-        },
+            }
+        ),
     )
     monkeypatch.setattr(
         "vre.core.task_handoff.create_task",
@@ -622,24 +626,3 @@ def test_worker_feedback_preflight_preserves_exact_source_lineage(monkeypatch) -
     assert result["task"]["task_id"] == "follow-up-task"
     assert created["input_data"]["source_feedback"] == source_feedback
 
-
-
-def test_handoff_resolves_feedback_from_complete_refresh_history(monkeypatch) -> None:
-    from vre.core import task_handoff
-    from vre.storage import list_all_engagement_core_operation_refreshes
-
-    seen = []
-
-    def complete_history(engagement_id):
-        seen.append(engagement_id)
-        return [{"event_id": value} for value in range(450, 0, -1)]
-
-    monkeypatch.setattr(
-        task_handoff,
-        "list_all_engagement_core_operation_refreshes",
-        complete_history,
-    )
-    assert task_handoff.list_all_engagement_core_operation_refreshes(
-        "engagement-with-long-history"
-    )[-1]["event_id"] == 1
-    assert seen == ["engagement-with-long-history"]
