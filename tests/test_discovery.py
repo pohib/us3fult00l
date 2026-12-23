@@ -92,6 +92,12 @@ def test_unknown_entry_point_is_explicit_and_does_not_fall_back_to_wildcards() -
         ("container_instance", "containers", {
             "container.evidence_intake", "container.runtime_security_review",
         }),
+        ("container_runtime", "containers", {
+            "container.evidence_intake", "container.runtime_security_review",
+        }),
+        ("oci_image", "containers", {
+            "container.evidence_intake", "container.image_supply_chain_review",
+        }),
     ],
 )
 def test_discovery_recognizes_cross_domain_entry_points_with_registered_workflows(
@@ -441,6 +447,9 @@ def test_explicit_domain_evidence_from_another_engagement_is_ignored() -> None:
         }),
         ("container_instance", "containers", {
             "container.evidence_intake", "container.runtime_security_review",
+        }),
+        ("oci_image", "containers", {
+            "container.evidence_intake", "container.image_supply_chain_review",
         }),
     ],
 )

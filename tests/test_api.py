@@ -2336,10 +2336,14 @@ def test_campaign_discovery_api_persists_and_reads_immutable_snapshot_history() 
                 "status": "hypothesized",
             }],
         },
-        "stage_progress": [{
-            "stage_id": "external_reconnaissance",
-            "status": "in_progress",
-        }],
+        "stage_progress": [
+            {
+                **item,
+                "status": "in_progress",
+            }
+            if item["stage_id"] == "external_reconnaissance" else item
+            for item in first["snapshot"]["stage_progress"]
+        ],
         "summary": {
             **first["snapshot"]["summary"],
             "asset_count": first["snapshot"]["summary"]["asset_count"] + 1,
@@ -2361,7 +2365,7 @@ def test_campaign_discovery_api_persists_and_reads_immutable_snapshot_history() 
     assert diff.json()["sections"]["relationships"]["added"][0]["relationship_id"] == (
         "relationship-api-1"
     )
-    assert diff.json()["sections"]["stage_progress"]["added"][0]["stage_id"] == (
+    assert diff.json()["sections"]["stage_progress"]["changed"][0]["after"]["stage_id"] == (
         "external_reconnaissance"
     )
     assert diff.json()["automatic_task_creation"] is False

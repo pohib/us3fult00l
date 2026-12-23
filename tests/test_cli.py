@@ -2105,10 +2105,14 @@ def test_cli_discovery_diff_compares_persisted_revisions(capsys) -> None:
                 "status": "hypothesized",
             }],
         },
-        "stage_progress": [{
-            "stage_id": "external_reconnaissance",
-            "status": "in_progress",
-        }],
+        "stage_progress": [
+            {
+                **item,
+                "status": "in_progress",
+            }
+            if item["stage_id"] == "external_reconnaissance" else item
+            for item in first["snapshot"]["stage_progress"]
+        ],
         "summary": {
             **first["snapshot"]["summary"],
             "asset_count": first["summary"]["asset_count"] + 1,
@@ -2132,7 +2136,7 @@ def test_cli_discovery_diff_compares_persisted_revisions(capsys) -> None:
     assert diff["sections"]["relationships"]["added"][0]["relationship_id"] == (
         "relationship-cli-1"
     )
-    assert diff["sections"]["stage_progress"]["added"][0]["stage_id"] == (
+    assert diff["sections"]["stage_progress"]["changed"][0]["after"]["stage_id"] == (
         "external_reconnaissance"
     )
     assert diff["summary_changes"]["asset_count"] == {

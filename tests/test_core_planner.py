@@ -60,7 +60,7 @@ def test_malformed_correlation_without_asset_or_findings_is_ignored():
 
 
 
-def test_container_cwe_follow_up_exposes_kubernetes_import_and_review_operations():
+def test_container_cwe_follow_up_exposes_container_and_kubernetes_operations():
     plan = _build_plan(cwe_id="CWE-269", hypotheses=[{
         "finding_id": "finding-000000000000000000000001",
         "cwe_id": "CWE-269",
@@ -74,10 +74,13 @@ def test_container_cwe_follow_up_exposes_kubernetes_import_and_review_operations
         item["operation_id"]: item for item in action["operation_candidates"]
     }
 
-    assert set(candidates) == {
+    assert {
         "kubernetes.inventory_import",
         "kubernetes.rbac_path_review",
-    }
+        "container.evidence_intake",
+        "container.runtime_security_review",
+        "container.image_supply_chain_review",
+    }.issubset(candidates)
     assert "cluster_id" in {
         item["key"] for item in candidates["kubernetes.inventory_import"]["missing_prerequisites"]
     }

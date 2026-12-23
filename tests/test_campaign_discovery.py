@@ -1088,6 +1088,7 @@ def test_campaign_discovery_projects_cross_domain_operations_and_provider_branch
         _asset("asset-firmware", "firmware_image", "firmware:router-01"),
         _asset("asset-appliance", "network_appliance", "appliance:edge-01"),
         _asset("asset-container", "container_instance", "container:api-01"),
+        _asset("asset-container-runtime", "container_runtime", "docker-engine:host-01"),
         _asset("asset-image", "container_image", "oci:registry.example/api@sha256:" + "a" * 64),
     ]
     snapshot = build_campaign_discovery_snapshot(
@@ -1117,6 +1118,8 @@ def test_campaign_discovery_projects_cross_domain_operations_and_provider_branch
          "network_appliance.management_review"),
         ("asset-container", "container.evidence_intake",
          "container.runtime_security_review"),
+        ("asset-container-runtime", "container.evidence_intake",
+         "container.runtime_security_review"),
         ("asset-image", "container.evidence_intake",
          "container.image_supply_chain_review"),
     ]
@@ -1133,4 +1136,10 @@ def test_campaign_discovery_projects_cross_domain_operations_and_provider_branch
         assert all(item["provider_candidates"] for item in review["evidence_requests"])
         assert review["automatic_task_creation"] is False
         assert review["automatic_execution"] is False
+    assert actions[("asset-container-runtime", "container.runtime_security_review")][
+        "inputs"
+    ]["asset_ref"] == "docker-engine:host-01"
+    assert actions[("asset-image", "container.image_supply_chain_review")][
+        "inputs"
+    ]["asset_ref"] == "oci:registry.example/api@sha256:" + "a" * 64
     assert snapshot["summary"]["unsupported_asset_count"] == 0

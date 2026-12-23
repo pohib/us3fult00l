@@ -311,7 +311,7 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         "Review supplied Docker container and image inventory evidence",
         "containers", "internal_reconnaissance",
         ("docker_container", "docker_image", "oci_image", "container_runtime"),
-        ("container_instance", "container_image", "oci_image"),
+        ("container_instance", "container_runtime", "container_image", "oci_image"),
         "Exact Docker container, image, or OCI artifact asset reference.",
         (
             "Operator-supplied Docker inspect, image inspect, SBOM, or runtime "
@@ -332,7 +332,7 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         "Review Docker container runtime privilege and isolation boundaries",
         "containers", "privilege_escalation_research",
         ("docker_container", "container_runtime"),
-        ("container_instance",), "container.evidence_intake",
+        ("container_instance", "container_runtime"), "container.evidence_intake",
         (
             (
                 "container.runtime_configuration",
