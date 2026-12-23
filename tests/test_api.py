@@ -5630,3 +5630,67 @@ def test_core_operation_handoff_integrity_conflict_returns_http_409(monkeypatch)
 
     assert response.status_code == 409
     assert "missing Task" in response.json()["detail"]
+
+
+def test_task_retry_api_requires_review_acknowledgement_and_reason() -> None:
+    project = client.post("/v1/projects", json={"name": "Reviewed retry API"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={
+            "name": "Retry lifecycle",
+            "operating_mode": "manual",
+            "scope_mode": "unscoped",
+            "execution_impact_profile": "active",
+        },
+    ).json()
+    created = client.post(
+        f"/v1/engagements/{engagement['engagement_id']}/tasks",
+        json={
+            "task_type": "network_discovery",
+            "target": "198.51.100.92",
+            "action": "active_scanning",
+            "tool_id": "nmap",
+            "idempotency_key": "api-reviewed-retry-001",
+            "created_by": "api-test-operator",
+            "third_party": False,
+        },
+    )
+    task_id = created.json()["task_id"]
+    for action in ("operator_start", "dispatch", "fail"):
+        response = client.post(
+            f"/v1/tasks/{task_id}/transition",
+            json={"action": action, "actor": "api-test-operator", "error": "timeout"},
+        )
+        assert response.status_code == 200
+
+    missing_ack = client.post(
+        f"/v1/tasks/{task_id}/transition",
+        json={"action": "retry", "actor": "api-test-operator"},
+    )
+    assert missing_ack.status_code == 409
+    missing_reason = client.post(
+        f"/v1/tasks/{task_id}/transition",
+        json={
+            "action": "retry",
+            "actor": "api-test-operator",
+            "acknowledge_uncertain": True,
+        },
+    )
+    assert missing_reason.status_code == 409
+
+    retried = client.post(
+        f"/v1/tasks/{task_id}/transition",
+        json={
+            "action": "retry",
+            "actor": "api-test-operator",
+            "acknowledge_uncertain": True,
+            "retry_reason": "Reviewed partial output and deliberately approved a retry.",
+        },
+    )
+    assert retried.status_code == 200
+    assert retried.json()["status"] == "queued"
+    assert retried.json()["started_at"] is None
+    events = client.get(f"/v1/tasks/{task_id}/events").json()["events"]
+    retry_event = events[-1]
+    assert retry_event["payload"]["acknowledge_uncertain"] is True
+    assert retry_event["payload"]["previous_attempt"] == 1
