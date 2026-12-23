@@ -2070,3 +2070,6 @@ This work is partial. Continue with persisted per-tool profiles, shared profile 
 
 
 > **Implementation progress (2026-12-24, Task Queue observability):** Added a PostgreSQL aggregate view of the complete Engagement queue, independent of the recent Task list limit. It reports exact counts by lifecycle state and tool, queued work, operator-waiting work, running tasks, active/expired leases, oldest queued age, and next lease expiry. The same read-only projection is exposed through `GET /v1/engagements/{engagement_id}/task-queue`, `aptt tasks queue`, and the TUI Task overview. It does not claim Worker capacity or liveness because the current Worker does not persist a separate heartbeat registry.
+
+
+> **Implementation progress (2026-12-24, reviewed Task retry lifecycle):** Retrying a failed or blocked Task now requires an explicit acknowledgement that the previous attempt may already have produced external side effects and a non-empty operator reason. The transition is rejected while the Engagement is inactive, and the acknowledgement, reason, and previous attempt number are preserved in the immutable event. A retry clears the previous attempt's current start/finish markers so the next Worker dispatch establishes a new attempt window. CLI, API and TUI expose the same guarded transition; automatic retry remains disabled for uncertain external outcomes.

@@ -6344,7 +6344,7 @@ def test_textual_task_retry_requires_explicit_acknowledgement_and_reason() -> No
             await pilot.click("#tasks-apply")
             await pilot.pause()
             assert calls == []
-            assert "acknowledgement" in str(app.query_one("#notice", Static).render()).lower()
+            assert "acknowledgement" in str(app.query_one("#workspace-notice", Static).render()).lower()
             app.query_one("#tasks-retry-acknowledge").value = True
             await pilot.click("#tasks-apply")
             await pilot.pause()
