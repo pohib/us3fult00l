@@ -50,8 +50,8 @@ from vre.application.tool_profiles import ToolOptionProfileStore
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.campaign_discovery import resolve_worker_feedback_candidate
-from vre.core.discovery_service import refresh_campaign_discovery_snapshot
 from vre.core.discovery_diff import build_campaign_discovery_diff
+from vre.core.discovery_service import refresh_campaign_discovery_snapshot
 from vre.core.engagement_report import build_engagement_report
 from vre.core.evidence_resolver import resolve_core_evidence_sources
 from vre.core.exceptions import ScanParseError
@@ -108,7 +108,6 @@ from vre.storage import (
     get_campaign_discovery_snapshot_by_revision,
     get_core_operation_plan,
     get_engagement,
-    get_latest_campaign_discovery_snapshot,
     get_engagement_attack_path_claim,
     get_engagement_cwe_hypotheses,
     get_engagement_evidence_gap,
@@ -118,6 +117,7 @@ from vre.storage import (
     get_engagement_sbom_document,
     get_engagement_timeline,
     get_kubernetes_assessment_analysis,
+    get_latest_campaign_discovery_snapshot,
     get_project,
     get_recommendation_statuses,
     get_report,
