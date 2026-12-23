@@ -37,6 +37,9 @@ from vre.storage import (
     create_engagement,
     create_project,
     create_task,
+    get_campaign_discovery_snapshot,
+    get_latest_campaign_discovery_snapshot,
+    list_campaign_discovery_snapshots,
     get_access_context,
     get_asset,
     get_engagement,
@@ -4136,6 +4139,73 @@ def test_engagement_active_stage_is_persisted_and_validated() -> None:
         set_engagement_active_stage(engagement.engagement_id, "reporting")
 
 
+
+
+def test_campaign_discovery_snapshots_are_immutable_deduplicated_and_engagement_scoped() -> None:
+    from sqlalchemy.exc import DBAPIError
+
+    from vre.storage import _connect, save_campaign_discovery_snapshot
+
+    project = create_project("Persistent campaign Discovery")
+    engagement = create_engagement(project.project_id, "Discovery snapshot history")
+    other_engagement = create_engagement(project.project_id, "Other Discovery history")
+    initial_payload = {
+        "engagement_id": engagement.engagement_id,
+        "summary": {"asset_count": 2, "coverage_gap_count": 1},
+        "next_actions": [{"operation_id": "network.inventory", "automatic_execution": False}],
+    }
+
+    first = save_campaign_discovery_snapshot(
+        engagement.engagement_id, initial_payload, created_by="operator"
+    )
+    assert first["revision"] == 1
+    assert first["duplicate"] is False
+    assert len(first["snapshot_sha256"]) == 64
+    assert get_latest_campaign_discovery_snapshot(engagement.engagement_id)["snapshot"] == initial_payload
+    assert get_campaign_discovery_snapshot(
+        other_engagement.engagement_id, str(first["snapshot_id"])
+    ) is None
+
+    duplicate = save_campaign_discovery_snapshot(
+        engagement.engagement_id, initial_payload, created_by="operator"
+    )
+    assert duplicate["snapshot_id"] == first["snapshot_id"]
+    assert duplicate["revision"] == 1
+    assert duplicate["duplicate"] is True
+
+    changed_payload = {
+        **initial_payload,
+        "summary": {"asset_count": 3, "coverage_gap_count": 2},
+    }
+    second = save_campaign_discovery_snapshot(
+        engagement.engagement_id, changed_payload, created_by="worker"
+    )
+    assert second["revision"] == 2
+    assert second["snapshot_id"] != first["snapshot_id"]
+    assert second["snapshot_sha256"] != first["snapshot_sha256"]
+    assert [item["revision"] for item in list_campaign_discovery_snapshots(
+        engagement.engagement_id
+    )] == [2, 1]
+
+    with pytest.raises(DBAPIError, match="append-only"):
+        with _connect() as connection:
+            connection.execute(
+                "UPDATE campaign_discovery_snapshots SET created_by = ? WHERE snapshot_id = ?",
+                ("tampered", first["snapshot_id"]),
+            )
+    with pytest.raises(DBAPIError, match="append-only"):
+        with _connect() as connection:
+            connection.execute(
+                "DELETE FROM campaign_discovery_snapshots WHERE snapshot_id = ?",
+                (first["snapshot_id"],),
+            )
+
+    set_engagement_status(engagement.engagement_id, "closed")
+    with pytest.raises(ValueError, match="active Engagement"):
+        save_campaign_discovery_snapshot(
+            engagement.engagement_id,
+            {**changed_payload, "summary": {"asset_count": 4}},
+        )
 
 def test_campaign_stage_event_history_is_append_only() -> None:
     from sqlalchemy.exc import DBAPIError

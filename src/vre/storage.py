@@ -4979,6 +4979,137 @@ def list_engagement_core_operation_refreshes(
     ]
 
 
+
+def save_campaign_discovery_snapshot(
+    engagement_id: str,
+    snapshot: dict[str, object],
+    *,
+    created_by: str = "operator",
+) -> dict[str, object]:
+    """Append a content-addressed, immutable campaign Discovery snapshot.
+
+    An unchanged refresh reuses the latest revision. The row lock serializes
+    concurrent refreshes so revisions remain monotonic within one Engagement.
+    """
+    actor = created_by.strip()
+    if not actor or len(actor) > 256:
+        raise ValueError("Discovery snapshot actor must contain 1 to 256 characters.")
+    if not isinstance(snapshot, dict) or snapshot.get("engagement_id") != engagement_id:
+        raise ValueError("Discovery snapshot must match its Engagement.")
+    try:
+        payload = json.dumps(
+            snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+            allow_nan=False, default=str,
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Discovery snapshot must contain finite JSON values only.") from exc
+    payload_bytes = payload.encode("utf-8")
+    if len(payload_bytes) > 5_000_000:
+        raise ValueError("Discovery snapshot exceeds the 5 MB persistence limit.")
+    digest = hashlib.sha256(payload_bytes).hexdigest()
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            (engagement_id,),
+        ).fetchone()
+        if engagement is None:
+            raise ValueError("Discovery Engagement was not found.")
+        if engagement["status"] != "active":
+            raise ValueError("Discovery snapshots require an active Engagement.")
+        latest = connection.execute(
+            "SELECT * FROM campaign_discovery_snapshots "
+            "WHERE engagement_id = ? ORDER BY revision DESC LIMIT 1",
+            (engagement_id,),
+        ).fetchone()
+        if latest is not None and latest["snapshot_sha256"] == digest:
+            return _campaign_discovery_snapshot_record(latest, duplicate=True)
+        revision_row = connection.execute(
+            "SELECT COALESCE(MAX(revision), 0) + 1 AS next_revision "
+            "FROM campaign_discovery_snapshots WHERE engagement_id = ?",
+            (engagement_id,),
+        ).fetchone()
+        revision = int(revision_row["next_revision"])
+        snapshot_id = str(uuid4())
+        connection.execute(
+            """
+            INSERT INTO campaign_discovery_snapshots (
+                snapshot_id, engagement_id, revision, snapshot_json,
+                snapshot_sha256, created_by, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (snapshot_id, engagement_id, revision, payload, digest, actor, now),
+        )
+        row = connection.execute(
+            "SELECT * FROM campaign_discovery_snapshots WHERE snapshot_id = ?",
+            (snapshot_id,),
+        ).fetchone()
+    return _campaign_discovery_snapshot_record(row, duplicate=False)
+
+
+def _campaign_discovery_snapshot_record(
+    row: Any, *, duplicate: bool = False
+) -> dict[str, object]:
+    snapshot = _json_load(row["snapshot_json"])
+    payload = json.dumps(
+        snapshot, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        allow_nan=False, default=str,
+    ).encode("utf-8")
+    if hashlib.sha256(payload).hexdigest() != row["snapshot_sha256"]:
+        raise RuntimeError("Stored campaign Discovery snapshot failed SHA-256 integrity.")
+    created_at = row["created_at"]
+    return {
+        "snapshot_id": row["snapshot_id"],
+        "engagement_id": row["engagement_id"],
+        "revision": row["revision"],
+        "snapshot": snapshot,
+        "snapshot_sha256": row["snapshot_sha256"],
+        "created_by": row["created_by"],
+        "created_at": created_at.isoformat() if isinstance(created_at, datetime) else created_at,
+        "duplicate": duplicate,
+    }
+
+
+def get_campaign_discovery_snapshot(
+    engagement_id: str, snapshot_id: str
+) -> dict[str, object] | None:
+    """Load one immutable Discovery snapshot within its owning Engagement."""
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM campaign_discovery_snapshots "
+            "WHERE engagement_id = ? AND snapshot_id = ?",
+            (engagement_id, snapshot_id),
+        ).fetchone()
+    return _campaign_discovery_snapshot_record(row) if row is not None else None
+
+
+def get_latest_campaign_discovery_snapshot(
+    engagement_id: str,
+) -> dict[str, object] | None:
+    """Load the newest persisted Discovery state for an Engagement."""
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM campaign_discovery_snapshots "
+            "WHERE engagement_id = ? ORDER BY revision DESC LIMIT 1",
+            (engagement_id,),
+        ).fetchone()
+    return _campaign_discovery_snapshot_record(row) if row is not None else None
+
+
+def list_campaign_discovery_snapshots(
+    engagement_id: str, *, limit: int = 50
+) -> list[dict[str, object]]:
+    """List bounded immutable Discovery history, newest first."""
+    bounded = max(1, min(limit, 200))
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT * FROM campaign_discovery_snapshots "
+            "WHERE engagement_id = ? ORDER BY revision DESC LIMIT ?",
+            (engagement_id, bounded),
+        ).fetchall()
+    return [_campaign_discovery_snapshot_record(row) for row in rows]
+
+
 def list_task_events(task_id: str, *, limit: int = 200) -> list[TaskEventRecord]:
     """Return append-only task lifecycle events in chronological order."""
     bounded_limit = max(1, min(limit, 1000))
