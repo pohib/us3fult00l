@@ -968,6 +968,12 @@ def test_cli_creates_and_transitions_persistent_tasks(capsys) -> None:
     task = json.loads(capsys.readouterr().out)
     assert task["status"] == "awaiting_operator"
 
+    run(["tasks", "queue", "--engagement-id", engagement["engagement_id"]])
+    queue = json.loads(capsys.readouterr().out)
+    assert queue["total_tasks"] == 1
+    assert queue["waiting_for_operator"] == 1
+    assert queue["by_tool"][0]["tool_id"] == "nmap"
+
     run([
         "tasks", "transition", task["task_id"],
         "--action", "operator_start",

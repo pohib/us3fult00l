@@ -689,6 +689,14 @@ def test_task_manager_api_persists_idempotent_tasks_and_transitions() -> None:
     )
     assert created.status_code == 200
     task = created.json()
+    queue = client.get(
+        f"/v1/engagements/{engagement['engagement_id']}/task-queue"
+    )
+    assert queue.status_code == 200
+    assert queue.json()["total_tasks"] == 1
+    assert queue.json()["waiting_for_operator"] == 1
+    assert queue.json()["by_tool"][0]["tool_id"] == "nmap"
+
     assert task["status"] == "awaiting_operator"
     assert task["priority"] == 80
     assert task["scope_decision_id"]

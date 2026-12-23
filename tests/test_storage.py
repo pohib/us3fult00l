@@ -51,6 +51,7 @@ from vre.storage import (
     get_sbom_document,
     get_scope_policy,
     get_task,
+    get_task_queue_overview,
     list_access_context_events,
     list_access_contexts,
     list_all_engagement_core_operation_handoffs,
@@ -4360,3 +4361,57 @@ def test_campaign_stage_progress_is_complete_idempotent_and_reopenable() -> None
     assert [item.event_type for item in history] == [
         "started", "completed", "reopened", "skipped"
     ]
+
+
+def test_task_queue_overview_reports_exact_status_tool_and_expired_lease_counts():
+    from vre import storage
+
+    project = create_project("Queue overview")
+    engagement = create_engagement(
+        project.project_id, "Queue health", operating_mode="manual",
+        scope_mode="unscoped", execution_impact_profile="active",
+    )
+    def new_task(key, tool):
+        return create_task(
+            engagement_id=engagement.engagement_id,
+            task_type="network_discovery",
+            target="198.51.100.80",
+            action=ScopeAction.ACTIVE_SCANNING,
+            tool_id=tool,
+            idempotency_key=key,
+            created_by="queue-test",
+            third_party=False,
+        )
+
+    waiting = new_task("queue-waiting", "nmap")
+    queued = new_task("queue-queued", "nmap")
+    blocked = new_task("queue-blocked", "httpx")
+    running = new_task("queue-running", "nmap")
+    transition_task_record(queued.task_id, TaskAction.OPERATOR_START, actor="operator")
+    transition_task_record(blocked.task_id, TaskAction.OPERATOR_START, actor="operator")
+    transition_task_record(blocked.task_id, TaskAction.BLOCK, actor="operator")
+    transition_task_record(running.task_id, TaskAction.OPERATOR_START, actor="operator")
+    transition_task_record(
+        running.task_id, TaskAction.DISPATCH, actor="queue-worker",
+        worker_id="queue-worker", lease_seconds=5,
+    )
+    expired_at = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    with storage._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET lease_expires_at = ? WHERE task_id = ?",
+            (expired_at, running.task_id),
+        )
+
+    overview = get_task_queue_overview(engagement.engagement_id)
+
+    assert overview["total_tasks"] == 4
+    assert overview["waiting_for_operator"] == 1
+    assert overview["queue_depth"] == 1
+    assert overview["running"] == 1
+    assert overview["expired_leases"] == 1
+    assert overview["counts"]["blocked"] == 1
+    tools = {item["tool_id"]: item["counts"] for item in overview["by_tool"]}
+    assert tools["nmap"]["awaiting_operator"] == 1
+    assert tools["nmap"]["queued"] == 1
+    assert tools["httpx"]["blocked"] == 1
+    assert overview["oldest_queued_age_seconds"] is not None

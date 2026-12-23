@@ -2955,6 +2955,10 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
         )
         app = OperatorWorkspaceApp(context_service=context)
         app.task_loader = lambda _engagement_id, *, limit: [task]
+        app.task_queue_overview_loader = lambda _engagement_id: {
+            "counts": {"running": 1}, "queue_depth": 2, "running": 1,
+            "expired_leases": 1, "total_tasks": 3,
+        }
         app.task_getter = lambda task_id: task if task_id == "task-1" else None
         app.task_events_loader = lambda _task_id, *, limit: [
             SimpleNamespace(
@@ -2993,6 +2997,8 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
             overview = str(app.query_one("#tasks-overview", Static).render())
             result = str(app.query_one("#tasks-result", Static).render())
             assert "Queue overview" in overview
+            assert "Queue depth: 2" in overview
+            assert "Expired Worker leases: 1" in overview
             assert "hosts" in result
             assert "created" in str(app.query_one("#tasks-events", Static).render())
             assert "Attempt history" in str(
