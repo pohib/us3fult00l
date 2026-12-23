@@ -70,6 +70,7 @@ from vre.storage import (
     get_report,
     get_scope_policy,
     get_task,
+    get_task_queue_overview,
     get_task_artifact,
     import_docker_image_inventory,
     import_docker_inventory,
@@ -921,6 +922,10 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Require an additional approval beyond the operating-mode workflow.",
     )
     task_create.add_argument("--third-party", choices=("yes", "no", "unknown"), default="unknown")
+    task_queue = task_sub.add_parser(
+        "queue", help="Show exact task queue depth and Worker lease health."
+    )
+    task_queue.add_argument("--engagement-id", required=True)
     task_list = task_sub.add_parser("list", help="List tasks for an engagement.")
     task_list.add_argument("--engagement-id", required=True)
     task_list.add_argument("--status", choices=[item.value for item in TaskStatus])
@@ -3970,6 +3975,15 @@ def run(argv: Sequence[str] | None = None) -> None:
                     ),
                 )
                 print(json.dumps(task.model_dump(mode="json"), ensure_ascii=False, indent=2))
+            elif args.task_action == "queue":
+                if get_engagement(args.engagement_id) is None:
+                    raise ValueError(f"Unknown engagement: {args.engagement_id}")
+                print(json.dumps(
+                    get_task_queue_overview(args.engagement_id),
+                    ensure_ascii=False,
+                    indent=2,
+                    default=str,
+                ))
             elif args.task_action == "list":
                 tasks_found = list_tasks(
                     args.engagement_id,
