@@ -178,12 +178,16 @@ def validate_poc_source(
                 if invalid_bounds else
                 "Diagnostic contract is incomplete."
                 if missing else
-                "Diagnostic objective, success/failure criteria, bounded impact, timeout and cleanup are declared."
+                "Diagnostic objective, success/failure criteria, bounded impact, "
+                "timeout and cleanup are declared."
             ),
             details=(
                 [f"Missing: {', '.join(missing)}"] if missing else []
             ) + (
-                ["max_impact must be passive, low_impact, or active; timeout_seconds must be 1..300."]
+                [
+                    "max_impact must be passive, low_impact, or active; "
+                    "timeout_seconds must be 1..300."
+                ]
                 if invalid_bounds else []
             ),
         ))
@@ -205,12 +209,16 @@ def validate_poc_source(
                 if acknowledgement_missing else
                 "Exploit usage contract is incomplete."
                 if missing else
-                "Exploit context, prerequisites, impact, risk, limitations, usage guide and acknowledgement requirement are declared."
+                "Exploit context, prerequisites, impact, risk, limitations, "
+                "usage guide and acknowledgement requirement are declared."
             ),
             details=(
                 [f"Missing: {', '.join(missing)}"] if missing else []
             ) + (
-                ["acknowledgement_required must be true; generation and static review do not authorize execution."]
+                [
+                    "acknowledgement_required must be true; generation and static "
+                    "review do not authorize execution."
+                ]
                 if acknowledgement_missing else []
             ),
         ))

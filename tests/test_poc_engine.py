@@ -74,7 +74,10 @@ def test_generated_diagnostic_contract_requires_bounded_success_failure_and_clea
         }},
     )
     assert valid.status == "passed"
-    assert next(item for item in valid.checks if item.check_id == "diagnostic_contract").status == "passed"
+    diagnostic_check = next(
+        item for item in valid.checks if item.check_id == "diagnostic_contract"
+    )
+    assert diagnostic_check.status == "passed"
 
     incomplete = validate_poc_source(
         revision,
@@ -175,7 +178,10 @@ def test_generated_exploit_contract_passes_when_usage_and_acknowledgement_are_co
             "acknowledgement_required": True,
         }},
     )
-    assert next(item for item in result.checks if item.check_id == "exploit_contract").status == "passed"
+    exploit_check = next(
+        item for item in result.checks if item.check_id == "exploit_contract"
+    )
+    assert exploit_check.status == "passed"
 
 
 def test_poc_context_keeps_cve_and_cwe_sources_independent(monkeypatch) -> None:

@@ -5,6 +5,7 @@ import hashlib
 import json
 from datetime import datetime
 from types import SimpleNamespace
+from typing import Any
 
 from textual.widgets import (
     Button,
@@ -5857,8 +5858,8 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
 
 
 def test_tui_poc_create_preserves_generated_validation_contract(tmp_path) -> None:
-    captured: dict[str, object] = {}
-    revision_capture: dict[str, object] = {}
+    captured: dict[str, Any] = {}
+    revision_capture: dict[str, Any] = {}
     record = SimpleNamespace(
         poc_id="00000000-0000-0000-0000-000000000099",
         current_revision=1,
