@@ -4434,7 +4434,7 @@ def test_task_queue_overview_reports_exact_status_tool_and_expired_lease_counts(
         )
     transition_task_record(
         running.task_id, TaskAction.FAIL, actor="queue-worker",
-        worker_id="queue-worker", expected_attempt=running.attempt,
+        worker_id="queue-worker", expected_attempt=1,
         error="Queue overview test cleanup.",
     )
 

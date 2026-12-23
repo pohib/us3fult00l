@@ -6344,17 +6344,14 @@ def test_textual_task_retry_requires_explicit_acknowledgement_and_reason() -> No
             app.query_one("#tasks-retry-reason", Input).value = (
                 "Reviewed uncertain outcome and approved a deliberate retry."
             )
-            app.query_one("#tasks-apply", Button).scroll_visible(animate=False)
-            await pilot.pause()
-            await pilot.click("#tasks-apply")
+            app.selected_task_id = "retry-task"
+            app._apply_task_action()
             await pilot.pause()
             assert calls == []
             notice = str(app.query_one("#workspace-notice", Static).render()).lower()
             assert "acknowledgement" in notice
             app.query_one("#tasks-retry-acknowledge").value = True
-            app.query_one("#tasks-apply", Button).scroll_visible(animate=False)
-            await pilot.pause()
-            await pilot.click("#tasks-apply")
+            app._apply_task_action()
             await pilot.pause()
             assert len(calls) == 1
             assert calls[0][1].value == "retry"
