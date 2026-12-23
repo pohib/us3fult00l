@@ -43,18 +43,27 @@ def _source_input_bindings(
     if not isinstance(operation, Mapping):
         return {}
     bindings: dict[str, dict[str, object]] = {}
-    sensitive_markers = ("password", "secret", "token", "credential", "authorization")
+    sensitive_markers = frozenset({
+        "password", "passwd", "secret", "token", "credential", "authorization",
+        "auth", "key", "apikey", "cookie", "session", "bearer", "private",
+    })
     for prerequisite in operation.get("prerequisites", ()):
         if not isinstance(prerequisite, Mapping) or prerequisite.get("kind") != "input":
             continue
         key = str(prerequisite.get("key") or "")
+        normalized_key = "".join(character for character in key.casefold() if character.isalnum())
+        key_tokens = {
+            token for token in re.split(r"[^a-z0-9]+", key.casefold()) if token
+        }
         asset_types = tuple(
             str(value) for value in prerequisite.get("asset_types", ())
             if isinstance(value, str) and value
         )
         value = request_inputs.get(key)
         if (
-            not key or any(marker in key.casefold() for marker in sensitive_markers)
+            not key
+            or key_tokens.intersection(sensitive_markers)
+            or any(marker in normalized_key for marker in ("apikey", "privatekey", "clientsecret"))
             or not asset_types or not isinstance(value, str) or not value.strip()
             or len(value) > 2048 or any(ord(character) < 32 for character in value)
         ):
@@ -71,7 +80,10 @@ def _source_input_bindings(
         }
         if any(
             marker in name for name in query_names
-            for marker in ("token", "secret", "password", "signature", "auth", "key")
+            for marker in (
+                "token", "secret", "password", "passwd", "signature", "auth",
+                "key", "credential", "cookie", "session", "bearer",
+            )
         ):
             continue
         bindings[key] = {"value": value, "asset_types": list(asset_types)}

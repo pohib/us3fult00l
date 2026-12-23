@@ -451,3 +451,41 @@ def test_source_input_bindings_exclude_secrets_and_untyped_values() -> None:
         {"base_url": "https://example.test/api?%61ccess_token=secret"},
     )
     assert signed == {}
+
+
+def test_source_input_bindings_reject_api_keys_and_session_material() -> None:
+    from vre.core.operation_feedback import _source_input_bindings
+
+    operation = {
+        "prerequisites": [
+            {"kind": "input", "key": "api_key", "asset_types": ["url"]},
+            {"kind": "input", "key": "client_secret", "asset_types": ["url"]},
+            {"kind": "input", "key": "session_cookie", "asset_types": ["url"]},
+            {"kind": "input", "key": "base_url", "asset_types": ["url"]},
+        ],
+    }
+    assert _source_input_bindings(
+        operation,
+        {
+            "api_key": "do-not-copy",
+            "client_secret": "do-not-copy",
+            "session_cookie": "do-not-copy",
+            "base_url": "https://example.test/api?api_key=secret",
+        },
+    ) == {}
+
+
+def test_source_input_bindings_rejects_cookie_and_bearer_query_parameters() -> None:
+    from vre.core.operation_feedback import _source_input_bindings
+
+    operation = {
+        "prerequisites": [
+            {"kind": "input", "key": "base_url", "asset_types": ["url"]},
+        ],
+    }
+    for value in (
+        "https://example.test/api?session=secret",
+        "https://example.test/api?cookie=secret",
+        "https://example.test/api?bearer=secret",
+    ):
+        assert _source_input_bindings(operation, {"base_url": value}) == {}
