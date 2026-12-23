@@ -86,10 +86,24 @@ def build_campaign_discovery_diff(
     after_nodes = (
         after_surface.get("nodes", []) if isinstance(after_surface, Mapping) else []
     )
+    before_edges = (
+        before_surface.get("edges", []) if isinstance(before_surface, Mapping) else []
+    )
+    after_edges = (
+        after_surface.get("edges", []) if isinstance(after_surface, Mapping) else []
+    )
     before_feedback = before.get("worker_feedback_candidates", [])
     after_feedback = after.get("worker_feedback_candidates", [])
     sections = {
         "assets": _compare_records(before_nodes, after_nodes, key_name="asset_id"),
+        "relationships": _compare_records(
+            before_edges, after_edges, key_name="relationship_id"
+        ),
+        "stage_progress": _compare_records(
+            before.get("stage_progress", []),
+            after.get("stage_progress", []),
+            key_name="stage_id",
+        ),
         "coverage": _compare_records(
             before.get("coverage", []), after.get("coverage", []), key_name="asset_id"
         ),

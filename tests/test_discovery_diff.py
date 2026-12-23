@@ -5,10 +5,13 @@ import pytest
 from vre.core.discovery_diff import build_campaign_discovery_diff
 
 
-def _snapshot(*, assets=None, coverage=None, actions=None, operations=None):
+def _snapshot(
+    *, assets=None, edges=None, stages=None, coverage=None, actions=None, operations=None
+):
     return {
         "engagement_id": "engagement-00000000-0000-0000-0000-000000000001",
-        "attack_surface": {"nodes": assets or []},
+        "attack_surface": {"nodes": assets or [], "edges": edges or []},
+        "stage_progress": stages or [],
         "coverage": coverage or [],
         "next_actions": actions or [],
         "worker_feedback_candidates": [],
@@ -67,6 +70,41 @@ def test_discovery_diff_is_empty_for_identical_snapshots() -> None:
     diff = build_campaign_discovery_diff(snapshot, snapshot)
     assert diff["has_changes"] is False
     assert diff["change_count"] == 0
+
+
+
+
+def test_discovery_diff_includes_asset_relationships_and_stage_progress() -> None:
+    before = _snapshot(
+        assets=[{"asset_id": "asset-1", "domain": "network"}],
+        edges=[{
+            "relationship_id": "relationship-1",
+            "source_asset_id": "asset-1",
+            "target_asset_id": "asset-2",
+            "status": "hypothesized",
+        }],
+        stages=[{"stage_id": "external_reconnaissance", "status": "in_progress"}],
+    )
+    after = _snapshot(
+        assets=[{"asset_id": "asset-1", "domain": "network"}],
+        edges=[{
+            "relationship_id": "relationship-1",
+            "source_asset_id": "asset-1",
+            "target_asset_id": "asset-2",
+            "status": "validated",
+        }],
+        stages=[{"stage_id": "external_reconnaissance", "status": "completed"}],
+    )
+
+    diff = build_campaign_discovery_diff(before, after)
+
+    assert diff["change_count"] == 2
+    relationship = diff["sections"]["relationships"]["changed"][0]
+    assert relationship["after"]["status"] == "validated"
+    stage = diff["sections"]["stage_progress"]["changed"][0]
+    assert stage["after"]["status"] == "completed"
+    assert diff["automatic_task_creation"] is False
+    assert diff["automatic_execution"] is False
 
 
 def test_discovery_diff_rejects_cross_engagement_snapshots() -> None:

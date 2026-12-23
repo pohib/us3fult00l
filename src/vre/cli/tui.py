@@ -2122,9 +2122,9 @@ class OperatorWorkspaceApp(App[None]):
             list_asset_observations,
             list_asset_relationships,
             list_assets,
+            list_campaign_discovery_snapshots,
             list_core_operation_handoffs,
             list_core_operation_plans,
-            list_campaign_discovery_snapshots,
             list_core_operation_task_results,
             list_core_task_artifact_reviews,
             list_engagement_asset_observations,
@@ -10631,9 +10631,10 @@ class OperatorWorkspaceApp(App[None]):
             f"{str(item.get('snapshot_sha256') or '')[:12]}"
             for item in history
         ]
-        self.query_one("#campaign-discovery-history", Static).update(
-            "Discovery revision history\\n" + ("\\n".join(history_lines) or "No persisted revisions.")
+        history_text = "Discovery revision history\\n" + (
+            "\\n".join(history_lines) or "No persisted revisions."
         )
+        self.query_one("#campaign-discovery-history", Static).update(history_text)
         latest_revision = int(
             self._campaign_discovery_snapshot_record.get("revision", 0)
             if self._campaign_discovery_snapshot_record else 0
