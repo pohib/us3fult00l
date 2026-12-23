@@ -15,7 +15,7 @@ from vre.storage import (
     list_assets,
     list_core_operation_handoffs,
     list_engagement_asset_observations,
-    list_engagement_core_operation_refreshes,
+    list_all_engagement_core_operation_refreshes,
     list_engagement_stage_progress,
     resolve_core_task_artifact_evidence,
     save_campaign_discovery_snapshot,
@@ -54,9 +54,7 @@ def refresh_campaign_discovery_snapshot(
         if engagement.status != "active":
             raise ValueError("Discovery refresh requires an active Engagement.")
 
-        events = list_engagement_core_operation_refreshes(
-            engagement_id, limit=200
-        )
+        events = list_all_engagement_core_operation_refreshes(engagement_id)
         if additional_worker_feedback_event is not None:
             events.append(dict(additional_worker_feedback_event))
         trusted_evidence = resolve_core_task_artifact_evidence(engagement_id)

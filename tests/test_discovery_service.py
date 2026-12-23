@@ -80,3 +80,46 @@ def test_discovery_refresh_rejects_closed_engagement() -> None:
 
     with pytest.raises(ValueError, match="active Engagement"):
         refresh_campaign_discovery_snapshot(engagement.engagement_id)
+
+
+
+def test_discovery_refresh_history_uses_complete_keyset_pagination(monkeypatch) -> None:
+    from vre import storage
+
+    all_events = [
+        {"event_id": event_id, "task_id": f"task-{event_id}"}
+        for event_id in range(475, 0, -1)
+    ]
+    requested_cursors = []
+
+    def fake_page(_engagement_id, *, limit=200, before_event_id=None):
+        requested_cursors.append(before_event_id)
+        eligible = [
+            event for event in all_events
+            if before_event_id is None or event["event_id"] < before_event_id
+        ]
+        return eligible[:limit]
+
+    monkeypatch.setattr(storage, "list_engagement_core_operation_refreshes", fake_page)
+    events = storage.list_all_engagement_core_operation_refreshes("engagement-test")
+
+    assert len(events) == 475
+    assert [event["event_id"] for event in events] == list(range(475, 0, -1))
+    assert requested_cursors == [None, 276, 76]
+
+
+def test_discovery_refresh_history_fails_closed_at_safety_bound(monkeypatch) -> None:
+    from vre import storage
+
+    def fake_page(_engagement_id, *, limit=200, before_event_id=None):
+        start = before_event_id - 1 if before_event_id is not None else 10_000
+        return [
+            {"event_id": start - index}
+            for index in range(limit)
+        ]
+
+    monkeypatch.setattr(storage, "list_engagement_core_operation_refreshes", fake_page)
+    with pytest.raises(ValueError, match="exceeds the 250-event safety bound"):
+        storage.list_all_engagement_core_operation_refreshes(
+            "engagement-test", max_events=250
+        )

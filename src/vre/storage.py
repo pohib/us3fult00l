@@ -4947,10 +4947,29 @@ def record_core_operation_refresh_event(
 
 
 def list_engagement_core_operation_refreshes(
-    engagement_id: str, *, limit: int = 200
+    engagement_id: str,
+    *,
+    limit: int = 200,
+    before_event_id: int | None = None,
 ) -> list[dict[str, object]]:
-    """List Worker planner refresh events with their authoritative Task attempt state."""
+    """List a stable page of Worker refresh events with authoritative Task state.
+
+    before_event_id is a keyset cursor, not an offset. New events inserted
+    while a caller is paging therefore cannot shift already-read rows.
+    """
     bounded_limit = max(1, min(limit, 200))
+    if before_event_id is not None and (
+        isinstance(before_event_id, bool)
+        or not isinstance(before_event_id, int)
+        or before_event_id < 1
+    ):
+        raise ValueError("Discovery refresh cursor must be a positive event ID.")
+    cursor_clause = " AND e.event_id < ?" if before_event_id is not None else ""
+    parameters: tuple[object, ...] = (
+        (engagement_id, before_event_id, bounded_limit)
+        if before_event_id is not None
+        else (engagement_id, bounded_limit)
+    )
     with _connect() as connection:
         rows = connection.execute(
             "SELECT e.event_id, e.task_id, e.event_type, e.actor, e.payload_json, "
@@ -4959,9 +4978,10 @@ def list_engagement_core_operation_refreshes(
             "JOIN tasks t ON t.task_id = e.task_id "
             "WHERE t.engagement_id = ? AND e.event_type IN "
             "('core_operation_candidates_refreshed', "
-            "'core_operation_candidates_refresh_failed') "
-            "ORDER BY e.event_id DESC LIMIT ?",
-            (engagement_id, bounded_limit),
+            "'core_operation_candidates_refresh_failed')"
+            + cursor_clause
+            + " ORDER BY e.event_id DESC LIMIT ?",
+            parameters,
         ).fetchall()
     return [
         {
@@ -4978,6 +4998,44 @@ def list_engagement_core_operation_refreshes(
         for row in rows
     ]
 
+
+def list_all_engagement_core_operation_refreshes(
+    engagement_id: str, *, max_events: int = 10_000
+) -> list[dict[str, object]]:
+    """Read the complete bounded refresh history using stable keyset pages.
+
+    Refuse to build a silently incomplete Discovery projection when an
+    Engagement exceeds the safety bound; callers can report the limit clearly.
+    """
+    if isinstance(max_events, bool) or not isinstance(max_events, int) or max_events < 1:
+        raise ValueError("Discovery refresh history bound must be a positive integer.")
+    events: list[dict[str, object]] = []
+    cursor: int | None = None
+    while True:
+        remaining = max_events - len(events)
+        page = list_engagement_core_operation_refreshes(
+            engagement_id,
+            limit=min(200, remaining),
+            before_event_id=cursor,
+        )
+        if not page:
+            return events
+        events.extend(page)
+        cursor_value = page[-1].get("event_id")
+        if not isinstance(cursor_value, int) or isinstance(cursor_value, bool):
+            raise RuntimeError("Discovery refresh history contains an invalid event cursor.")
+        cursor = cursor_value
+        if len(page) < min(200, remaining):
+            return events
+        if len(events) == max_events:
+            overflow = list_engagement_core_operation_refreshes(
+                engagement_id, limit=1, before_event_id=cursor
+            )
+            if overflow:
+                raise ValueError(
+                    f"Discovery refresh history exceeds the {max_events}-event safety bound."
+                )
+            return events
 
 
 def save_campaign_discovery_snapshot(

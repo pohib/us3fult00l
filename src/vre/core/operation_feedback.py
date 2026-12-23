@@ -31,7 +31,7 @@ from vre.storage import (
     list_core_operation_handoffs,
     list_core_operation_task_results,
     list_engagement_asset_observations,
-    list_engagement_core_operation_refreshes,
+    list_all_engagement_core_operation_refreshes,
     list_engagement_stage_progress,
     list_tasks,
     record_core_operation_refresh_event,
@@ -104,9 +104,7 @@ def _refresh_discovery_projection(
 ) -> dict[str, object]:
     """Persist Discovery from the same post-Task evidence and current attempt."""
     try:
-        refresh_events = list_engagement_core_operation_refreshes(
-            engagement_id, limit=200
-        )
+        refresh_events = list_all_engagement_core_operation_refreshes(engagement_id)
         refresh_events.append({
             **dict(refresh_event),
             "task_type": "core_operation",
