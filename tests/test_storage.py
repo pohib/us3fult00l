@@ -71,6 +71,7 @@ from vre.storage import (
     list_reports,
     list_scope_decisions,
     list_scope_policy_history,
+    list_task_events,
     recommendation_exists,
     record_core_operation_handoff,
     record_core_operation_refresh_event,
