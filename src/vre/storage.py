@@ -4317,7 +4317,7 @@ def get_task_queue_overview(engagement_id: str) -> dict[str, object]:
         lease_row = connection.execute(
             "SELECT "
             "COUNT(*) FILTER (WHERE status = ?) AS running_count, "
-            "COUNT(*) FILTER (WHERE status = ? AND lease_expires_at > ?) AS active_leases, "
+            "COUNT(*) FILTER (WHERE status IN (?, ?) AND lease_expires_at > ?) AS active_leases, "
             "COUNT(*) FILTER (WHERE status IN (?, ?) AND lease_expires_at IS NOT NULL "
             "AND lease_expires_at <= ?) AS expired_leases, "
             "MIN(lease_expires_at) FILTER (WHERE status IN (?, ?) "
@@ -4326,6 +4326,7 @@ def get_task_queue_overview(engagement_id: str) -> dict[str, object]:
             (
                 TaskStatus.RUNNING.value,
                 TaskStatus.RUNNING.value,
+                TaskStatus.CANCELLATION_REQUESTED.value,
                 now,
                 TaskStatus.RUNNING.value,
                 TaskStatus.CANCELLATION_REQUESTED.value,

@@ -8,7 +8,7 @@ After a Task is handed off, use the Task Manager commands shown by the CLI:
 `task start <task>` for manual mode, `task approve <task>` when explicit approval is required,
 then `task open <task>`, `task events <task>`, `task results <task>`, and
 `task artifacts <task>` to inspect its lifecycle and outputs. Use `task watch` for progress,
-`task cancel <task>` to request cancellation, and `task retry <task>` after a failure.
+`task cancel <task>` to request cancellation. Retrying a failed or blocked Task requires an explicit acknowledgement and operator reason; for the native CLI use `aptt tasks transition <TASK_ID> --action retry --acknowledge-uncertain --retry-reason "..."`.
 
 For the standard Docker Compose deployment, the persistent `worker` service is the queue
 consumer; do not start a second native Worker from the CLI container. Check it with
@@ -145,7 +145,7 @@ Worker actor IDs are currently caller-supplied audit labels, not authenticated u
 
 ## Task retries
 
-Failed tasks can be retried without a configured maximum. The attempt counter is retained as audit and artifact lineage metadata; it does not prevent another retry. Each retry still follows the normal task state machine, worker lease handling, and cancellation rules. Current Scope and execution-impact decisions are recorded as advisory metadata; retries do not bypass the task state machine or turn a cancelled/succeeded task into an executable task.
+Failed and blocked tasks can be retried without a configured maximum, but every retry is an explicit operator decision. The operator must acknowledge that the previous attempt may already have produced external side effects and provide a reason; both are preserved in the immutable Task event history. Retries are rejected for inactive Engagements. The attempt counter remains audit and artifact-lineage metadata, and the next Worker dispatch revalidates current Scope and execution-impact policy before execution. APTT never automatically replays an uncertain expired-lease attempt.
 
 
 ## DNSX inventory semantics
