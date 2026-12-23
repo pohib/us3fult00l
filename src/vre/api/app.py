@@ -63,6 +63,7 @@ from vre.core.planner import (
 )
 from vre.core.post_access import build_post_access_hypotheses
 from vre.core.scope import ScopePolicy, ScopeRequest
+from vre.core.task_attempts import build_task_attempt_history
 from vre.core.task_handoff import handoff_core_operation_plan
 from vre.core.tasks import TaskStatus
 from vre.cwe_intelligence import correlate_cwe_evidence
@@ -89,7 +90,6 @@ from vre.poc_engine import (
     list_pocs,
     validate_poc,
 )
-from vre.core.task_attempts import build_task_attempt_history
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,

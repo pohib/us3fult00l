@@ -34,6 +34,7 @@ from vre.core.operations import (
     list_stage_operations,
 )
 from vre.core.scope import ScopeAction, ScopePolicy, ScopeRequest
+from vre.core.task_attempts import build_task_attempt_history
 from vre.core.task_handoff import handoff_core_operation_plan
 from vre.core.tasks import TaskAction, TaskStatus
 from vre.input.docker import parse_docker_inspect_json
@@ -110,7 +111,6 @@ from vre.storage import (
     update_finding_status,
     update_recommendation_status,
 )
-from vre.core.task_attempts import build_task_attempt_history
 from vre.tools.integrations import create_default_adapter_registry
 from vre.tools.registry import create_default_tool_registry
 from vre.worker import TaskWorker, WorkerConfig
