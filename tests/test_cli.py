@@ -2228,25 +2228,37 @@ def test_cli_operations_handoffs_lists_live_task_state(capsys, monkeypatch) -> N
     )
     monkeypatch.setattr(
         "vre.main.list_core_operation_handoffs",
-        lambda _engagement_id, plan_id=None, limit=100, **_cursor: [{
-            "handoff_id": "handoff-0001", "plan_id": "plan-0001",
-            "task_id": "task-0001", "target": "198.51.100.10",
-            "tool_id": "nmap", "created_by": "operator",
-            "idempotency_key": "core-plan-plan-0001", "task_status": "queued",
-            "task_attempt": 0, "resume_supported": True,
-            "automatic_execution": False,
-        }],
+        lambda _engagement_id, plan_id=None, limit=100, **_cursor: [
+            {
+                "handoff_id": f"handoff-000{index}", "plan_id": f"plan-000{index}",
+                "task_id": f"task-000{index}", "target": "198.51.100.10",
+                "tool_id": "nmap", "created_by": "operator",
+                "idempotency_key": f"core-plan-plan-000{index}", "task_status": "queued",
+                "task_attempt": 0, "resume_supported": True,
+                "automatic_execution": False,
+                "created_at": f"2026-12-24T00:0{index}:00+00:00",
+            }
+            for index in (1, 2)
+        ],
     )
 
-    run(["operations", "handoffs", "--engagement-id", engagement.engagement_id])
+    run([
+        "operations", "handoffs", "--engagement-id", engagement.engagement_id,
+        "--limit", "1", "--page-info",
+    ])
     result = json.loads(capsys.readouterr().out)
 
-    assert len(result) == 1
-    assert result[0]["task_status"] == "queued"
-    assert result[0]["resume_supported"] is True
-    assert result[0]["resume_command"][0:3] == [
+    assert len(result["handoffs"]) == 1
+    assert result["handoffs"][0]["task_status"] == "queued"
+    assert result["handoffs"][0]["resume_supported"] is True
+    assert result["handoffs"][0]["resume_command"][0:3] == [
         "aptt", "operations", "handoff"
     ]
+    assert result["has_more"] is True
+    assert result["next_cursor"] == {
+        "created_at": "2026-12-24T00:01:00+00:00",
+        "handoff_id": "handoff-0001",
+    }
 
 
 def test_cli_discovery_show_requires_an_active_or_explicit_engagement(

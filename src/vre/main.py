@@ -420,6 +420,11 @@ def _build_parser() -> argparse.ArgumentParser:
     operation_handoffs.add_argument("--plan-id")
     operation_handoffs.add_argument("--limit", type=int, default=100)
     operation_handoffs.add_argument(
+        "--page-info",
+        action="store_true",
+        help="Return a handoff page with has_more and a continuation cursor.",
+    )
+    operation_handoffs.add_argument(
         "--before-created-at",
         help="Continue after the last page timestamp (ISO 8601 with timezone).",
     )
@@ -1885,17 +1890,26 @@ def run(argv: Sequence[str] | None = None) -> None:
                     raise ValueError(
                         "--before-created-at and --before-handoff-id must be supplied together."
                     )
+                if not 1 <= args.limit <= 500:
+                    raise ValueError("--limit must be between 1 and 500.")
                 cursor_created_at = (
                     datetime.fromisoformat(args.before_created_at)
                     if args.before_created_at else None
                 )
-                handoffs = list_core_operation_handoffs(
+                if cursor_created_at is not None and (
+                    cursor_created_at.tzinfo is None
+                    or cursor_created_at.utcoffset() is None
+                ):
+                    raise ValueError("--before-created-at must include a timezone.")
+                rows = list_core_operation_handoffs(
                     args.engagement_id,
                     plan_id=args.plan_id,
-                    limit=args.limit,
+                    limit=args.limit + 1,
                     before_created_at=cursor_created_at,
                     before_handoff_id=args.before_handoff_id,
                 )
+                has_more = len(rows) > args.limit
+                handoffs = rows[:args.limit]
                 for item in handoffs:
                     item["resume_command"] = [
                         "aptt", "operations", "handoff",
@@ -1906,7 +1920,23 @@ def run(argv: Sequence[str] | None = None) -> None:
                         "--idempotency-key", str(item["idempotency_key"]),
                         "--created-by", str(item["created_by"]),
                     ]
-                print(json.dumps(handoffs, ensure_ascii=False, indent=2, default=str))
+                output: object = handoffs
+                if args.page_info:
+                    last = handoffs[-1] if has_more and handoffs else None
+                    output = {
+                        "engagement_id": args.engagement_id,
+                        "handoffs": handoffs,
+                        "has_more": has_more,
+                        "next_cursor": (
+                            {
+                                "created_at": last["created_at"],
+                                "handoff_id": last["handoff_id"],
+                            }
+                            if last else None
+                        ),
+                        "automatic_execution": False,
+                    }
+                print(json.dumps(output, ensure_ascii=False, indent=2, default=str))
             elif args.operation_action == "reviews":
                 engagement = get_engagement(args.engagement_id)
                 if engagement is None:

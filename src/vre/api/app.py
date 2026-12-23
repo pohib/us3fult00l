@@ -1470,17 +1470,30 @@ def engagement_operation_handoffs_endpoint(
             status_code=422,
             detail="Core handoff cursor requires both timestamp and handoff ID.",
         )
-    handoffs = list_core_operation_handoffs(
+    if before_created_at is not None and (
+        before_created_at.tzinfo is None or before_created_at.utcoffset() is None
+    ):
+        raise HTTPException(
+            status_code=422, detail="Core handoff cursor timestamp must include a timezone."
+        )
+    if before_handoff_id is not None and (
+        not before_handoff_id.strip() or len(before_handoff_id) > 36
+    ):
+        raise HTTPException(status_code=422, detail="Core handoff cursor ID is invalid.")
+    rows = list_core_operation_handoffs(
         engagement_id,
         plan_id=plan_id,
-        limit=limit,
+        limit=limit + 1,
         before_created_at=before_created_at,
         before_handoff_id=before_handoff_id,
     )
-    last = handoffs[-1] if handoffs else None
+    has_more = len(rows) > limit
+    handoffs = rows[:limit]
+    last = handoffs[-1] if has_more and handoffs else None
     return {
         "engagement_id": engagement_id,
         "handoffs": handoffs,
+        "has_more": has_more,
         "next_cursor": (
             {"created_at": last["created_at"], "handoff_id": last["handoff_id"]}
             if last else None

@@ -8241,7 +8241,7 @@ def list_core_operation_handoffs(
         or len(before_handoff_id) > 36
     ):
         raise ValueError("Core handoff cursor ID is invalid.")
-    bounded = max(1, min(limit, 500))
+    bounded = max(1, min(limit, 501))
     query = (
         "SELECT h.handoff_id, h.engagement_id, h.plan_id, h.task_id, "
         "h.idempotency_key, h.created_by, h.created_at, h.source_task_id, "
