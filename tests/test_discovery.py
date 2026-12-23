@@ -57,33 +57,79 @@ def test_unknown_entry_point_is_explicit_and_does_not_fall_back_to_wildcards() -
     assert plan["candidates"] == []
 
 
+
 @pytest.mark.parametrize(
-    ("entry_point_type", "domain"),
+    ("entry_point_type", "domain", "expected_operations"),
     [
-        ("mobile_application", "mobile"),
-        ("wifi", "wireless"),
-        ("bluetooth", "wireless"),
-        ("windows_host", "endpoint"),
-        ("cloud_account", "cloud"),
-        ("container_image", "containers"),
-        ("database_instance", "database"),
-        ("firmware_image", "iot_firmware"),
-        ("network_appliance", "network_appliance"),
-        ("manual_evidence", "manual"),
+        ("mobile_application", "mobile", {
+            "mobile.evidence_intake", "mobile.application_surface_review",
+        }),
+        ("wifi", "wireless", {
+            "wireless.evidence_intake", "wireless.security_review",
+        }),
+        ("bluetooth", "wireless", {
+            "wireless.evidence_intake", "wireless.security_review",
+        }),
+        ("windows_host", "endpoint", {
+            "endpoint.evidence_intake", "endpoint.privilege_boundary_review",
+        }),
+        ("cloud_account", "cloud", {
+            "cloud.evidence_intake", "cloud.identity_policy_review",
+        }),
+        ("database_instance", "database", {
+            "database.evidence_intake", "database.access_control_review",
+        }),
+        ("firmware_image", "iot_firmware", {
+            "iot.evidence_intake", "iot.firmware_security_review",
+        }),
+        ("network_appliance", "network_appliance", {
+            "network_appliance.evidence_intake",
+            "network_appliance.management_review",
+        }),
     ],
 )
-def test_discovery_recognizes_cross_domain_entry_points_without_inventing_operations(
-    entry_point_type: str, domain: str
+def test_discovery_recognizes_cross_domain_entry_points_with_registered_workflows(
+    entry_point_type: str,
+    domain: str,
+    expected_operations: set[str],
+) -> None:
+    plan = build_assessment_discovery_plan(
+        entry_point_type=entry_point_type,
+        assessment_profile="gray_box",
+    )
+    candidates = {item["operation_id"]: item for item in plan["candidates"]}
+    assert plan["status"] == "candidates"
+    assert plan["entry_point_recognized"] is True
+    assert plan["entry_point_domain"] == domain
+    assert expected_operations.issubset(candidates)
+    assert all(
+        candidates[item]["operator_evidence_only"] is True
+        for item in expected_operations
+    )
+    assert all(
+        candidates[item]["automatic_execution"] is False
+        for item in expected_operations
+    )
+
+
+@pytest.mark.parametrize(
+    ("entry_point_type", "domain"),
+    [("container_image", "containers"), ("manual_evidence", "manual")],
+)
+def test_recognized_domains_without_registered_workflows_remain_explicit(
+    entry_point_type: str,
+    domain: str,
 ) -> None:
     plan = build_assessment_discovery_plan(entry_point_type=entry_point_type)
-
     assert plan["status"] == "recognized_no_operations"
     assert plan["entry_point_recognized"] is True
     assert plan["entry_point_domain"] == domain
     assert plan["candidates"] == []
     assert plan["automatic_execution"] is False
-    assert any("no matching domain-specific Core operation" in item
-               for item in plan["limitations"])
+    assert any(
+        "no matching domain-specific Core operation" in item
+        for item in plan["limitations"]
+    )
 
 
 def test_manual_entry_point_is_a_valid_read_only_discovery_start() -> None:

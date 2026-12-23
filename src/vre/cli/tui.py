@@ -5627,7 +5627,9 @@ class OperatorWorkspaceApp(App[None]):
         if matched_entry_points:
             self.query_one("#planner-entry-point", Select).value = matched_entry_points[0]
         incompatible_count = len(discovery["candidates"]) - len(compatible)
+        recognized_domain = str(discovery.get("entry_point_domain") or "unknown")
         self._planner_preview_text = "\n".join([
+            f"{self._tr('Recognized domain')}: {recognized_domain}",
             f"{self._tr('Discovery candidates')}: {len(compatible)}",
             f"{self._tr('Profile-incompatible candidates')}: {incompatible_count}",
             self._tr(

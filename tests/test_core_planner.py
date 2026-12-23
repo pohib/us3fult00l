@@ -864,35 +864,45 @@ def test_cross_domain_evidence_workflows_expose_backward_providers_and_verified_
         assert complete["status"] == "ready_for_analysis"
         assert complete["execution_gate"]["automatic_execution"] is False
 
+
 @pytest.mark.parametrize(
-    ("domain", "expected_operations"),
+    ("domain", "expected_operations", "review_operation_id"),
     [
         ("mobile", {
-            "mobile.evidence_intake", "mobile.application_surface_review",
-        }),
+            "vulnerability.finding_review", "mobile.evidence_intake",
+            "mobile.application_surface_review",
+        }, "mobile.application_surface_review"),
         ("wireless", {
-            "wireless.evidence_intake", "wireless.security_review",
-        }),
+            "network.service_inventory", "wireless.evidence_intake",
+            "wireless.security_review",
+        }, "wireless.security_review"),
         ("linux_windows", {
+            "internal.environment_review", "privilege_escalation.path_review",
             "endpoint.evidence_intake", "endpoint.privilege_boundary_review",
-        }),
+        }, "endpoint.privilege_boundary_review"),
         ("cloud", {
-            "cloud.evidence_intake", "cloud.identity_policy_review",
-        }),
+            "vulnerability.finding_review", "cloud.evidence_intake",
+            "cloud.identity_policy_review",
+        }, "cloud.identity_policy_review"),
         ("database", {
-            "database.evidence_intake", "database.access_control_review",
-        }),
+            "vulnerability.finding_review", "database.evidence_intake",
+            "database.access_control_review",
+        }, "database.access_control_review"),
         ("iot_firmware", {
+            "network.service_inventory", "vulnerability.finding_review",
             "iot.evidence_intake", "iot.firmware_security_review",
-        }),
+        }, "iot.firmware_security_review"),
         ("network_appliance", {
+            "network.service_inventory", "vulnerability.finding_review",
             "network_appliance.evidence_intake",
             "network_appliance.management_review",
-        }),
+        }, "network_appliance.management_review"),
     ],
 )
 def test_cwe_follow_up_uses_domain_specific_evidence_workflows(
-    domain: str, expected_operations: set[str]
+    domain: str,
+    expected_operations: set[str],
+    review_operation_id: str,
 ) -> None:
     action = _build_plan(hypotheses=[{
         "finding_id": "finding-000000000000000000000001",
@@ -906,9 +916,7 @@ def test_cwe_follow_up_uses_domain_specific_evidence_workflows(
         item["operation_id"]: item for item in action["operation_candidates"]
     }
     assert set(candidates) == expected_operations
-    assert candidates[next(
-        item for item in expected_operations if item.endswith("_review")
-    )]["status"] == "needs_prerequisites"
+    assert candidates[review_operation_id]["status"] == "needs_prerequisites"
     assert action["confirmation_status"] == "not_confirmed"
     assert all(
         item["automatic_task_creation"] is False

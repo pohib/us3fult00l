@@ -132,9 +132,12 @@ def test_cli_operations_discover_supports_manual_and_cross_domain_entry_points(
         "--json",
     ])
     mobile = json.loads(capsys.readouterr().out)
-    assert mobile["status"] == "recognized_no_operations"
+    assert mobile["status"] == "candidates"
     assert mobile["entry_point_domain"] == "mobile"
-    assert mobile["candidates"] == []
+    candidates = {item["operation_id"]: item for item in mobile["candidates"]}
+    assert "mobile.evidence_intake" in candidates
+    assert "mobile.application_surface_review" in candidates
+    assert all(item["automatic_execution"] is False for item in candidates.values())
 
     run([
         "operations", "discover",

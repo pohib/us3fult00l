@@ -5228,10 +5228,9 @@ def test_tui_discovery_filters_core_planner_by_entry_point_and_profile() -> None
             )
             assert app._tr("Recognized domain") in mobile_preview
             assert "mobile" in mobile_preview
-            assert app._tr(
-                "No domain-specific Core operation is registered yet. "
-                "Manual evidence import remains available."
-            ) in mobile_preview
+            assert app._tr("Discovery candidates") in mobile_preview
+            assert app._tr("Profile-incompatible candidates") in mobile_preview
+            assert "mobile.evidence_intake" not in mobile_preview
 
     asyncio.run(scenario())
 
