@@ -4069,9 +4069,8 @@ def test_core_handoff_history_uses_compound_keyset_and_fails_closed(monkeypatch)
     from vre import storage
 
     timestamps = [
-        "2026-12-23T12:00:00+00:00",
-        "2026-12-23T11:00:00+00:00",
-        "2026-12-23T10:00:00+00:00",
+        (datetime(2026, 12, 23, tzinfo=UTC) - timedelta(minutes=index)).isoformat()
+        for index in range(501)
     ]
     requested: list[tuple[str | None, str | None]] = []
 
@@ -4096,19 +4095,19 @@ def test_core_handoff_history_uses_compound_keyset_and_fails_closed(monkeypatch)
                 "handoff_id": f"handoff-{index}",
                 "created_at": timestamps[index],
             }
-            for index in range(start, min(start + 2, len(timestamps)))
+            for index in range(start, min(start + limit, len(timestamps)))
         ]
 
     monkeypatch.setattr(storage, "list_core_operation_handoffs", fake_page)
     history = storage.list_all_engagement_core_operation_handoffs(
-        "engagement-test", max_events=502
+        "engagement-test", max_events=1_000
     )
-    assert [item["handoff_id"] for item in history] == [
-        "handoff-0", "handoff-1", "handoff-2"
-    ]
+    assert len(history) == 501
+    assert history[0]["handoff_id"] == "handoff-0"
+    assert history[-1]["handoff_id"] == "handoff-500"
     assert requested == [
         (None, None),
-        (timestamps[1], "handoff-1"),
+        (timestamps[499], "handoff-499"),
     ]
 
     requested.clear()
