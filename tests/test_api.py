@@ -978,7 +978,11 @@ def test_worker_lease_heartbeat_and_immutable_task_artifact() -> None:
     # attempt, even if its stable worker ID has been assigned the Task again.
     retried = client.post(
         f"/v1/tasks/{stale.task_id}/transition",
-        json={"action": "retry", "actor": "operator"},
+        json={
+            "action": "retry", "actor": "operator",
+            "acknowledge_uncertain": True,
+            "retry_reason": "Reviewed expired lease and preserved artifacts before retry.",
+        },
     )
     assert retried.status_code == 200
     reclaimed = claim_next_task(
@@ -1187,7 +1191,11 @@ def test_task_api_allows_retries_beyond_previous_attempt_limit() -> None:
         if expected_attempt < 12:
             retried = client.post(
                 f"/v1/tasks/{task_id}/transition",
-                json={"action": "retry", "actor": "api-test-operator"},
+                json={
+                    "action": "retry", "actor": "api-test-operator",
+                    "acknowledge_uncertain": True,
+                    "retry_reason": "Reviewed failed attempt and deliberately retried.",
+                },
             )
             assert retried.status_code == 200
             assert retried.json()["status"] == "queued"
@@ -3417,7 +3425,11 @@ def test_core_operation_plan_exposes_persisted_task_results_and_verified_artifac
     assert failed.json()["status"] == "failed"
     retried = client.post(
         f"/v1/tasks/{task_id}/transition",
-        json={"action": "retry", "actor": "result-operator"},
+        json={
+            "action": "retry", "actor": "result-operator",
+            "acknowledge_uncertain": True,
+            "retry_reason": "Reviewed incomplete inventory and approved a new attempt.",
+        },
     )
     assert retried.status_code == 200
     assert retried.json()["status"] == "queued"

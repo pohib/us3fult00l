@@ -989,7 +989,11 @@ def test_worker_retry_preserves_artifacts_from_each_attempt(monkeypatch) -> None
     failed = get_task(task.task_id)
     assert failed is not None and failed.status is TaskStatus.FAILED
 
-    transition_task_record(task.task_id, TaskAction.RETRY, actor="operator")
+    transition_task_record(
+        task.task_id, TaskAction.RETRY, actor="operator",
+        retry_acknowledged=True,
+        retry_reason="Reviewed partial scanner output and deliberately approved a retry.",
+    )
     assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
 
     completed = get_task(task.task_id)

@@ -2975,7 +2975,7 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
             {"artifact_id": "artifact-1", "artifact_type": "nmap_xml",
              "sha256": "abc123"}
         ]
-        async with app.run_test(size=(140, 60)) as pilot:
+        async with app.run_test(size=(160, 80)) as pilot:
             await pilot.click("#nav-tasks")
             await pilot.pause()
             assert app.selected_task_id == "task-1"
@@ -3472,7 +3472,10 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
             "diff-kubernetes-templates", "analyze-kubernetes", "list-kubernetes-analyses",
             "show-kubernetes-analysis", "list", "show", "observations", "link", "links",
         },
-        "tasks": {"create", "list", "show", "transition", "events", "artifacts"},
+        "tasks": {
+            "create", "list", "show", "transition", "events", "artifacts",
+            "attempts", "queue",
+        },
         "paths": {"create", "list", "show", "evaluate"},
         "graph": {"show"},
         "discovery": {"show", "refresh", "history", "diff"},
@@ -6341,12 +6344,16 @@ def test_textual_task_retry_requires_explicit_acknowledgement_and_reason() -> No
             app.query_one("#tasks-retry-reason", Input).value = (
                 "Reviewed uncertain outcome and approved a deliberate retry."
             )
+            app.query_one("#tasks-apply", Button).scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#tasks-apply")
             await pilot.pause()
             assert calls == []
             notice = str(app.query_one("#workspace-notice", Static).render()).lower()
             assert "acknowledgement" in notice
             app.query_one("#tasks-retry-acknowledge").value = True
+            app.query_one("#tasks-apply", Button).scroll_visible(animate=False)
+            await pilot.pause()
             await pilot.click("#tasks-apply")
             await pilot.pause()
             assert len(calls) == 1
