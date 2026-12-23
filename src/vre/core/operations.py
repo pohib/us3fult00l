@@ -1094,7 +1094,10 @@ _CWE_DOMAIN_OPERATION_IDS: dict[str, tuple[str, ...]] = {
     "database": ("database.evidence_intake", "database.access_control_review"),
     "source_code": ("source.code_review", "source.dependency_review"),
     "iot_firmware": ("iot.evidence_intake", "iot.firmware_security_review"),
-    "network_appliance": ("network_appliance.evidence_intake", "network_appliance.management_review"),
+    "network_appliance": (
+        "network_appliance.evidence_intake",
+        "network_appliance.management_review",
+    ),
     "general": ("vulnerability.finding_review",),
 }
 
