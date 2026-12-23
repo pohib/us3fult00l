@@ -50,6 +50,8 @@ from vre.application.tool_profiles import ToolOptionProfileStore
 from vre.comparison import compare_reports
 from vre.config import settings
 from vre.core.campaign_discovery import resolve_worker_feedback_candidate
+from vre.core.discovery_service import refresh_campaign_discovery_snapshot
+from vre.core.discovery_diff import build_campaign_discovery_diff
 from vre.core.engagement_report import build_engagement_report
 from vre.core.evidence_resolver import resolve_core_evidence_sources
 from vre.core.exceptions import ScanParseError
@@ -103,6 +105,9 @@ from vre.storage import (
     evaluate_engagement_attack_path,
     get_asset,
     get_core_operation_plan,
+    get_campaign_discovery_snapshot,
+    get_campaign_discovery_snapshot_by_revision,
+    get_latest_campaign_discovery_snapshot,
     get_engagement,
     get_engagement_attack_path_claim,
     get_engagement_cwe_hypotheses,
@@ -128,6 +133,7 @@ from vre.storage import (
     list_asset_relationships,
     list_assets,
     list_core_operation_handoffs,
+    list_campaign_discovery_snapshots,
     list_core_operation_plans,
     list_core_operation_task_results,
     list_core_task_artifact_reviews,
@@ -1085,6 +1091,103 @@ def _build_engagement_follow_up_plan(
 def engagement_follow_up_plan_endpoint(engagement_id: str) -> dict[str, object]:
     """Return one deterministic, read-only follow-up plan."""
     return _build_engagement_follow_up_plan(engagement_id)
+
+
+@app.post("/v1/engagements/{engagement_id}/discovery/refresh")
+def refresh_engagement_discovery_endpoint(
+    engagement_id: str,
+) -> dict[str, object]:
+    """Refresh and persist an immutable, engagement-scoped Discovery snapshot."""
+    engagement = get_engagement(engagement_id)
+    if engagement is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if engagement.status != "active":
+        raise HTTPException(status_code=409, detail="Engagement is not active")
+    try:
+        return refresh_campaign_discovery_snapshot(
+            engagement_id, actor="api"
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/v1/engagements/{engagement_id}/discovery")
+def engagement_discovery_endpoint(
+    engagement_id: str,
+) -> dict[str, object]:
+    """Return the latest persisted Discovery snapshot without rebuilding it."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    snapshot = get_latest_campaign_discovery_snapshot(engagement_id)
+    if snapshot is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No Discovery snapshot exists; call POST .../discovery/refresh.",
+        )
+    return snapshot
+
+
+@app.get("/v1/engagements/{engagement_id}/discovery/snapshots")
+def engagement_discovery_history_endpoint(
+    engagement_id: str, limit: int = 50
+) -> dict[str, object]:
+    """List immutable Discovery revisions for one Engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if not 1 <= limit <= 200:
+        raise HTTPException(status_code=422, detail="Discovery history limit must be 1..200")
+    return {
+        "engagement_id": engagement_id,
+        "snapshots": list_campaign_discovery_snapshots(engagement_id, limit=limit),
+    }
+
+
+@app.get("/v1/engagements/{engagement_id}/discovery/diff")
+def engagement_discovery_diff_endpoint(
+    engagement_id: str,
+    from_revision: int,
+    to_revision: int,
+) -> dict[str, object]:
+    """Compare two immutable Discovery revisions within one Engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    if from_revision < 1 or to_revision < 1 or from_revision == to_revision:
+        raise HTTPException(
+            status_code=422,
+            detail="Discovery diff requires two distinct positive revisions.",
+        )
+    before = get_campaign_discovery_snapshot_by_revision(
+        engagement_id, from_revision
+    )
+    after = get_campaign_discovery_snapshot_by_revision(
+        engagement_id, to_revision
+    )
+    if before is None or after is None:
+        raise HTTPException(status_code=404, detail="Discovery revision not found")
+    try:
+        diff = build_campaign_discovery_diff(
+            before["snapshot"], after["snapshot"]
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {
+        "from_revision": from_revision,
+        "to_revision": to_revision,
+        **diff,
+    }
+
+
+@app.get("/v1/engagements/{engagement_id}/discovery/snapshots/{snapshot_id}")
+def engagement_discovery_history_item_endpoint(
+    engagement_id: str, snapshot_id: str
+) -> dict[str, object]:
+    """Retrieve one integrity-checked Discovery revision."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    snapshot = get_campaign_discovery_snapshot(engagement_id, snapshot_id)
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="Discovery snapshot not found")
+    return snapshot
 
 
 

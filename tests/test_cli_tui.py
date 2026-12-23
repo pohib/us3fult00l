@@ -2898,6 +2898,11 @@ def test_textual_planner_accepts_persisted_kubernetes_analysis_ids() -> None:
                 "source_id": "analysis-uuid-1",
             }]
             assert app.pending_operation_plan["status"] == "ready_for_analysis"
+            assert len(saved_snapshots) >= 3
+            revision = app._campaign_discovery_snapshot_record["revision"]
+            assert f"Snapshot: r{revision}" in str(
+                app.query_one("#campaign-discovery-summary", Static).render()
+            )
 
     asyncio.run(scenario())
 
@@ -5749,6 +5754,24 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
     context.project = project
     context.engagement = engagement
     reviewed_evidence = {}
+    saved_snapshots: list[dict[str, Any]] = []
+
+    def save_discovery_snapshot(
+        engagement_id: str, snapshot: dict[str, Any], *, created_by: str
+    ) -> dict[str, Any]:
+        record = {
+            "snapshot_id": f"snapshot-{len(saved_snapshots) + 1}",
+            "engagement_id": engagement_id,
+            "revision": len(saved_snapshots) + 1,
+            "snapshot": snapshot,
+            "snapshot_sha256": "a" * 64,
+            "created_by": created_by,
+            "created_at": "2026-12-23T00:00:00+00:00",
+            "duplicate": False,
+        }
+        saved_snapshots.append(record)
+        return record
+
     app = OperatorWorkspaceApp(
         context_service=context,
         preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
@@ -5796,6 +5819,7 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
                 }],
             },
         }],
+        discovery_snapshot_saver=save_discovery_snapshot,
         operation_handoffs_loader=lambda *_args, **_kwargs: [{
             "handoff_id": "handoff-1",
             "source_task_id": "source-task",
@@ -5835,6 +5859,8 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
             app._refresh_campaign_discovery()
             assert app.selected_campaign_discovery_action_id == action_id
             assert app.query_one("#campaign-discovery-open", Button).disabled is False
+            assert len(saved_snapshots) >= 2
+            assert saved_snapshots[-1]["created_by"] == "tui"
             reviewed_evidence["network.services"] = {
                 "resolver": "accepted_artifact_review",
                 "sources": [{"target": "192.0.2.10"}],

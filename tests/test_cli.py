@@ -2013,6 +2013,88 @@ def test_cli_discovery_show_builds_read_only_campaign_snapshot(capsys) -> None:
     assert "--inputs-json" in rendered
 
 
+
+def test_cli_discovery_refresh_and_history_use_persisted_snapshots(capsys) -> None:
+    from vre.main import run
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("CLI persistent Discovery")
+    engagement = create_engagement(project.project_id, "CLI persistent Discovery")
+
+    run([
+        "discovery", "refresh",
+        "--engagement-id", engagement.engagement_id,
+        "--json",
+    ])
+    first = json.loads(capsys.readouterr().out)
+    assert first["revision"] == 1
+    assert first["duplicate"] is False
+    assert first["snapshot"]["engagement_id"] == engagement.engagement_id
+
+    run([
+        "discovery", "refresh",
+        "--engagement-id", engagement.engagement_id,
+        "--json",
+    ])
+    repeated = json.loads(capsys.readouterr().out)
+    assert repeated["snapshot_id"] == first["snapshot_id"]
+    assert repeated["duplicate"] is True
+
+    run([
+        "discovery", "history",
+        "--engagement-id", engagement.engagement_id,
+        "--json",
+    ])
+    history = json.loads(capsys.readouterr().out)
+    assert len(history) == 1
+    assert history[0]["revision"] == 1
+
+    run([
+        "discovery", "show",
+        "--engagement-id", engagement.engagement_id,
+        "--json",
+    ])
+    current = json.loads(capsys.readouterr().out)
+    assert current["engagement_id"] == engagement.engagement_id
+    assert current == first["snapshot"]
+
+
+
+def test_cli_discovery_diff_compares_persisted_revisions(capsys) -> None:
+    from vre.main import run
+    from vre.core.discovery_service import refresh_campaign_discovery_snapshot
+    from vre.storage import create_engagement, create_project, save_campaign_discovery_snapshot
+
+    project = create_project("CLI Discovery diff")
+    engagement = create_engagement(project.project_id, "CLI Discovery diff")
+    first = refresh_campaign_discovery_snapshot(engagement.engagement_id)
+    changed_snapshot = {
+        **first["snapshot"],
+        "summary": {
+            **first["snapshot"]["summary"],
+            "asset_count": first["summary"]["asset_count"] + 1,
+        },
+    }
+    second = save_campaign_discovery_snapshot(
+        engagement.engagement_id, changed_snapshot, created_by="test"
+    )
+    assert second["revision"] == 2
+
+    run([
+        "discovery", "diff",
+        "--engagement-id", engagement.engagement_id,
+        "--from-revision", "1",
+        "--to-revision", "2",
+        "--json",
+    ])
+    diff = json.loads(capsys.readouterr().out)
+    assert diff["has_changes"] is True
+    assert diff["change_count"] == 1
+    assert diff["summary_changes"]["asset_count"] == {
+        "before": 0, "after": 1,
+    }
+
+
 def test_cli_discovery_show_includes_current_worker_feedback_candidates(
     capsys, monkeypatch
 ) -> None:

@@ -4161,7 +4161,8 @@ def test_campaign_discovery_snapshots_are_immutable_deduplicated_and_engagement_
     assert first["revision"] == 1
     assert first["duplicate"] is False
     assert len(first["snapshot_sha256"]) == 64
-    assert get_latest_campaign_discovery_snapshot(engagement.engagement_id)["snapshot"] == initial_payload
+    latest = get_latest_campaign_discovery_snapshot(engagement.engagement_id)
+    assert latest["snapshot"] == initial_payload
     assert get_campaign_discovery_snapshot(
         other_engagement.engagement_id, str(first["snapshot_id"])
     ) is None

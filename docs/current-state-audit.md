@@ -1,10 +1,10 @@
 # APTT current-state audit
 
-**Audit date:** 2026-12-21  
+**Audit date:** 2026-12-23  
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
-**Source audit base:** `0e731888cc41d6b0f20cb25f48b997a1329fa69a`  
-**CI:** run [50784318228](https://github.com/pohib/us3fult00l/actions/runs/50784318228) passed for source base `0e731888cc41d6b0f20cb25f48b997a1329fa69a`: Ruff, tests, PostgreSQL migrations, Windows installer, fuzz-smoke, and non-root container builds plus TCP/UDP Worker checks. GUI build/publish jobs remain intentionally skipped.
+**Source audit base:** `6db5602e11182e3146bf37979088628b7d78037e`  
+**CI:** run [51395559178](https://github.com/pohib/us3fult00l/actions/runs/51395559178) passed for source base `ba7d8d7719cc751cfcfba55caf4f7920c42ab6ed`: Ruff, tests, PostgreSQL migrations, Windows installer, and fuzz-smoke. GUI build/publish jobs remain intentionally skipped. The new Discovery snapshot migration and integration package are being qualified in the next run.
 
 The roadmap remains authoritative for milestone scope, acceptance criteria and delivery order. This document reports implementation evidence and must not redefine milestone gates.
 
@@ -70,7 +70,7 @@ The following is already present:
 
 | Component | Existing implementation | Remaining integration |
 |---|---|---|
-| Discovery | `core/discovery.py`, `core/campaign_discovery.py`, CLI `discovery show`, TUI Campaign discovery | Read-only engagement-scoped snapshot now composes classification, Attack Surface, per-asset workflow candidates, coverage gaps and operator-selected next actions; full iterative collection/update and persistent route lifecycle remain open |
+| Discovery | `core/discovery.py`, `core/campaign_discovery.py`, `core/discovery_service.py`, `core/discovery_diff.py`, CLI/API/TUI snapshot refresh/history/diff | Engagement-scoped Discovery composes classification, Attack Surface, per-asset workflows, coverage gaps, next actions and current Worker feedback. Immutable PostgreSQL snapshots use monotonic revisions, SHA-256 integrity checks and no-change deduplication; API/CLI compare historical assets, coverage and candidates, and TUI displays the saved revision. Full iterative collection/update and custom route lifecycle remain open |
 | Classification | `core/classification.py`, provenance/conflicts/confidence | Coverage states and complete update lifecycle |
 | Attack Surface | `core/attack_surface.py`, confirmed and hypothesis relationships | Full Discovery/Planner integration |
 | Domain workflows | `core/surface_workflows.py` | Broader prerequisite-aware workflows |
@@ -79,13 +79,16 @@ The following is already present:
 | Task handoff | `core/task_handoff.py`, immutable plan/source lineage, plan-level Task deduplication, PostgreSQL handoff history, live Task state, CLI/API/TUI visibility | Complete report-recommendation lifecycle and branch continuation |
 | Campaign workflow | Engagement-backed active-stage selection; twelve per-stage status records; explicit start/complete/skip/reopen transitions; visit counts and append-only event history; CLI, CLI Shell, TUI Stage Hub and Campaign Discovery progress views | Standalone-work linking, custom route definitions, and full iterative route orchestration |
 
-The M7 roadmap section currently has **30 checked and 80 unchecked acceptance items**. This is checklist progress only, not a weighted implementation percentage.
+The M7 roadmap section currently has **31 checked and 80 unchecked acceptance items**. This is checklist progress only, not a weighted implementation percentage.
 
 **2026-12-21 Worker-feedback freshness correction:** Campaign Discovery now consumes the authoritative current Task attempt already joined into Worker refresh-event rows. When callers omit a separate current-attempt snapshot, superseded refresh events are excluded instead of being projected as current follow-up actions. A regression test covers a successful refresh from attempt 1 after the Task has advanced to attempt 2. This corrects the existing feedback projection; it does not close recommendation-to-Task queue/resume.
 
 **2026-12-22 Worker-to-Discovery integration:** Successful Core Worker completion now triggers a second, read-only Campaign Discovery projection after the trusted evidence/planner refresh. It reuses engagement-scoped assets, observations, relationships, and stage progress; refreshes classification, Attack Surface, surface workflows, coverage gaps, and next actions; and stores a bounded projection (up to 200 coverage rows and 200 actions) in the append-only refresh event. Discovery projection failure is recorded as unavailable and does not change the successful Task outcome. No follow-up Task is automatically created or executed; operator selection and normal Task policy remain required.
 
 **2026-12-22 reviewed-artifact feedback:** Accepting or rejecting a current-attempt Core Task artifact now starts a new idempotent feedback revision for that review. The Planner re-resolves the current accepted-artifact set and the Campaign Discovery projection is rebuilt and appended to the Task event history. This avoids the previous one-refresh-per-attempt limitation: evidence reviewed after the initial Worker completion can update the durable follow-up view without rewriting prior events. Revisions remain bound to the succeeded Task attempt; no Task is auto-queued or executed.
+
+
+**2026-12-23 persistent Discovery revisions and cross-client lifecycle:** Migration 0050 adds an engagement-scoped append-only campaign_discovery_snapshots table. Snapshots are JSONB content-addressed with SHA-256, capped at 5 MB, allocated under an Engagement row lock, and deduplicated when the latest snapshot is unchanged. Read APIs verify the stored digest; history listing returns bounded metadata rather than loading every full snapshot. The shared refresh_campaign_discovery_snapshot service composes only the selected Engagement's assets, observations, relationships, reviewed artifact Evidence, current-attempt Worker feedback, handoffs, and stage progress. Worker completion now persists this snapshot after the existing Planner refresh; failure remains secondary and cannot undo a succeeded Task. CLI supports discovery refresh, show, history, and diff; API exposes refresh/latest/history/detail/diff; TUI saves each refresh and displays the immutable revision. Diff compares assets, coverage, next actions, Worker feedback and planner operations, with explicit counts/truncation and no action side effects. This closes persistent Discovery history and revision comparison, not the complete iterative collect/normalize/classify/plan/collect loop or automatic recommendation queueing.
 
 ## CLI Shell and TUI status
 

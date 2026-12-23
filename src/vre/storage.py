@@ -5083,6 +5083,23 @@ def get_campaign_discovery_snapshot(
     return _campaign_discovery_snapshot_record(row) if row is not None else None
 
 
+
+def get_campaign_discovery_snapshot_by_revision(
+    engagement_id: str, revision: int
+) -> dict[str, object] | None:
+    """Load one Discovery revision by its monotonic Engagement-local number."""
+    if isinstance(revision, bool) or not isinstance(revision, int) or revision < 1:
+        raise ValueError("Discovery snapshot revision must be a positive integer.")
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM campaign_discovery_snapshots "
+            "WHERE engagement_id = ? AND revision = ?",
+            (engagement_id, revision),
+        ).fetchone()
+    return _campaign_discovery_snapshot_record(row) if row is not None else None
+
+
+
 def get_latest_campaign_discovery_snapshot(
     engagement_id: str,
 ) -> dict[str, object] | None:
@@ -5103,11 +5120,26 @@ def list_campaign_discovery_snapshots(
     bounded = max(1, min(limit, 200))
     with _connect() as connection:
         rows = connection.execute(
-            "SELECT * FROM campaign_discovery_snapshots "
+            "SELECT snapshot_id, engagement_id, revision, snapshot_sha256, "
+            "created_by, created_at FROM campaign_discovery_snapshots "
             "WHERE engagement_id = ? ORDER BY revision DESC LIMIT ?",
             (engagement_id, bounded),
         ).fetchall()
-    return [_campaign_discovery_snapshot_record(row) for row in rows]
+    return [
+        {
+            "snapshot_id": row["snapshot_id"],
+            "engagement_id": row["engagement_id"],
+            "revision": row["revision"],
+            "snapshot_sha256": row["snapshot_sha256"],
+            "created_by": row["created_by"],
+            "created_at": (
+                row["created_at"].isoformat()
+                if isinstance(row["created_at"], datetime)
+                else row["created_at"]
+            ),
+        }
+        for row in rows
+    ]
 
 
 def list_task_events(task_id: str, *, limit: int = 200) -> list[TaskEventRecord]:

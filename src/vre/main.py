@@ -453,6 +453,25 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Use this Engagement; defaults to the active Shell/TUI workspace.",
     )
     discovery_show.add_argument("--json", action="store_true", help="Print JSON.")
+    discovery_refresh = discovery_sub.add_parser(
+        "refresh",
+        help="Rebuild and persist an immutable snapshot from current verified campaign evidence.",
+    )
+    discovery_refresh.add_argument("--engagement-id")
+    discovery_refresh.add_argument("--json", action="store_true", help="Print JSON.")
+    discovery_history = discovery_sub.add_parser(
+        "history", help="List persisted Discovery snapshot revisions."
+    )
+    discovery_history.add_argument("--engagement-id")
+    discovery_history.add_argument("--limit", type=int, default=20)
+    discovery_history.add_argument("--json", action="store_true", help="Print JSON.")
+    discovery_diff = discovery_sub.add_parser(
+        "diff", help="Compare two immutable Discovery snapshot revisions."
+    )
+    discovery_diff.add_argument("--engagement-id")
+    discovery_diff.add_argument("--from-revision", type=int, required=True)
+    discovery_diff.add_argument("--to-revision", type=int, required=True)
+    discovery_diff.add_argument("--json", action="store_true", help="Print JSON.")
 
     recon = subparsers.add_parser(
         "recon", help="Queue a scoped external reconnaissance workflow."
@@ -3527,7 +3546,7 @@ def run(argv: Sequence[str] | None = None) -> None:
         print(json.dumps(projection.model_dump(mode="json"), ensure_ascii=False, indent=2))
         return
     if args.command == "discovery":
-        if args.discovery_action != "show":
+        if args.discovery_action not in {"show", "refresh", "history", "diff"}:
             parser.parse_args(["discovery", "--help"])
             return
         engagement_id = args.engagement_id
@@ -3547,6 +3566,104 @@ def run(argv: Sequence[str] | None = None) -> None:
                 file=sys.stderr,
             )
             raise SystemExit(2)
+        if args.discovery_action == "diff":
+            from vre.core.discovery_diff import build_campaign_discovery_diff
+            from vre.storage import get_campaign_discovery_snapshot_by_revision
+
+            if (
+                args.from_revision < 1
+                or args.to_revision < 1
+                or args.from_revision == args.to_revision
+            ):
+                print(
+                    "aptt discovery: diff requires two distinct positive revisions.",
+                    file=sys.stderr,
+                )
+                raise SystemExit(2)
+            before = get_campaign_discovery_snapshot_by_revision(
+                engagement_id, args.from_revision
+            )
+            after = get_campaign_discovery_snapshot_by_revision(
+                engagement_id, args.to_revision
+            )
+            if before is None or after is None:
+                print("aptt discovery: requested revision was not found.", file=sys.stderr)
+                raise SystemExit(2)
+            try:
+                diff = build_campaign_discovery_diff(
+                    before["snapshot"], after["snapshot"]
+                )
+            except ValueError as exc:
+                print(f"aptt discovery: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            result = {
+                "from_revision": args.from_revision,
+                "to_revision": args.to_revision,
+                **diff,
+            }
+            if args.json:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+            else:
+                print(
+                    f"DISCOVERY DIFF // r{args.from_revision} → "
+                    f"r{args.to_revision} · {diff['change_count']} changes"
+                )
+                for name, section in diff["sections"].items():
+                    print(
+                        f"  {name}: +{section['added_count']} "
+                        f"-{section['removed_count']} ~{section['changed_count']}"
+                    )
+                print("No Task was created or executed.")
+            return
+        if args.discovery_action == "history":
+            if not 1 <= args.limit <= 200:
+                print("aptt discovery: history limit must be 1..200.", file=sys.stderr)
+                raise SystemExit(2)
+            from vre.storage import list_campaign_discovery_snapshots
+
+            history = list_campaign_discovery_snapshots(
+                engagement_id, limit=args.limit
+            )
+            if args.json:
+                print(json.dumps(history, ensure_ascii=False, indent=2))
+            else:
+                print(f"DISCOVERY HISTORY // {len(history)} REVISIONS")
+                for item in history:
+                    print(
+                        f"  r{item['revision']} · {item['snapshot_id']} · "
+                        f"{item['created_at']} · {item['snapshot_sha256'][:12]}"
+                    )
+            return
+        if args.discovery_action == "refresh":
+            from vre.core.discovery_service import (
+                refresh_campaign_discovery_snapshot,
+            )
+
+            try:
+                persisted = refresh_campaign_discovery_snapshot(
+                    engagement_id, actor="operator"
+                )
+            except (OSError, RuntimeError, TypeError, ValueError) as exc:
+                print(f"aptt discovery: {exc}", file=sys.stderr)
+                raise SystemExit(2) from exc
+            if args.json:
+                print(json.dumps(persisted, ensure_ascii=False, indent=2))
+            else:
+                summary = persisted.get("summary", {})
+                print(
+                    "DISCOVERY SNAPSHOT SAVED // "
+                    f"r{persisted['revision']} · {persisted['snapshot_id']}"
+                )
+                print(
+                    f"Assets: {summary.get('asset_count', 0)} · "
+                    f"Coverage gaps: {summary.get('coverage_gap_count', 0)} · "
+                    f"Next actions: "
+                    f"{summary.get('asset_operation_candidate_count', 0)}"
+                )
+                if persisted.get("duplicate"):
+                    print("No changes detected; latest immutable revision was reused.")
+                print("No Task was created or executed.")
+            return
         engagement = get_engagement(engagement_id)
         if engagement is None:
             print(f"aptt discovery: Engagement {engagement_id!r} was not found.", file=sys.stderr)
@@ -3556,26 +3673,33 @@ def run(argv: Sequence[str] | None = None) -> None:
                 build_campaign_discovery_snapshot,
                 current_worker_feedback_events,
             )
-            from vre.storage import list_engagement_stage_progress
+            from vre.storage import (
+                get_latest_campaign_discovery_snapshot,
+                list_engagement_stage_progress,
+            )
 
-            refresh_events = list_engagement_core_operation_refreshes(
-                engagement_id, limit=200
-            )
-            snapshot = build_campaign_discovery_snapshot(
-                engagement=engagement.model_dump(mode="python"),
-                assets=list_assets(engagement_id),
-                observations=list_engagement_asset_observations(engagement_id),
-                relationships=list_asset_relationships(engagement_id),
-                verified_evidence=resolve_core_task_artifact_evidence(engagement_id),
-                worker_feedback_events=current_worker_feedback_events(
-                    engagement_id=engagement_id,
-                    events=refresh_events,
-                ),
-                core_operation_handoffs=list_core_operation_handoffs(
-                    engagement_id, limit=500
-                ),
-                stage_progress=list_engagement_stage_progress(engagement_id),
-            )
+            persisted = get_latest_campaign_discovery_snapshot(engagement_id)
+            if persisted is not None:
+                snapshot = persisted["snapshot"]
+            else:
+                refresh_events = list_engagement_core_operation_refreshes(
+                    engagement_id, limit=200
+                )
+                snapshot = build_campaign_discovery_snapshot(
+                    engagement=engagement.model_dump(mode="python"),
+                    assets=list_assets(engagement_id),
+                    observations=list_engagement_asset_observations(engagement_id),
+                    relationships=list_asset_relationships(engagement_id),
+                    verified_evidence=resolve_core_task_artifact_evidence(engagement_id),
+                    worker_feedback_events=current_worker_feedback_events(
+                        engagement_id=engagement_id,
+                        events=refresh_events,
+                    ),
+                    core_operation_handoffs=list_core_operation_handoffs(
+                        engagement_id, limit=500
+                    ),
+                    stage_progress=list_engagement_stage_progress(engagement_id),
+                )
         except (OSError, RuntimeError, TypeError, ValueError) as exc:
             print(f"aptt discovery: {exc}", file=sys.stderr)
             raise SystemExit(2) from exc

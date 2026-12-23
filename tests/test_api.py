@@ -2283,6 +2283,90 @@ def test_evidence_gap_accepts_only_integrity_checked_same_engagement_artifacts()
 
 
 
+
+def test_campaign_discovery_api_persists_and_reads_immutable_snapshot_history() -> None:
+    project = client.post(
+        "/v1/projects", json={"name": "API Discovery snapshots"}
+    ).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={"name": "API Discovery persistence", "scope_mode": "unscoped"},
+    ).json()
+    engagement_id = engagement["engagement_id"]
+    base = f"/v1/engagements/{engagement_id}/discovery"
+
+    refreshed = client.post(f"{base}/refresh")
+    assert refreshed.status_code == 200
+    first = refreshed.json()
+    assert first["revision"] == 1
+    assert first["duplicate"] is False
+    assert first["snapshot"]["engagement_id"] == engagement_id
+    assert first["automatic_task_creation"] is False
+    assert first["automatic_execution"] is False
+
+    current = client.get(base)
+    assert current.status_code == 200
+    assert current.json()["snapshot_id"] == first["snapshot_id"]
+    assert current.json()["snapshot_sha256"] == first["snapshot_sha256"]
+
+    history = client.get(f"{base}/snapshots?limit=10")
+    assert history.status_code == 200
+    assert [item["revision"] for item in history.json()["snapshots"]] == [1]
+
+    detail = client.get(f"{base}/snapshots/{first['snapshot_id']}")
+    assert detail.status_code == 200
+    assert detail.json()["snapshot"] == first["snapshot"]
+
+    repeated = client.post(f"{base}/refresh").json()
+    assert repeated["snapshot_id"] == first["snapshot_id"]
+    assert repeated["duplicate"] is True
+
+    assert client.get(f"{base}/snapshots?limit=0").status_code == 422
+
+    from vre.storage import save_campaign_discovery_snapshot
+
+    changed_snapshot = {
+        **first["snapshot"],
+        "summary": {
+            **first["snapshot"]["summary"],
+            "asset_count": first["snapshot"]["summary"]["asset_count"] + 1,
+        },
+    }
+    second = save_campaign_discovery_snapshot(
+        engagement_id, changed_snapshot, created_by="api-test"
+    )
+    assert second["revision"] == 2
+
+    diff = client.get(
+        f"{base}/diff?from_revision=1&to_revision=2"
+    )
+    assert diff.status_code == 200
+    assert diff.json()["has_changes"] is True
+    assert diff.json()["from_revision"] == 1
+    assert diff.json()["to_revision"] == 2
+    assert "asset_count" in diff.json()["summary_changes"]
+    assert diff.json()["automatic_task_creation"] is False
+    assert client.get(
+        f"{base}/diff?from_revision=1&to_revision=1"
+    ).status_code == 422
+
+
+def test_campaign_discovery_api_does_not_refresh_closed_engagement() -> None:
+    from vre.storage import create_project, set_engagement_status
+
+    project = create_project("Closed API Discovery")
+    created = client.post(
+        f"/v1/projects/{project.project_id}/engagements",
+        json={"name": "Closed Discovery"},
+    )
+    engagement_id = created.json()["engagement_id"]
+    set_engagement_status(engagement_id, "closed")
+
+    response = client.post(
+        f"/v1/engagements/{engagement_id}/discovery/refresh"
+    )
+    assert response.status_code == 409
+
 def test_core_operation_registry_and_arbitrary_entry_point_api() -> None:
     registry = client.get("/v1/core/operations")
     assert registry.status_code == 200

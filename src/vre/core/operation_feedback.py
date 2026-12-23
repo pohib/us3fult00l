@@ -8,7 +8,6 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
-from vre.core.campaign_discovery import build_campaign_discovery_snapshot
 from vre.core.evidence_resolver import (
     resolve_core_evidence_sources,
     resolve_core_worker_report_evidence,
@@ -23,13 +22,7 @@ from vre.storage import (
     get_kubernetes_assessment_analysis,
     get_report,
     get_task,
-    list_asset_relationships,
-    list_assets,
-    list_core_operation_handoffs,
     list_core_operation_task_results,
-    list_engagement_asset_observations,
-    list_engagement_core_operation_refreshes,
-    list_engagement_stage_progress,
     list_tasks,
     record_core_operation_refresh_event,
     resolve_core_task_artifact_evidence,
@@ -92,62 +85,34 @@ def _source_input_bindings(
 
 
 def _refresh_discovery_projection(
-    *, engagement: Any, engagement_id: str,
+    *,
+    engagement_id: str,
     inputs_by_operation: dict[str, list[dict[str, object]]],
     verified_evidence: dict[str, dict[str, object]],
     refresh_event: Mapping[str, object],
 ) -> dict[str, object]:
-    """Refresh asset classification/workflows from the same post-Task evidence state."""
+    """Persist Discovery from the same post-Task evidence and current attempt."""
     try:
-        refresh_events = list_engagement_core_operation_refreshes(
-            engagement_id, limit=200
-        )
-        refresh_events.append(dict(refresh_event))
-        snapshot = build_campaign_discovery_snapshot(
-            engagement=engagement.model_dump(mode="json"),
-            assets=list_assets(engagement_id),
-            observations=list_engagement_asset_observations(engagement_id),
-            relationships=list_asset_relationships(engagement_id),
+        from vre.core.discovery_service import refresh_campaign_discovery_snapshot
+
+        persisted = refresh_campaign_discovery_snapshot(
+            engagement_id,
+            actor="worker",
             inputs_by_operation=inputs_by_operation,
             verified_evidence=verified_evidence,
-            registry=tuple(list_core_operations()),
-            worker_feedback_events=refresh_events,
-            core_operation_handoffs=list_core_operation_handoffs(
-                engagement_id, limit=500
-            ),
-            stage_progress=list_engagement_stage_progress(engagement_id),
+            additional_worker_feedback_event={
+                **dict(refresh_event),
+                "task_type": "core_operation",
+                "task_status": "succeeded",
+            },
         )
         return {
             "status": "refreshed",
-            "summary": snapshot["summary"],
-            "coverage": [
-                {key: item.get(key) for key in (
-                    "asset_id", "status", "gap_id", "gap_type",
-                    "operation_prerequisite_gap_count",
-                )}
-                for item in snapshot.get("coverage", [])[:200]
-            ],
-            "next_actions": [
-                {key: item.get(key) for key in (
-                    "action_id", "asset_id", "operation_id", "entry_point",
-                    "planner_status", "missing_prerequisites",
-                    "requires_operator_selection",
-                )}
-                for item in snapshot.get("next_actions", [])[:200]
-            ],
-            "worker_feedback_candidates": [
-                {key: item.get(key) for key in (
-                    "action_id", "kind", "operation_id", "title", "planner_status",
-                    "missing_prerequisites", "lifecycle_status", "handoff",
-                    "worker_feedback", "requires_operator_selection",
-                )}
-                for item in snapshot.get("worker_feedback_candidates", [])[:200]
-            ],
-            "truncated": (
-                len(snapshot.get("coverage", [])) > 200
-                or len(snapshot.get("next_actions", [])) > 200
-                or len(snapshot.get("worker_feedback_candidates", [])) > 200
-            ),
+            "snapshot_id": persisted.get("snapshot_id"),
+            "snapshot_revision": persisted.get("revision"),
+            "snapshot_sha256": persisted.get("snapshot_sha256"),
+            "snapshot_duplicate": persisted.get("duplicate") is True,
+            "summary": persisted.get("summary", {}),
             "automatic_task_creation": False,
             "automatic_execution": False,
         }
@@ -159,7 +124,6 @@ def _refresh_discovery_projection(
             "automatic_task_creation": False,
             "automatic_execution": False,
         }
-
 
 def refresh_core_operation_candidates_after_task(
     task_id: str, *, actor: str, refresh_revision: str | None = None
@@ -515,7 +479,6 @@ def refresh_core_operation_candidates_after_task(
             "automatic_execution": False,
         }
         discovery_refresh = _refresh_discovery_projection(
-            engagement=engagement,
             engagement_id=engagement_id,
             inputs_by_operation=inputs_by_operation,
             verified_evidence=verified_evidence,

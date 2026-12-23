@@ -2038,6 +2038,7 @@ class OperatorWorkspaceApp(App[None]):
         operation_handoff: Callable[..., Any] | None = None,
         operation_task_results_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
         operation_review_history_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
+        discovery_snapshot_saver: Callable[..., dict[str, Any]] | None = None,
         operation_artifact_reviewer: Callable[..., Any] | None = None,
         sbom_document_loader: Callable[..., Any] | None = None,
         tool_registry: Any | None = None,
@@ -2143,6 +2144,7 @@ class OperatorWorkspaceApp(App[None]):
             resolve_core_task_artifact_evidence,
             review_core_task_artifact,
             save_core_operation_plan,
+            save_campaign_discovery_snapshot,
             save_kubernetes_assessment_analysis,
             save_scope_policy,
             set_engagement_status,
@@ -2199,6 +2201,7 @@ class OperatorWorkspaceApp(App[None]):
         self._attack_graph_paths_by_id: dict[str, Any] = {}
         self._attack_graph_evidence_by_id: dict[str, Any] = {}
         self._campaign_discovery_snapshot: dict[str, Any] | None = None
+        self._campaign_discovery_snapshot_record: dict[str, Any] | None = None
         self._campaign_discovery_actions_by_id: dict[str, dict[str, Any]] = {}
         self.selected_campaign_discovery_action_id: str | None = None
         self._attack_path_relationships_by_id: dict[str, Any] = {}
@@ -2284,6 +2287,9 @@ class OperatorWorkspaceApp(App[None]):
         self.operation_plan_builder = operation_plan_builder or build_operation_plan
         self.campaign_operation_refresh_builder = build_campaign_operation_candidates
         self.operation_plan_saver = operation_plan_saver or save_core_operation_plan
+        self.discovery_snapshot_saver = (
+            discovery_snapshot_saver or save_campaign_discovery_snapshot
+        )
         self.operation_plan_getter = operation_plan_getter or get_core_operation_plan
         self.operation_plan_history_loader = (
             operation_plan_history_loader or list_core_operation_plans
@@ -10522,6 +10528,7 @@ class OperatorWorkspaceApp(App[None]):
         engagement_id = self._require_active_engagement()
         if engagement_id is None or self.active_engagement is None:
             self._campaign_discovery_snapshot = None
+            self._campaign_discovery_snapshot_record = None
             self.query_one("#campaign-discovery-summary", Static).update(
                 self._tr("No active Engagement is selected.")
             )
@@ -10563,14 +10570,30 @@ class OperatorWorkspaceApp(App[None]):
             )
         except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
             self._campaign_discovery_snapshot = None
+            self._campaign_discovery_snapshot_record = None
             self.query_one("#campaign-discovery-summary", Static).update(
                 f"{self._tr('Campaign discovery could not be refreshed')}: {exc}"
             )
             details.update("")
             return
 
+        try:
+            self._campaign_discovery_snapshot_record = self.discovery_snapshot_saver(
+                engagement_id, snapshot, created_by="tui"
+            )
+        except (OSError, RuntimeError, TypeError, ValueError) as exc:
+            self._campaign_discovery_snapshot_record = None
+            self._set_notice(
+                f"{self._tr('Discovery snapshot could not be persisted')}: {exc}"
+            )
         self._campaign_discovery_snapshot = snapshot
         summary = snapshot["summary"]
+        snapshot_label = (
+            f" · {self._tr('Snapshot')}: "
+            f"r{self._campaign_discovery_snapshot_record['revision']}"
+            if self._campaign_discovery_snapshot_record is not None
+            else ""
+        )
         self.query_one("#campaign-discovery-summary", Static).update(
             f"{self._tr('Assets')}: {summary['asset_count']} · "
             f"{self._tr('Classified')}: {summary['classified_asset_count']} · "
@@ -10586,6 +10609,7 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('completed')} · "
             f"{summary['in_progress_stage_count']} {self._tr('in progress')} · "
             f"{summary['skipped_stage_count']} {self._tr('skipped')}"
+            f"{snapshot_label}"
         )
         for item in snapshot["coverage"]:
             coverage_table.add_row(
