@@ -4404,11 +4404,22 @@ def transition_task_record(
     worker_id: str | None = None,
     expected_attempt: int | None = None,
     lease_seconds: int = 60,
+    retry_acknowledged: bool = False,
+    retry_reason: str | None = None,
 ) -> TaskRecord:
     """Apply one locked task transition and append an immutable event."""
     normalized_actor = actor.strip()
     if not normalized_actor or len(normalized_actor) > 256:
         raise ValueError("Task actor must contain 1 to 256 characters.")
+    normalized_retry_reason = str(retry_reason or "").strip()
+    if action is TaskAction.RETRY:
+        if retry_acknowledged is not True:
+            raise ValueError(
+                "Retry requires explicit acknowledgement that the previous attempt "
+                "may already have produced external side effects."
+            )
+        if not normalized_retry_reason or len(normalized_retry_reason) > 2000:
+            raise ValueError("Retry requires an operator reason of 1 to 2000 characters.")
     now = datetime.now(UTC)
     fresh_scope_decision_id: str | None = None
     if action is TaskAction.DISPATCH:
@@ -4460,6 +4471,13 @@ def transition_task_record(
         ).fetchone()
         if row is None:
             raise ValueError(f"Unknown task: {task_id}")
+        if action is TaskAction.RETRY:
+            engagement_row = connection.execute(
+                "SELECT status FROM engagements WHERE engagement_id = ? FOR SHARE",
+                (row["engagement_id"],),
+            ).fetchone()
+            if engagement_row is None or engagement_row["status"] != "active":
+                raise ValueError("Task retry requires an active engagement.")
         # Cancellation and worker finalization race on this row. Resolve the
         # winner while holding the row lock: once cancellation is requested,
         # no late COMPLETE/FAIL/BLOCK may overwrite the operator's decision.
@@ -4510,7 +4528,11 @@ def transition_task_record(
         persisted_result = result if effective_action is action else None
         persisted_error = error if effective_action is action else None
         if effective_action is TaskAction.RETRY:
+            started_at = None
             finished_at = None
+            current_worker_id = None
+            lease_expires_at = None
+            heartbeat_at = None
         elif transition.current in {
             TaskStatus.SUCCEEDED, TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.BLOCKED
         }:
@@ -4564,6 +4586,16 @@ def transition_task_record(
                         "error": persisted_error,
                         "requested_action": (
                             action.value if effective_action is not action else None
+                        ),
+                        "retry_reason": (
+                            normalized_retry_reason
+                            if effective_action is TaskAction.RETRY else None
+                        ),
+                        "acknowledge_uncertain": (
+                            True if effective_action is TaskAction.RETRY else None
+                        ),
+                        "previous_attempt": (
+                            row["attempt"] if effective_action is TaskAction.RETRY else None
                         ),
                     },
                     ensure_ascii=False,

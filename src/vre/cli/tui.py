@@ -18,6 +18,7 @@ from textual.app import App, ComposeResult, ScreenStackError
 from textual.containers import Horizontal, Vertical
 from textual.widgets import (
     Button,
+    Checkbox,
     Collapsible,
     DataTable,
     Footer,
@@ -4135,6 +4136,17 @@ class OperatorWorkspaceApp(App[None]):
                             id="tasks-action")
                         yield Input(value="operator", placeholder=self._tr("Actor"),
                             id="tasks-actor")
+                        yield Input(
+                            placeholder=self._tr("Retry reason (required for retry)"),
+                            id="tasks-retry-reason",
+                        )
+                        yield Checkbox(
+                            self._tr(
+                                "I acknowledge the previous attempt may have completed externally"
+                            ),
+                            value=False,
+                            id="tasks-retry-acknowledge",
+                        )
                         yield Button(self._tr("Apply action"), id="tasks-apply",
                             variant="warning")
                     yield Label(
@@ -8485,7 +8497,26 @@ class OperatorWorkspaceApp(App[None]):
             task = self.task_getter(task_id)
             if task is None or task.engagement_id != self._active_engagement_id():
                 raise ValueError("Task is not part of the active Engagement.")
-            self.task_transition(task_id, TaskAction(str(action_value)), actor=actor)
+            retry_acknowledged = False
+            retry_reason = None
+            if str(action_value) == "retry":
+                retry_acknowledged = self.query_one(
+                    "#tasks-retry-acknowledge", Checkbox
+                ).value
+                retry_reason = self.query_one("#tasks-retry-reason", Input).value.strip()
+                if not retry_acknowledged or not retry_reason:
+                    raise ValueError(
+                        self._tr(
+                            "Retry requires acknowledgement and an operator reason."
+                        )
+                    )
+            self.task_transition(
+                task_id,
+                TaskAction(str(action_value)),
+                actor=actor,
+                retry_acknowledged=retry_acknowledged,
+                retry_reason=retry_reason,
+            )
             self._set_notice(self._tr("Task action recorded."))
             self._refresh_tasks()
             self._show_task_details(task_id)

@@ -939,6 +939,14 @@ def _build_parser() -> argparse.ArgumentParser:
     task_transition.add_argument("--actor", default=getpass.getuser())
     task_transition.add_argument("--result-json")
     task_transition.add_argument("--error")
+    task_transition.add_argument(
+        "--acknowledge-uncertain",
+        action="store_true",
+        help="Acknowledge that the previous attempt may already have caused external effects.",
+    )
+    task_transition.add_argument(
+        "--retry-reason", help="Operator reason required when retrying a failed or blocked Task."
+    )
     task_attempts = task_sub.add_parser(
         "attempts", help="Show execution attempts, outcomes and attempt-scoped artifacts."
     )
@@ -4009,6 +4017,8 @@ def run(argv: Sequence[str] | None = None) -> None:
                     actor=args.actor,
                     result=result,
                     error=args.error,
+                    retry_acknowledged=args.acknowledge_uncertain,
+                    retry_reason=args.retry_reason,
                 )
                 print(json.dumps(task.model_dump(mode="json"), ensure_ascii=False, indent=2))
             elif args.task_action == "attempts":

@@ -2359,6 +2359,8 @@ def task_transition_endpoint(
             actor=request.actor,
             result=request.result,
             error=request.error,
+            retry_acknowledged=request.acknowledge_uncertain,
+            retry_reason=request.retry_reason,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

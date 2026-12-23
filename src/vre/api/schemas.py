@@ -205,6 +205,8 @@ class TaskTransitionRequest(BaseModel):
     actor: str = Field(min_length=1, max_length=256)
     result: dict[str, object] | None = None
     error: str | None = Field(default=None, max_length=8000)
+    acknowledge_uncertain: bool = False
+    retry_reason: str | None = Field(default=None, max_length=2000)
 
 
 
