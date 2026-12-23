@@ -5935,7 +5935,11 @@ def test_tui_poc_create_preserves_generated_validation_contract(tmp_path) -> Non
     asyncio.run(scenario())
     assert captured["source_reference"]["validation_contract"]["max_impact"] == "low_impact"
     assert captured["source_reference"]["validation_contract"]["timeout_seconds"] == 30
-    assert revision_capture["source_reference"]["validation_contract"]["acknowledgement_required"] is True
+    assert (
+        revision_capture["source_reference"]["validation_contract"][
+            "acknowledgement_required"
+        ] is True
+    )
 
 
 def test_tui_poc_context_preview_keeps_explicit_cve_and_cwe_independent(
