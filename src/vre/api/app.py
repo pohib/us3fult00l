@@ -125,6 +125,7 @@ from vre.storage import (
     get_sbom_document,
     get_scope_policy,
     get_task,
+    get_task_queue_overview,
     get_task_artifact,
     import_docker_image_inventory,
     import_docker_inventory,
@@ -2289,6 +2290,14 @@ def create_task_endpoint(
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return task.model_dump(mode="json")
+
+
+@app.get("/v1/engagements/{engagement_id}/task-queue")
+def engagement_task_queue_endpoint(engagement_id: str) -> dict[str, object]:
+    """Return exact queue depth, per-tool counts and Worker lease health."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    return get_task_queue_overview(engagement_id)
 
 
 @app.get("/v1/engagements/{engagement_id}/tasks")
