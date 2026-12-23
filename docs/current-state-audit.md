@@ -112,3 +112,8 @@ Do not infer completion from a navigation entry, catalog item, knowledge-base ar
 
 
 **2026-12-22 cross-interface provenance:** `resolve_worker_feedback_candidate` is the single validator used by CLI plan creation, the API operation-plan endpoint, and TUI plan persistence. It requires the latest successful source Task attempt and exact candidate identity, then resolves the immutable source-plan ID/digest. TUI keeps the source reference while an operator reviews the plan; API stores only the canonical resolved lineage. Stale candidates are rejected before saving. Full CI run 50933704497 passed (Ruff, full tests, PostgreSQL migrations, Windows installer, fuzz smoke, and non-root container build/scan validation; GUI jobs skipped).
+
+
+**2026-12-23 protocol coverage follow-up:** For each up host, follow-up planning distinguishes TCP and UDP coverage independently. When one transport is absent from imported evidence, it emits a bounded, target-specific operator recommendation for that transport only; the no-fingerprint TCP command profile remains unchanged, and the UDP top-20 suggestion does not imply a scan was executed. Missing transport evidence remains unassessed rather than being interpreted as no exposed services.
+
+**CWE integration:** Mobile, wireless, endpoint, cloud, database, IoT/firmware, and network-appliance CWE hypotheses now resolve to the matching domain evidence-intake and review operations. The projection preserves the existing unconfirmed hypothesis state and does not create Tasks or execute tools.

@@ -365,6 +365,9 @@ def test_explicit_domain_evidence_from_another_engagement_is_ignored() -> None:
         ("wifi", "wireless", {
             "wireless.evidence_intake", "wireless.security_review",
         }),
+        ("wireless_access_point", "wireless", {
+            "wireless.evidence_intake", "wireless.security_review",
+        }),
         ("windows_host", "endpoint", {
             "endpoint.evidence_intake", "endpoint.privilege_boundary_review",
         }),
@@ -386,7 +389,10 @@ def test_explicit_domain_evidence_from_another_engagement_is_ignored() -> None:
 def test_discovery_offers_domain_specific_evidence_workflows_for_supported_assets(
     asset_type: str, expected_domain: str, expected_operations: set[str]
 ) -> None:
-    plan = build_assessment_discovery_plan(entry_point_type=asset_type)
+    plan = build_assessment_discovery_plan(
+        entry_point_type=asset_type,
+        assessment_profile="gray_box",
+    )
     candidates = {item["operation_id"]: item for item in plan["candidates"]}
     assert plan["status"] == "candidates"
     assert plan["entry_point_domain"] == expected_domain

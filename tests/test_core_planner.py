@@ -863,3 +863,54 @@ def test_cross_domain_evidence_workflows_expose_backward_providers_and_verified_
         )
         assert complete["status"] == "ready_for_analysis"
         assert complete["execution_gate"]["automatic_execution"] is False
+
+@pytest.mark.parametrize(
+    ("domain", "expected_operations"),
+    [
+        ("mobile", {
+            "mobile.evidence_intake", "mobile.application_surface_review",
+        }),
+        ("wireless", {
+            "wireless.evidence_intake", "wireless.security_review",
+        }),
+        ("linux_windows", {
+            "endpoint.evidence_intake", "endpoint.privilege_boundary_review",
+        }),
+        ("cloud", {
+            "cloud.evidence_intake", "cloud.identity_policy_review",
+        }),
+        ("database", {
+            "database.evidence_intake", "database.access_control_review",
+        }),
+        ("iot_firmware", {
+            "iot.evidence_intake", "iot.firmware_security_review",
+        }),
+        ("network_appliance", {
+            "network_appliance.evidence_intake",
+            "network_appliance.management_review",
+        }),
+    ],
+)
+def test_cwe_follow_up_uses_domain_specific_evidence_workflows(
+    domain: str, expected_operations: set[str]
+) -> None:
+    action = _build_plan(hypotheses=[{
+        "finding_id": "finding-000000000000000000000001",
+        "cwe_id": "CWE-89",
+        "hypothesis_id": f"hypothesis-{domain}",
+        "domain": domain,
+        "status": "needs_evidence",
+        "confidence": "medium",
+    }])["cwe_follow_up_actions"][0]
+    candidates = {
+        item["operation_id"]: item for item in action["operation_candidates"]
+    }
+    assert set(candidates) == expected_operations
+    assert candidates[next(
+        item for item in expected_operations if item.endswith("_review")
+    )]["status"] == "needs_prerequisites"
+    assert action["confirmation_status"] == "not_confirmed"
+    assert all(
+        item["automatic_task_creation"] is False
+        for item in candidates.values()
+    )
