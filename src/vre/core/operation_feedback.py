@@ -29,7 +29,7 @@ from vre.storage import (
     list_all_engagement_core_operation_refreshes,
     list_asset_relationships,
     list_assets,
-    list_core_operation_handoffs,
+    list_all_engagement_core_operation_handoffs,
     list_core_operation_task_results,
     list_engagement_asset_observations,
     list_engagement_stage_progress,
@@ -122,8 +122,8 @@ def _refresh_discovery_projection(
                 engagement_id=engagement_id,
                 events=refresh_events,
             ),
-            core_operation_handoffs=list_core_operation_handoffs(
-                engagement_id, limit=500
+            core_operation_handoffs=list_all_engagement_core_operation_handoffs(
+                engagement_id
             ),
             stage_progress=list_engagement_stage_progress(engagement_id),
         )

@@ -155,12 +155,12 @@ def test_worker_feedback_resolves_target_bound_report_and_deduplicates_candidate
     monkeypatch.setattr(operation_feedback, "list_engagement_stage_progress", lambda _id: [])
     monkeypatch.setattr(operation_feedback, "list_core_operations", lambda: [])
     monkeypatch.setattr(
-        operation_feedback, "list_engagement_core_operation_refreshes",
-        lambda _id, limit: [],
+        operation_feedback, "list_all_engagement_core_operation_refreshes",
+        lambda _id, max_events=10_000: [],
     )
     monkeypatch.setattr(
-        operation_feedback, "list_core_operation_handoffs",
-        lambda _id, limit: [],
+        operation_feedback, "list_all_engagement_core_operation_handoffs",
+        lambda _id, max_events=10_000: [],
     )
     monkeypatch.setattr(
         operation_feedback, "build_campaign_discovery_snapshot",

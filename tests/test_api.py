@@ -3115,8 +3115,8 @@ def test_core_operation_plan_api_resolves_worker_feedback_source(
         },
     }
     monkeypatch.setattr(
-        "vre.api.app.list_engagement_core_operation_refreshes",
-        lambda _engagement_id, limit=200: [event],
+        "vre.api.app.list_all_engagement_core_operation_refreshes",
+        lambda _engagement_id, max_events=10_000: [event],
     )
 
     response = client.post(

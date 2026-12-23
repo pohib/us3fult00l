@@ -2187,8 +2187,8 @@ def test_cli_discovery_show_includes_current_worker_feedback_candidates(
         },
     }
     monkeypatch.setattr(
-        "vre.main.list_engagement_core_operation_refreshes",
-        lambda _engagement_id, limit=200: [event],
+        "vre.main.list_all_engagement_core_operation_refreshes",
+        lambda _engagement_id, max_events=10_000: [event],
     )
 
     run([
@@ -2228,7 +2228,7 @@ def test_cli_operations_handoffs_lists_live_task_state(capsys, monkeypatch) -> N
     )
     monkeypatch.setattr(
         "vre.main.list_core_operation_handoffs",
-        lambda _engagement_id, plan_id=None, limit=100: [{
+        lambda _engagement_id, plan_id=None, limit=100, **_cursor: [{
             "handoff_id": "handoff-0001", "plan_id": "plan-0001",
             "task_id": "task-0001", "target": "198.51.100.10",
             "tool_id": "nmap", "created_by": "operator",
