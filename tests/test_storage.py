@@ -4056,6 +4056,82 @@ def test_core_operation_handoff_lifecycle_validates_feedback_and_deduplicates() 
     assert listed[0]["source_candidate_key"] == candidate["candidate_key"]
     assert listed[0]["resume_supported"] is True
     assert listed[0]["automatic_execution"] is False
+    complete_history = list_all_engagement_core_operation_handoffs(
+        engagement.engagement_id
+    )
+    assert [item["handoff_id"] for item in complete_history] == [
+        first["handoff_id"]
+    ]
+
+
+def test_core_handoff_history_uses_compound_keyset_and_fails_closed(monkeypatch) -> None:
+    from vre import storage
+
+    timestamps = [
+        "2026-12-23T12:00:00+00:00",
+        "2026-12-23T11:00:00+00:00",
+        "2026-12-23T10:00:00+00:00",
+    ]
+    requested: list[tuple[str | None, str | None]] = []
+
+    def fake_page(
+        _engagement_id,
+        *,
+        plan_id=None,
+        limit=100,
+        before_created_at=None,
+        before_handoff_id=None,
+    ):
+        cursor = (
+            before_created_at.isoformat() if before_created_at else None,
+            before_handoff_id,
+        )
+        requested.append(cursor)
+        start = 0 if before_created_at is None else timestamps.index(
+            before_created_at.isoformat()
+        ) + 1
+        return [
+            {
+                "handoff_id": f"handoff-{index}",
+                "created_at": timestamps[index],
+            }
+            for index in range(start, min(start + limit, len(timestamps)))
+        ]
+
+    monkeypatch.setattr(storage, "list_core_operation_handoffs", fake_page)
+    history = storage.list_all_engagement_core_operation_handoffs(
+        "engagement-test", max_events=3
+    )
+    assert [item["handoff_id"] for item in history] == [
+        "handoff-0", "handoff-1", "handoff-2"
+    ]
+    assert requested == [
+        (None, None),
+        (timestamps[1], "handoff-1"),
+    ]
+
+    requested.clear()
+
+    def overflow_page(
+        _engagement_id,
+        *,
+        plan_id=None,
+        limit=100,
+        before_created_at=None,
+        before_handoff_id=None,
+    ):
+        if before_created_at is None:
+            return [
+                {"handoff_id": f"handoff-{index}", "created_at": timestamps[0]}
+                for index in range(limit)
+            ]
+        return [{"handoff_id": "overflow", "created_at": timestamps[-1]}]
+
+    monkeypatch.setattr(storage, "list_core_operation_handoffs", overflow_page)
+    with pytest.raises(ValueError, match="exceeds the 2-event safety bound"):
+        storage.list_all_engagement_core_operation_handoffs(
+            "engagement-test", max_events=2
+        )
 
 
 def test_campaign_stage_progress_requires_explicit_transitions_and_keeps_history() -> None:

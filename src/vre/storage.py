@@ -8217,9 +8217,30 @@ def record_core_operation_handoff(
 
 
 def list_core_operation_handoffs(
-    engagement_id: str, *, plan_id: str | None = None, limit: int = 100
+    engagement_id: str,
+    *,
+    plan_id: str | None = None,
+    limit: int = 100,
+    before_created_at: datetime | None = None,
+    before_handoff_id: str | None = None,
 ) -> list[dict[str, object]]:
-    """List durable Core handoffs with live Task state and artifact counts."""
+    """List a stable page of durable Core handoffs with live Task state.
+
+    The compound timestamp/ID cursor keeps ordering deterministic when multiple
+    handoffs share a timestamp and prevents inserts from shifting later pages.
+    """
+    if (before_created_at is None) != (before_handoff_id is None):
+        raise ValueError("Core handoff cursor requires both timestamp and handoff ID.")
+    if before_created_at is not None and (
+        before_created_at.tzinfo is None or before_created_at.utcoffset() is None
+    ):
+        raise ValueError("Core handoff cursor timestamp must include a timezone.")
+    if before_handoff_id is not None and (
+        not isinstance(before_handoff_id, str)
+        or not before_handoff_id.strip()
+        or len(before_handoff_id) > 36
+    ):
+        raise ValueError("Core handoff cursor ID is invalid.")
     bounded = max(1, min(limit, 500))
     query = (
         "SELECT h.handoff_id, h.engagement_id, h.plan_id, h.task_id, "
@@ -8237,6 +8258,9 @@ def list_core_operation_handoffs(
     if plan_id is not None:
         query += " AND h.plan_id = ?"
         params.append(plan_id)
+    if before_created_at is not None and before_handoff_id is not None:
+        query += " AND (h.created_at, h.handoff_id) < (?, ?)"
+        params.extend((before_created_at, before_handoff_id))
     query += " ORDER BY h.created_at DESC, h.handoff_id DESC LIMIT ?"
     params.append(bounded)
     with _connect() as connection:
@@ -8252,6 +8276,67 @@ def list_core_operation_handoffs(
         }
         for row in rows
     ]
+
+
+def list_all_engagement_core_operation_handoffs(
+    engagement_id: str,
+    *,
+    plan_id: str | None = None,
+    max_events: int = 10_000,
+) -> list[dict[str, object]]:
+    """Read the complete bounded handoff history through stable keyset pages.
+
+    Refuse to build a silently incomplete Discovery projection when the
+    Engagement exceeds the safety bound.
+    """
+    if isinstance(max_events, bool) or not isinstance(max_events, int) or max_events < 1:
+        raise ValueError("Core handoff history bound must be a positive integer.")
+    events: list[dict[str, object]] = []
+    cursor_created_at: datetime | None = None
+    cursor_handoff_id: str | None = None
+    while True:
+        remaining = max_events - len(events)
+        page = list_core_operation_handoffs(
+            engagement_id,
+            plan_id=plan_id,
+            limit=min(500, remaining),
+            before_created_at=cursor_created_at,
+            before_handoff_id=cursor_handoff_id,
+        )
+        if not page:
+            return events
+        events.extend(page)
+        last = page[-1]
+        created_at = last.get("created_at")
+        handoff_id = last.get("handoff_id")
+        if not isinstance(created_at, str) or not isinstance(handoff_id, str):
+            raise RuntimeError("Core handoff history contains an invalid pagination cursor.")
+        try:
+            cursor_created_at = datetime.fromisoformat(created_at)
+        except ValueError as exc:
+            raise RuntimeError("Core handoff history contains an invalid timestamp.") from exc
+        if (
+            cursor_created_at.tzinfo is None
+            or cursor_created_at.utcoffset() is None
+            or not handoff_id.strip()
+        ):
+            raise RuntimeError("Core handoff history contains an invalid pagination cursor.")
+        cursor_handoff_id = handoff_id
+        if len(page) < min(500, remaining):
+            return events
+        if len(events) == max_events:
+            overflow = list_core_operation_handoffs(
+                engagement_id,
+                plan_id=plan_id,
+                limit=1,
+                before_created_at=cursor_created_at,
+                before_handoff_id=cursor_handoff_id,
+            )
+            if overflow:
+                raise ValueError(
+                    f"Core handoff history exceeds the {max_events}-event safety bound."
+                )
+            return events
 
 
 def list_core_operation_task_results(

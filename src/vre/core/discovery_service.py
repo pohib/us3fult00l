@@ -14,7 +14,7 @@ from vre.storage import (
     list_all_engagement_core_operation_refreshes,
     list_asset_relationships,
     list_assets,
-    list_core_operation_handoffs,
+    list_all_engagement_core_operation_handoffs,
     list_engagement_asset_observations,
     list_engagement_stage_progress,
     resolve_core_task_artifact_evidence,
@@ -84,8 +84,8 @@ def refresh_campaign_discovery_snapshot(
                 engagement_id=engagement_id,
                 events=events,
             ),
-            core_operation_handoffs=list_core_operation_handoffs(
-                engagement_id, limit=500
+            core_operation_handoffs=list_all_engagement_core_operation_handoffs(
+                engagement_id
             ),
             stage_progress=list_engagement_stage_progress(engagement_id),
         )
