@@ -346,7 +346,7 @@ def test_poc_context_rejects_cross_engagement_report_metadata(monkeypatch) -> No
         vulnerabilities=[
             VulnerabilityCandidate(
                 cve_id="CVE-2026-4321",
-                affected="foreign engagement component",
+                affected="unknown",
                 public_poc=True,
             )
         ],
@@ -407,7 +407,7 @@ def test_poc_context_rejects_report_with_foreign_origin_task(monkeypatch) -> Non
         vulnerabilities=[
             VulnerabilityCandidate(
                 cve_id="CVE-2026-9876",
-                affected="foreign task component",
+                affected="unknown",
                 public_poc=True,
             )
         ],
