@@ -160,7 +160,9 @@ def test_worker_feedback_resolves_target_bound_report_and_deduplicates_candidate
     )
     monkeypatch.setattr(
         operation_feedback, "list_all_engagement_core_operation_handoffs",
-        lambda _id, max_events=10_000: [],
+        lambda _id, max_events=10_000: [
+            {"handoff_id": f"handoff-{index}"} for index in range(501)
+        ],
     )
     monkeypatch.setattr(
         operation_feedback, "build_campaign_discovery_snapshot",
@@ -251,7 +253,9 @@ def test_worker_feedback_resolves_target_bound_report_and_deduplicates_candidate
     assert projected_feedback[0]["handoff"]["task_id"] == "follow-up-task"
     assert len(captured["worker_feedback_events"]) == 1
     assert captured["worker_feedback_events"][0]["payload"]["source_attempt"] == task.attempt
-    assert captured["core_operation_handoffs"] == []
+    assert len(captured["core_operation_handoffs"]) == 501
+    assert captured["core_operation_handoffs"][0]["handoff_id"] == "handoff-0"
+    assert captured["core_operation_handoffs"][-1]["handoff_id"] == "handoff-500"
     assert captured["payload"]["refresh_key"].endswith(":review:review-123")
 
 
