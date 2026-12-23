@@ -5903,6 +5903,8 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
             diff_text = str(app.query_one("#campaign-discovery-diff", Static).render())
             assert "DISCOVERY DIFF" in diff_text
             assert "campaign_operations" in diff_text
+            assert "relationships" in diff_text
+            assert "stage_progress" in diff_text
 
     asyncio.run(scenario())
 

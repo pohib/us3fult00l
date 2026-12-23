@@ -1087,6 +1087,8 @@ def test_campaign_discovery_projects_cross_domain_operations_and_provider_branch
         _asset("asset-database", "database_instance", "db:prod-01"),
         _asset("asset-firmware", "firmware_image", "firmware:router-01"),
         _asset("asset-appliance", "network_appliance", "appliance:edge-01"),
+        _asset("asset-container", "container_instance", "container:api-01"),
+        _asset("asset-image", "container_image", "oci:registry.example/api@sha256:" + "a" * 64),
     ]
     snapshot = build_campaign_discovery_snapshot(
         engagement={
@@ -1113,6 +1115,10 @@ def test_campaign_discovery_projects_cross_domain_operations_and_provider_branch
         ("asset-firmware", "iot.evidence_intake", "iot.firmware_security_review"),
         ("asset-appliance", "network_appliance.evidence_intake",
          "network_appliance.management_review"),
+        ("asset-container", "container.evidence_intake",
+         "container.runtime_security_review"),
+        ("asset-image", "container.evidence_intake",
+         "container.image_supply_chain_review"),
     ]
     for asset_id, intake_id, review_id in pairs:
         intake = actions[(asset_id, intake_id)]

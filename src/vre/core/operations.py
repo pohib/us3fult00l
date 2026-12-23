@@ -307,6 +307,72 @@ _OPERATIONS: tuple[CoreOperation, ...] = (
         "Correlate cloud policies while retaining inherited/effective permission unknowns.",
     ),
     _manual_intake_operation(
+        "container.evidence_intake",
+        "Review supplied Docker container and image inventory evidence",
+        "containers", "internal_reconnaissance",
+        ("docker_container", "docker_image", "oci_image", "container_runtime"),
+        ("container_instance", "container_image", "oci_image"),
+        "Exact Docker container, image, or OCI artifact asset reference.",
+        (
+            "Operator-supplied Docker inspect, image inspect, SBOM, or runtime "
+            "configuration reference."
+        ),
+        (
+            "container.inventory", "container.runtime_configuration",
+            "container.mounts", "container.network_bindings",
+            "container.image_metadata", "container.image_components",
+        ),
+        (
+            "Organize supplied Docker/OCI evidence; no daemon connection or "
+            "container command is initiated."
+        ),
+    ),
+    _manual_review_operation(
+        "container.runtime_security_review",
+        "Review Docker container runtime privilege and isolation boundaries",
+        "containers", "privilege_escalation_research",
+        ("docker_container", "container_runtime"),
+        ("container_instance",), "container.evidence_intake",
+        (
+            (
+                "container.runtime_configuration",
+                "Runtime configuration and security-context evidence.",
+            ),
+            ("container.mounts", "Container mount destinations and read/write properties."),
+            ("container.network_bindings", "Published ports and network attachment evidence."),
+        ),
+        (
+            "container.privilege_boundaries", "container.mount_exposure",
+            "container.network_exposure", "container.runtime_controls",
+        ),
+        (
+            "Review runtime boundaries; privileged flags or published ports alone "
+            "do not prove host compromise."
+        ),
+    ),
+    _manual_review_operation(
+        "container.image_supply_chain_review",
+        "Review container image provenance and component exposure",
+        "containers", "vulnerability_research",
+        ("docker_image", "oci_image"),
+        ("container_image", "oci_image"), "container.evidence_intake",
+        (
+            (
+                "container.image_metadata",
+                "Image identity, digest, platform, and source provenance.",
+            ),
+            ("container.image_components", "SBOM or normalized image component inventory."),
+        ),
+        (
+            "container.image_component_findings", "container.base_image_risks",
+            "container.image_provenance_gaps",
+        ),
+        (
+            "Review image components and provenance; tags and image configuration "
+            "IDs are not immutable registry manifests."
+        ),
+    ),
+    _manual_intake_operation(
         "database.evidence_intake", "Review supplied database inventory evidence",
         "database", "internal_reconnaissance",
         ("database_inventory", "database_schema"), ("database", "database_instance"),
@@ -784,6 +850,9 @@ _OPERATOR_EVIDENCE_ONLY_OPERATION_IDS = frozenset({
     "endpoint.privilege_boundary_review",
     "cloud.evidence_intake",
     "cloud.identity_policy_review",
+    "container.evidence_intake",
+    "container.runtime_security_review",
+    "container.image_supply_chain_review",
     "database.evidence_intake",
     "database.access_control_review",
     "iot.evidence_intake",
@@ -1107,7 +1176,13 @@ _CWE_DOMAIN_OPERATION_IDS: dict[str, tuple[str, ...]] = {
         "cloud.evidence_intake",
         "cloud.identity_policy_review",
     ),
-    "containers": ("kubernetes.inventory_import", "kubernetes.rbac_path_review"),
+    "containers": (
+        "container.evidence_intake",
+        "container.runtime_security_review",
+        "container.image_supply_chain_review",
+        "kubernetes.inventory_import",
+        "kubernetes.rbac_path_review",
+    ),
     "database": (
         "vulnerability.finding_review",
         "database.evidence_intake",

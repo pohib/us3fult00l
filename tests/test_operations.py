@@ -4,6 +4,7 @@ import pytest
 
 from vre.core.operations import (
     build_campaign_operation_candidates,
+    build_cwe_follow_up_operation_candidates,
     build_operation_plan,
     list_core_operations,
     list_stage_operations,
@@ -26,6 +27,91 @@ def test_operation_registry_is_stable_and_exposes_prerequisites() -> None:
         "kubernetes.rbac_bindings",
         "kubernetes.audit_events",
     }
+
+
+def test_docker_container_and_image_workflows_are_manual_and_prerequisite_driven() -> None:
+    operations = {
+        item["operation_id"]: item for item in list_core_operations()
+    }
+    assert {
+        "container.evidence_intake",
+        "container.runtime_security_review",
+        "container.image_supply_chain_review",
+    }.issubset(operations)
+    runtime_review = operations["container.runtime_security_review"]
+    image_review = operations["container.image_supply_chain_review"]
+    assert runtime_review["assessment_profiles"] == ("gray_box", "white_box", "hybrid")
+    assert image_review["assessment_profiles"] == ("gray_box", "white_box", "hybrid")
+
+    runtime_plan = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-container",
+            "assessment_profile": "gray_box",
+            "execution_impact_profile": "passive",
+            "operating_mode": "manual",
+        },
+        operation_id="container.runtime_security_review",
+        entry_point="docker_container",
+        inputs={"asset_ref": "container://sha256:" + "a" * 64},
+    )
+    assert runtime_plan["status"] == "needs_prerequisites"
+    assert {
+        item["key"] for item in runtime_plan["missing_prerequisites"]
+    } == {
+        "container.runtime_configuration",
+        "container.mounts",
+        "container.network_bindings",
+    }
+    assert {
+        item["operation"]["operation_id"]
+        for item in runtime_plan["suggested_branches"]
+    } == {"container.evidence_intake"}
+    assert runtime_plan["execution_gate"]["automatic_task_creation"] is False
+    assert runtime_plan["execution_gate"]["automatic_execution"] is False
+
+    image_plan = build_operation_plan(
+        engagement={
+            "engagement_id": "engagement-container",
+            "assessment_profile": "gray_box",
+            "execution_impact_profile": "passive",
+            "operating_mode": "manual",
+        },
+        operation_id="container.image_supply_chain_review",
+        entry_point="oci_image",
+        inputs={"asset_ref": "oci://registry.example/image@sha256:" + "b" * 64},
+    )
+    assert image_plan["status"] == "needs_prerequisites"
+    assert {
+        item["key"] for item in image_plan["missing_prerequisites"]
+    } == {"container.image_metadata", "container.image_components"}
+    assert image_plan["execution_gate"]["automatic_execution"] is False
+
+
+def test_container_cwe_follow_up_routes_to_docker_and_kubernetes_reviews() -> None:
+    candidates = build_cwe_follow_up_operation_candidates(
+        engagement={
+            "engagement_id": "engagement-container",
+            "assessment_profile": "gray_box",
+            "execution_impact_profile": "passive",
+            "operating_mode": "manual",
+        },
+        cwe_action={
+            "action_id": "cwe-container-review",
+            "cwe_id": "CWE-250",
+            "domains": ["containers"],
+        },
+    )
+    operation_ids = {item["operation_id"] for item in candidates}
+    assert {
+        "container.evidence_intake",
+        "container.runtime_security_review",
+        "container.image_supply_chain_review",
+        "kubernetes.inventory_import",
+        "kubernetes.rbac_path_review",
+    }.issubset(operation_ids)
+    assert all(item["selection_required"] is True for item in candidates)
+    assert all(item["automatic_task_creation"] is False for item in candidates)
+    assert all(item["automatic_execution"] is False for item in candidates)
 
 
 def test_stage_operation_catalog_covers_every_registered_phase_operation() -> None:

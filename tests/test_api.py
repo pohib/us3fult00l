@@ -2327,6 +2327,19 @@ def test_campaign_discovery_api_persists_and_reads_immutable_snapshot_history() 
 
     changed_snapshot = {
         **first["snapshot"],
+        "attack_surface": {
+            **first["snapshot"]["attack_surface"],
+            "edges": [{
+                "relationship_id": "relationship-api-1",
+                "source_asset_id": "asset-api-1",
+                "target_asset_id": "asset-api-2",
+                "status": "hypothesized",
+            }],
+        },
+        "stage_progress": [{
+            "stage_id": "external_reconnaissance",
+            "status": "in_progress",
+        }],
         "summary": {
             **first["snapshot"]["summary"],
             "asset_count": first["snapshot"]["summary"]["asset_count"] + 1,
@@ -2345,6 +2358,12 @@ def test_campaign_discovery_api_persists_and_reads_immutable_snapshot_history() 
     assert diff.json()["from_revision"] == 1
     assert diff.json()["to_revision"] == 2
     assert "asset_count" in diff.json()["summary_changes"]
+    assert diff.json()["sections"]["relationships"]["added"][0]["relationship_id"] == (
+        "relationship-api-1"
+    )
+    assert diff.json()["sections"]["stage_progress"]["added"][0]["stage_id"] == (
+        "external_reconnaissance"
+    )
     assert diff.json()["automatic_task_creation"] is False
     assert client.get(
         f"{base}/diff?from_revision=1&to_revision=1"

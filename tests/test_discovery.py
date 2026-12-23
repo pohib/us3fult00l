@@ -86,6 +86,12 @@ def test_unknown_entry_point_is_explicit_and_does_not_fall_back_to_wildcards() -
             "network_appliance.evidence_intake",
             "network_appliance.management_review",
         }),
+        ("container_image", "containers", {
+            "container.evidence_intake", "container.image_supply_chain_review",
+        }),
+        ("container_instance", "containers", {
+            "container.evidence_intake", "container.runtime_security_review",
+        }),
     ],
 )
 def test_discovery_recognizes_cross_domain_entry_points_with_registered_workflows(
@@ -114,7 +120,7 @@ def test_discovery_recognizes_cross_domain_entry_points_with_registered_workflow
 
 @pytest.mark.parametrize(
     ("entry_point_type", "domain"),
-    [("container_image", "containers"), ("manual_evidence", "manual")],
+    [("manual_evidence", "manual")],
 )
 def test_recognized_domains_without_registered_workflows_remain_explicit(
     entry_point_type: str,
@@ -429,6 +435,12 @@ def test_explicit_domain_evidence_from_another_engagement_is_ignored() -> None:
         ("network_appliance", "network_appliance", {
             "network_appliance.evidence_intake",
             "network_appliance.management_review",
+        }),
+        ("container_image", "containers", {
+            "container.evidence_intake", "container.image_supply_chain_review",
+        }),
+        ("container_instance", "containers", {
+            "container.evidence_intake", "container.runtime_security_review",
         }),
     ],
 )

@@ -10646,7 +10646,8 @@ class OperatorWorkspaceApp(App[None]):
         ]
         baseline_select = self.query_one("#campaign-discovery-baseline-revision", Select)
         baseline_select.set_options(baseline_options)
-        baseline_select.value = baseline_options[0][1] if baseline_options else Select.BLANK
+        if baseline_options:
+            baseline_select.value = baseline_options[0][1]
         self.query_one("#campaign-discovery-compare", Button).disabled = not baseline_options
         self.query_one("#campaign-discovery-diff", Static).update(
             "Choose a baseline revision to compare with the latest snapshot."
@@ -10716,7 +10717,7 @@ class OperatorWorkspaceApp(App[None]):
         current = self._campaign_discovery_snapshot_record
         selected = self.query_one("#campaign-discovery-baseline-revision", Select).value
         output = self.query_one("#campaign-discovery-diff", Static)
-        if engagement_id is None or current is None or selected in (None, Select.BLANK):
+        if engagement_id is None or current is None or selected is None:
             output.update("Select a saved baseline revision first.")
             return
         try:

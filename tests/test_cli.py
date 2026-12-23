@@ -150,6 +150,28 @@ def test_cli_operations_discover_supports_manual_and_cross_domain_entry_points(
         item["operation_id"] for item in domain["candidates"]
     }
 
+    run([
+        "operations", "discover",
+        "--entry-point-type", "container_image",
+        "--assessment-profile", "gray_box",
+        "--json",
+    ])
+    container = json.loads(capsys.readouterr().out)
+    assert container["status"] == "candidates"
+    assert container["entry_point_domain"] == "containers"
+    container_operations = {
+        item["operation_id"] for item in container["candidates"]
+    }
+    assert {
+        "container.evidence_intake",
+        "container.image_supply_chain_review",
+    }.issubset(container_operations)
+    assert all(
+        item["operator_evidence_only"] is True
+        and item["automatic_execution"] is False
+        for item in container["candidates"]
+    )
+
 
 def test_cli_operation_refresh_accepts_multiple_contexts_per_operation(
     capsys, monkeypatch
@@ -2074,6 +2096,19 @@ def test_cli_discovery_diff_compares_persisted_revisions(capsys) -> None:
     first = refresh_campaign_discovery_snapshot(engagement.engagement_id)
     changed_snapshot = {
         **first["snapshot"],
+        "attack_surface": {
+            **first["snapshot"]["attack_surface"],
+            "edges": [{
+                "relationship_id": "relationship-cli-1",
+                "source_asset_id": "asset-cli-1",
+                "target_asset_id": "asset-cli-2",
+                "status": "hypothesized",
+            }],
+        },
+        "stage_progress": [{
+            "stage_id": "external_reconnaissance",
+            "status": "in_progress",
+        }],
         "summary": {
             **first["snapshot"]["summary"],
             "asset_count": first["summary"]["asset_count"] + 1,
@@ -2093,7 +2128,13 @@ def test_cli_discovery_diff_compares_persisted_revisions(capsys) -> None:
     ])
     diff = json.loads(capsys.readouterr().out)
     assert diff["has_changes"] is True
-    assert diff["change_count"] == 1
+    assert diff["change_count"] == 3
+    assert diff["sections"]["relationships"]["added"][0]["relationship_id"] == (
+        "relationship-cli-1"
+    )
+    assert diff["sections"]["stage_progress"]["added"][0]["stage_id"] == (
+        "external_reconnaissance"
+    )
     assert diff["summary_changes"]["asset_count"] == {
         "before": 0, "after": 1,
     }
