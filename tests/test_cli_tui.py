@@ -2898,11 +2898,6 @@ def test_textual_planner_accepts_persisted_kubernetes_analysis_ids() -> None:
                 "source_id": "analysis-uuid-1",
             }]
             assert app.pending_operation_plan["status"] == "ready_for_analysis"
-            assert len(saved_snapshots) >= 3
-            revision = app._campaign_discovery_snapshot_record["revision"]
-            assert f"Snapshot: r{revision}" in str(
-                app.query_one("#campaign-discovery-summary", Static).render()
-            )
 
     asyncio.run(scenario())
 
@@ -5878,6 +5873,11 @@ def test_tui_attack_graph_exposes_campaign_discovery_candidates(tmp_path) -> Non
             assert app.query_one("#planner-entry-point", Select).value == "ip"
             assert app.query_one("#planner-input-0", Input).value == "192.0.2.10"
             assert app.pending_operation_plan["status"] == "ready_for_analysis"
+            assert len(saved_snapshots) >= 3
+            revision = app._campaign_discovery_snapshot_record["revision"]
+            assert f"Snapshot: r{revision}" in str(
+                app.query_one("#campaign-discovery-summary", Static).render()
+            )
 
     asyncio.run(scenario())
 

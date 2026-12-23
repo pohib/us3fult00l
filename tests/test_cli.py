@@ -2061,9 +2061,13 @@ def test_cli_discovery_refresh_and_history_use_persisted_snapshots(capsys) -> No
 
 
 def test_cli_discovery_diff_compares_persisted_revisions(capsys) -> None:
-    from vre.main import run
     from vre.core.discovery_service import refresh_campaign_discovery_snapshot
-    from vre.storage import create_engagement, create_project, save_campaign_discovery_snapshot
+    from vre.main import run
+    from vre.storage import (
+        create_engagement,
+        create_project,
+        save_campaign_discovery_snapshot,
+    )
 
     project = create_project("CLI Discovery diff")
     engagement = create_engagement(project.project_id, "CLI Discovery diff")
