@@ -4421,8 +4421,12 @@ def test_task_queue_overview_reports_exact_status_tool_and_expired_lease_counts(
     assert tools["httpx"]["blocked"] == 1
     assert overview["oldest_queued_age_seconds"] is not None
 
-    transition_task_record(waiting.task_id, TaskAction.CANCEL, actor="queue-test-cleanup")
-    transition_task_record(queued.task_id, TaskAction.CANCEL, actor="queue-test-cleanup")
+    transition_task_record(
+        waiting.task_id, TaskAction.CANCEL, actor="queue-test-cleanup"
+    )
+    transition_task_record(
+        queued.task_id, TaskAction.CANCEL, actor="queue-test-cleanup"
+    )
     with storage._connect() as connection:
         connection.execute(
             "UPDATE tasks SET lease_expires_at = ? WHERE task_id = ?",
