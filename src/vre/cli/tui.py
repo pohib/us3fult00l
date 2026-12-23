@@ -2028,6 +2028,7 @@ class OperatorWorkspaceApp(App[None]):
         operation_plan_getter: Callable[..., Any] | None = None,
         operation_plan_history_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
         task_loader: Callable[..., Sequence[Any]] | None = None,
+        task_queue_overview_loader: Callable[[str], dict[str, Any]] | None = None,
         stage_progress_loader: Callable[[str], Sequence[Any]] | None = None,
         stage_progress_transition: Callable[..., Any] | None = None,
         stage_progress_events_loader: Callable[..., Sequence[Any]] | None = None,
@@ -2113,6 +2114,7 @@ class OperatorWorkspaceApp(App[None]):
             get_report,
             get_scope_policy,
             get_task,
+            get_task_queue_overview,
             get_task_artifact,
             import_docker_image_inventory,
             import_docker_inventory,
@@ -2335,6 +2337,7 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_report_id: int | None = None
         self.selected_timeline_event_id: str | None = None
         self.task_loader = task_loader or list_tasks
+        self.task_queue_overview_loader = task_queue_overview_loader or get_task_queue_overview
         self.stage_progress_loader = stage_progress_loader or list_engagement_stage_progress
         self.stage_progress_transition = stage_progress_transition or transition_engagement_stage
         self.stage_progress_events_loader = (
@@ -8115,13 +8118,33 @@ class OperatorWorkspaceApp(App[None]):
             counts = {status.value: 0 for status in TaskStatus}
             for _task, status_value in task_statuses:
                 counts[status_value] = counts.get(status_value, 0) + 1
-            self.query_one("#tasks-overview", Static).update(
-                f"{self._tr('Queue overview')} · {len(tasks)}\n"
-                + "  ".join(
+            try:
+                queue_overview = self.task_queue_overview_loader(engagement_id)
+            except (OSError, RuntimeError, ValueError):
+                queue_overview = None
+            if queue_overview:
+                exact_counts = queue_overview.get("counts", {})
+                queue_lines = [
                     f"{self._tr(status)}: {count}"
-                    for status, count in counts.items() if count
+                    for status, count in exact_counts.items() if count
+                ]
+                queue_lines.extend([
+                    f"Queue depth: {queue_overview.get('queue_depth', 0)}",
+                    f"Running: {queue_overview.get('running', 0)}",
+                    f"Expired Worker leases: {queue_overview.get('expired_leases', 0)}",
+                    f"Total Tasks: {queue_overview.get('total_tasks', 0)}",
+                ])
+                self.query_one("#tasks-overview", Static).update(
+                    f"{self._tr('Queue overview')}\\n" + "\\n".join(queue_lines)
                 )
-            )
+            else:
+                self.query_one("#tasks-overview", Static).update(
+                    f"{self._tr('Queue overview')} · {len(tasks)}\\n"
+                    + "  ".join(
+                        f"{self._tr(status)}: {count}"
+                        for status, count in counts.items() if count
+                    )
+                )
             filter_value = self.query_one("#tasks-status-filter", Select).value
             visible_tasks = [
                 (task, status_value)
