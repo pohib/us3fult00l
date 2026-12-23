@@ -807,27 +807,55 @@ def test_network_service_evidence_remains_bound_to_target_not_domain():
     )
     assert "network.services" in {item["key"] for item in plan["verified_evidence"]}
 
-def test_cross_domain_evidence_workflows_expose_backward_providers_and_require_verified_inputs():
+
+def test_cross_domain_evidence_workflows_expose_backward_providers_and_verified_inputs():
     from vre.core.operations import build_operation_plan
 
     cases = [
-        ("mobile.application_surface_review", "mobile_package", "mobile.application_metadata", "mobile.permissions", "mobile.evidence_intake"),
-        ("wireless.security_review", "wifi_capture", "wireless.observations", "wireless.security_configuration", "wireless.evidence_intake"),
-        ("endpoint.privilege_boundary_review", "endpoint_inventory", "endpoint.os_inventory", "endpoint.security_controls", "endpoint.evidence_intake"),
-        ("cloud.identity_policy_review", "cloud_inventory", "cloud.resources", "cloud.identity_policies", "cloud.evidence_intake"),
-        ("database.access_control_review", "database_inventory", "database.instances", "database.configurations", "database.evidence_intake"),
-        ("iot.firmware_security_review", "firmware_inventory", "iot.firmware_components", "iot.interfaces", "iot.evidence_intake"),
-        ("network_appliance.management_review", "appliance_configuration", "appliance.configuration", "appliance.management_plane", "network_appliance.evidence_intake"),
+        ("mobile.application_surface_review", "mobile_package",
+         "mobile.application_metadata", "mobile.permissions", "mobile.evidence_intake"),
+        ("wireless.security_review", "wifi_capture",
+         "wireless.observations", "wireless.security_configuration", "wireless.evidence_intake"),
+        ("endpoint.privilege_boundary_review", "endpoint_inventory",
+         "endpoint.os_inventory", "endpoint.security_controls", "endpoint.evidence_intake"),
+        ("cloud.identity_policy_review", "cloud_inventory",
+         "cloud.resources", "cloud.identity_policies", "cloud.evidence_intake"),
+        ("database.access_control_review", "database_inventory",
+         "database.instances", "database.configurations", "database.evidence_intake"),
+        ("iot.firmware_security_review", "firmware_inventory",
+         "iot.firmware_components", "iot.interfaces", "iot.evidence_intake"),
+        ("network_appliance.management_review", "appliance_configuration",
+         "appliance.configuration", "appliance.management_plane",
+         "network_appliance.evidence_intake"),
     ]
-    engagement = {"engagement_id": "engagement-domain-workflows", "assessment_profile": "gray_box", "operating_mode": "manual", "execution_impact_profile": "passive", "scope_mode": "unscoped"}
+    engagement = {
+        "engagement_id": "engagement-domain-workflows",
+        "assessment_profile": "gray_box",
+        "operating_mode": "manual",
+        "execution_impact_profile": "passive",
+        "scope_mode": "unscoped",
+    }
     for operation_id, entry_point, first, second, provider in cases:
-        plan = build_operation_plan(engagement=engagement, operation_id=operation_id, entry_point=entry_point, inputs={"asset_ref": "asset-123"})
+        plan = build_operation_plan(
+            engagement=engagement,
+            operation_id=operation_id,
+            entry_point=entry_point,
+            inputs={"asset_ref": "asset-123"},
+        )
         assert plan["status"] == "needs_prerequisites"
-        assert {item["key"] for item in plan["missing_prerequisites"]} == {first, second}
-        assert provider in {item["operation"]["operation_id"] for item in plan["suggested_branches"]}
+        assert {item["key"] for item in plan["missing_prerequisites"]} == {
+            first, second,
+        }
+        assert provider in {
+            item["operation"]["operation_id"]
+            for item in plan["suggested_branches"]
+        }
         complete = build_operation_plan(
-            engagement=engagement, operation_id=operation_id, entry_point=entry_point,
-            inputs={"asset_ref": "asset-123"}, evidence=(first, second),
+            engagement=engagement,
+            operation_id=operation_id,
+            entry_point=entry_point,
+            inputs={"asset_ref": "asset-123"},
+            evidence=(first, second),
             verified_evidence={
                 first: {"sources": [{"asset_ref": "asset-123"}]},
                 second: {"sources": [{"asset_ref": "asset-123"}]},

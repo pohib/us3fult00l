@@ -884,6 +884,58 @@ def generate_follow_up_recommendations(
                     )
                 )
 
+
+        # TCP and UDP coverage are independent; absent transports remain unknown.
+        observed_protocols = {
+            item.protocol.casefold()
+            for item in host_services
+            if item.protocol.casefold() in {"tcp", "udp"}
+        }
+        for protocol, top_ports in (("tcp", 1000), ("udp", 20)):
+            if protocol in observed_protocols:
+                continue
+            objective = (
+                "Establish common TCP service coverage"
+                if protocol == "tcp"
+                else "Establish common UDP service coverage"
+            )
+            recommendation_id = _recommendation_id(
+                target, None, protocol, objective
+            )
+            if recommendation_id in seen:
+                continue
+            seen.add(recommendation_id)
+            scan_flag = "-sT" if protocol == "tcp" else "-sU"
+            recommendations.append(
+                FollowUpRecommendation(
+                    recommendation_id=recommendation_id,
+                    reason=(
+                        f"The imported evidence contains no {protocol.upper()} port "
+                        "coverage for this host. This protocol remains unassessed; "
+                        "the other transport does not establish its state."
+                    ),
+                    target=target,
+                    missing_data=[f"{protocol.upper()} port coverage"],
+                    objective=objective,
+                    tool="nmap",
+                    command=(
+                        f"nmap {scan_flag} -Pn --reason --top-ports "
+                        f"{top_ports} {target}"
+                    ),
+                    expected_evidence=(
+                        f"{protocol.upper()} port states with Nmap reason codes and "
+                        "service fingerprints for any newly open ports."
+                    ),
+                    priority="medium",
+                    status="suggested",
+                    next_action=(
+                        "Review protocol coverage and scan vantage before running "
+                        "this operator-selected check; import the result to update "
+                        "only the protocol that was tested."
+                    ),
+                )
+            )
+
         if any(item.state.casefold() == "open" for item in host_services):
             continue
 

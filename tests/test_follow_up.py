@@ -1836,3 +1836,51 @@ def test_planner_deduplicates_same_component_identity_across_research_records() 
     )
 
     assert len(recommendations) == 1
+
+def test_open_tcp_service_does_not_hide_missing_udp_coverage() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [ServiceFingerprint(
+            host="192.0.2.150", port=443, protocol="tcp", state="open",
+            service="https", product="nginx", version="1.24",
+        )],
+        [HostFingerprint(address="192.0.2.150", status="up")],
+    )
+    udp = next(
+        item for item in recommendations
+        if item.objective == "Establish common UDP service coverage"
+    )
+    assert udp.command == "nmap -sU -Pn --reason --top-ports 20 192.0.2.150"
+    assert "unassessed" in udp.reason
+    assert udp.tool_executable is False
+
+
+def test_open_udp_service_does_not_hide_missing_tcp_coverage() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [ServiceFingerprint(
+            host="192.0.2.151", port=53, protocol="udp", state="open",
+            service="domain", product="BIND", version="9",
+        )],
+        [HostFingerprint(address="192.0.2.151", status="up")],
+    )
+    tcp = next(
+        item for item in recommendations
+        if item.objective == "Establish common TCP service coverage"
+    )
+    assert tcp.command == "nmap -sT -Pn --reason --top-ports 1000 192.0.2.151"
+    assert "unassessed" in tcp.reason
+
+
+def test_host_without_service_fingerprints_gets_tcp_and_udp_coverage() -> None:
+    recommendations = generate_follow_up_recommendations(
+        [], [HostFingerprint(address="192.0.2.152", status="up")]
+    )
+    objectives = {item.objective for item in recommendations}
+    assert "Establish common TCP service coverage" in objectives
+    assert "Establish common UDP service coverage" in objectives
+    assert len([
+        item for item in recommendations
+        if item.objective in {
+            "Establish common TCP service coverage",
+            "Establish common UDP service coverage",
+        }
+    ]) == 2

@@ -1162,6 +1162,8 @@ def build_campaign_discovery_snapshot(
                 "phase": item.get("phase"),
                 "operation_id": operation_id,
                 "title": item.get("title"),
+                "summary": item.get("summary", ""),
+                "operator_evidence_only": item.get("operator_evidence_only") is True,
                 "reason": (
                     "The registered operation accepts this asset's declared entry "
                     "point; inspect its exact inputs and evidence prerequisites before planning."

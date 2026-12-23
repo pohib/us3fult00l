@@ -33,6 +33,8 @@ class SurfaceWorkflowCandidate(BaseModel):
     matched_entry_points: list[str] = Field(default_factory=list)
     status: WorkflowStatus
     assessment_profile: str
+    summary: str = ""
+    operator_evidence_only: bool = False
     planner_review_required: bool = True
     scope_evaluated: Literal[False] = False
     prerequisites_evaluated: Literal[False] = False
@@ -104,6 +106,8 @@ def build_surface_workflow_registry(
                     else "profile_incompatible"
                 ),
                 assessment_profile=assessment_profile,
+                summary=str(item.get("summary") or ""),
+                operator_evidence_only=item.get("operator_evidence_only") is True,
             )
             grouped[(candidate.domain, candidate.phase)].append(candidate)
 

@@ -1077,3 +1077,53 @@ def test_worker_feedback_branch_has_independent_resolvable_lineage() -> None:
             entry_point=parent_entry,
             events=[event],
         )
+
+def test_campaign_discovery_projects_cross_domain_operations_and_provider_branches() -> None:
+    assets = [
+        _asset("asset-mobile", "mobile_application", "com.example.mobile"),
+        _asset("asset-wireless", "wifi", "wireless:corp"),
+        _asset("asset-endpoint", "windows_host", "host:win-01"),
+        _asset("asset-cloud", "cloud_account", "account:1234"),
+        _asset("asset-database", "database_instance", "db:prod-01"),
+        _asset("asset-firmware", "firmware_image", "firmware:router-01"),
+        _asset("asset-appliance", "network_appliance", "appliance:edge-01"),
+    ]
+    snapshot = build_campaign_discovery_snapshot(
+        engagement={
+            "engagement_id": ENGAGEMENT,
+            "assessment_profile": "gray_box",
+            "operating_mode": "manual",
+            "execution_impact_profile": "passive",
+            "scope_mode": "scoped",
+        },
+        assets=assets,
+        observations=[],
+        relationships=[],
+    )
+    actions = {
+        (item["asset_id"], item["operation_id"]): item
+        for item in snapshot["next_actions"]
+    }
+    pairs = [
+        ("asset-mobile", "mobile.evidence_intake", "mobile.application_surface_review"),
+        ("asset-wireless", "wireless.evidence_intake", "wireless.security_review"),
+        ("asset-endpoint", "endpoint.evidence_intake", "endpoint.privilege_boundary_review"),
+        ("asset-cloud", "cloud.evidence_intake", "cloud.identity_policy_review"),
+        ("asset-database", "database.evidence_intake", "database.access_control_review"),
+        ("asset-firmware", "iot.evidence_intake", "iot.firmware_security_review"),
+        ("asset-appliance", "network_appliance.evidence_intake", "network_appliance.management_review"),
+    ]
+    for asset_id, intake_id, review_id in pairs:
+        intake = actions[(asset_id, intake_id)]
+        review = actions[(asset_id, review_id)]
+        assert intake["operator_evidence_only"] is True
+        assert intake["planner_status"] == "needs_prerequisites"
+        assert "evidence_ref" in {
+            item["key"] for item in intake["missing_prerequisites"]
+        }
+        assert review["planner_status"] == "needs_prerequisites"
+        assert review["operator_evidence_only"] is True
+        assert all(item["provider_candidates"] for item in review["evidence_requests"])
+        assert review["automatic_task_creation"] is False
+        assert review["automatic_execution"] is False
+    assert snapshot["summary"]["unsupported_asset_count"] == 0

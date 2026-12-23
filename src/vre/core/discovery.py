@@ -184,6 +184,8 @@ def build_assessment_discovery_plan(
             ],
             "status": "candidate" if compatible else "profile_incompatible",
             "assessment_profile": profile,
+            "summary": str(operation.get("summary") or ""),
+            "operator_evidence_only": operation.get("operator_evidence_only") is True,
             "automatic_execution": False,
         })
 

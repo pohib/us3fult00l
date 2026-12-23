@@ -3617,6 +3617,10 @@ def run(argv: Sequence[str] | None = None) -> None:
                 f"{item['operation_id']}"
             )
             print(f"    Reason: {item['reason']}")
+            if item.get("operator_evidence_only") is True:
+                print("    Workflow: operator-supplied evidence only (no adapter execution)")
+            if item.get("summary"):
+                print(f"    Operation: {item['summary']}")
             print(f"    Planner: {item.get('planner_status', 'not_evaluated')}")
             for requirement in item.get("required_inputs", []):
                 key = str(requirement.get("key") or "")
