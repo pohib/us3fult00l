@@ -8274,12 +8274,29 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Task result')}\n{result_text}"
         )
         events = self.task_events_loader(task_id, limit=200)
-        self.query_one("#tasks-events", Static).update("\n".join(
-            f"#{event.event_id} · {event.created_at} · {event.event_type}\n"
-            f"{event.from_status or '—'} → {event.to_status} · {event.actor}\n"
+        from vre.core.task_attempts import build_task_attempt_history
+
+        attempt_history = build_task_attempt_history(
+            task=task, events=events, artifacts=artifacts, max_events=200
+        )
+        attempt_lines = [
+            f"Attempt #{item['attempt']} · {item['status']} · "
+            f"{len(item['artifacts'])} artifacts"
+            + (" · outcome uncertain" if item["uncertain"] else "")
+            for item in attempt_history["attempts"]
+        ]
+        event_lines = [
+            f"#{event.event_id} · {event.created_at} · {event.event_type}\\n"
+            f"{event.from_status or '—'} → {event.to_status} · {event.actor}\\n"
             f"{self._tr('Payload')}: {event.payload}"
             for event in events
-        ) or self._tr("No task events."))
+        ]
+        self.query_one("#tasks-events", Static).update(
+            "Attempt history\\n"
+            + ("\\n".join(attempt_lines) if attempt_lines else self._tr("No Worker attempts."))
+            + "\\n\\nLifecycle events\\n"
+            + ("\\n".join(event_lines) if event_lines else self._tr("No task events."))
+        )
         from vre.core.tasks import TaskAction, TaskStatus
 
         allowed_actions = {
