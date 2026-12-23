@@ -1085,15 +1085,41 @@ def build_operation_plan(
 _CWE_DOMAIN_OPERATION_IDS: dict[str, tuple[str, ...]] = {
     "web_api": ("web.endpoint_inventory", "vulnerability.finding_review"),
     "network": ("network.service_inventory", "vulnerability.finding_review"),
-    "linux_windows": ("internal.environment_review", "privilege_escalation.path_review", "endpoint.evidence_intake", "endpoint.privilege_boundary_review"),
+    "linux_windows": (
+        "internal.environment_review",
+        "privilege_escalation.path_review",
+        "endpoint.evidence_intake",
+        "endpoint.privilege_boundary_review",
+    ),
     "identity_ad": ("internal.environment_review", "privilege_escalation.path_review"),
-    "mobile": ("vulnerability.finding_review", "mobile.evidence_intake", "mobile.application_surface_review"),
-    "wireless": ("network.service_inventory", "wireless.evidence_intake", "wireless.security_review"),
-    "cloud": ("vulnerability.finding_review", "cloud.evidence_intake", "cloud.identity_policy_review"),
+    "mobile": (
+        "vulnerability.finding_review",
+        "mobile.evidence_intake",
+        "mobile.application_surface_review",
+    ),
+    "wireless": (
+        "network.service_inventory",
+        "wireless.evidence_intake",
+        "wireless.security_review",
+    ),
+    "cloud": (
+        "vulnerability.finding_review",
+        "cloud.evidence_intake",
+        "cloud.identity_policy_review",
+    ),
     "containers": ("kubernetes.inventory_import", "kubernetes.rbac_path_review"),
-    "database": ("vulnerability.finding_review", "database.evidence_intake", "database.access_control_review"),
+    "database": (
+        "vulnerability.finding_review",
+        "database.evidence_intake",
+        "database.access_control_review",
+    ),
     "source_code": ("source.code_review", "source.dependency_review"),
-    "iot_firmware": ("network.service_inventory", "vulnerability.finding_review", "iot.evidence_intake", "iot.firmware_security_review"),
+    "iot_firmware": (
+        "network.service_inventory",
+        "vulnerability.finding_review",
+        "iot.evidence_intake",
+        "iot.firmware_security_review",
+    ),
     "network_appliance": (
         "network.service_inventory", "vulnerability.finding_review",
         "network_appliance.evidence_intake",
