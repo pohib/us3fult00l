@@ -58,6 +58,7 @@ from vre.storage import (
     list_assets,
     list_campaign_discovery_snapshots,
     list_core_operation_handoffs,
+    list_all_engagement_core_operation_handoffs,
     list_engagement_asset_observations,
     list_engagement_core_operation_refreshes,
     list_engagement_evidence_gaps,
@@ -4100,7 +4101,7 @@ def test_core_handoff_history_uses_compound_keyset_and_fails_closed(monkeypatch)
 
     monkeypatch.setattr(storage, "list_core_operation_handoffs", fake_page)
     history = storage.list_all_engagement_core_operation_handoffs(
-        "engagement-test", max_events=3
+        "engagement-test", max_events=502
     )
     assert [item["handoff_id"] for item in history] == [
         "handoff-0", "handoff-1", "handoff-2"
