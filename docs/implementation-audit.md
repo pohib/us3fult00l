@@ -1,4 +1,4 @@
-> **Current audit:** this file is a chronological implementation log and contains historical snapshots. The latest source-level status is maintained in [docs/current-state-audit.md](current-state-audit.md), audited against `main` at `891736b5e8724d03e6e18b69639f2450b2c66aac` on 2026-12-19. CI run [50522957101](https://github.com/pohib/us3fult00l/actions/runs/50522957101) is the verification run for that source base; read its actual conclusion before treating the code as CI-qualified. Do not treat older “latest CI”, readiness, or implementation statements below as current without checking the current-state audit.
+> **Current audit:** this file is a chronological implementation log and contains historical snapshots. The latest source-level status is maintained in [docs/current-state-audit.md](current-state-audit.md), audited against `main` at `d33458285d4d5a445f417dc23012faa68d371d67` on 2026-12-24. CI run [51467052334](https://github.com/pohib/us3fult00l/actions/runs/51467052334) passed for that source base; it includes 1,837 tests, Ruff, PostgreSQL migrations, Windows installer, fuzz smoke, non-root images, and Worker TCP/UDP scan validation. Do not treat older “latest CI”, readiness, or implementation statements below as current without checking the current-state audit.
 
 
 ## Current intelligence and M7 audit — 2026-12-19
@@ -1979,3 +1979,11 @@ The refresh verifies the exact saved plan lineage (plan ID, SHA-256, operation I
 The deduplicated candidate projection is appended to the Task event history under `core_operation_candidates_refreshed`; failures use `core_operation_candidates_refresh_failed`. Event insertion is idempotent for a Task attempt, Engagement-scoped, and limited to the succeeded current attempt. The CLI stage `activity` view displays the latest refresh; the TUI Task Manager already displays the same Task event history.
 
 **Not complete:** this does not enqueue follow-up Tasks, auto-approve them, or execute tools. The remaining M7 work includes policy-aware candidate-to-Task queueing, deduplication across already queued/running/completed Tasks, richer cross-domain resolvers and explicit continuation/resume behavior. The M7 orchestration roadmap checkbox therefore remains open. No readiness percentage change is justified by this partial integration alone.
+
+
+## Task Operations expansion — 2026-12-24
+
+- Added deterministic Task attempt history reconstruction from append-only lifecycle events and attempt-scoped artifact metadata; lease expiry is represented as an uncertain outcome rather than an ordinary failure.
+- Added PostgreSQL-wide queue/lease aggregation and parity surfaces in API, CLI and TUI.
+- Enforced operator acknowledgement and reason for retry transitions in persistent storage; retries are rejected for inactive Engagements and audit metadata is immutable.
+- Validation: CI run [51467052334](https://github.com/pohib/us3fult00l/actions/runs/51467052334) passed, including 1,837 tests and non-root Worker TCP/UDP scan validation.

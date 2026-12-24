@@ -1,10 +1,10 @@
 # APTT current-state audit
 
-**Audit date:** 2026-12-23  
+**Audit date:** 2026-12-24  
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
-**Source audit base:** `6db5602e11182e3146bf37979088628b7d78037e`  
-**CI:** run [51395559178](https://github.com/pohib/us3fult00l/actions/runs/51395559178) passed for source base `ba7d8d7719cc751cfcfba55caf4f7920c42ab6ed`: Ruff, tests, PostgreSQL migrations, Windows installer, and fuzz-smoke. GUI build/publish jobs remain intentionally skipped. The new Discovery snapshot migration and integration package are being qualified in the next run.
+**Source audit base:** `d33458285d4d5a445f417dc23012faa68d371d67`  
+**CI:** run [51467052334](https://github.com/pohib/us3fult00l/actions/runs/51467052334) passed for source base `d33458285d4d5a445f417dc23012faa68d371d67`: Ruff, 1,837 tests, PostgreSQL migrations, Windows installer, fuzz-smoke, non-root Python 3.15 image, checksum-verified CLI image, and non-root Worker image with TCP/UDP scan validation. GUI build jobs remain intentionally skipped.
 
 The roadmap remains authoritative for milestone scope, acceptance criteria and delivery order. This document reports implementation evidence and must not redefine milestone gates.
 
@@ -120,3 +120,14 @@ Do not infer completion from a navigation entry, catalog item, knowledge-base ar
 **2026-12-23 protocol coverage follow-up:** For each up host, follow-up planning distinguishes TCP and UDP coverage independently. When one transport is absent from imported evidence, it emits a bounded, target-specific operator recommendation for that transport only; the no-fingerprint TCP command profile remains unchanged, and the UDP top-20 suggestion does not imply a scan was executed. Missing transport evidence remains unassessed rather than being interpreted as no exposed services.
 
 **CWE integration:** Mobile, wireless, endpoint, cloud, database, IoT/firmware, and network-appliance CWE hypotheses now resolve to the matching domain evidence-intake and review operations. The projection preserves the existing unconfirmed hypothesis state and does not create Tasks or execute tools.
+
+
+## Task Operations update — 2026-12-24
+
+The Task Manager now exposes three additional operator capabilities across Shared Core, API, CLI, and Textual TUI:
+
+- **Attempt history:** immutable lifecycle events are projected into per-dispatch attempts, with distinct succeeded/failed/blocked/cancelled/uncertain outcomes and artifacts grouped by attempt. The API route is `GET /v1/tasks/{task_id}/attempts`; the CLI command is `aptt tasks attempts`.
+- **Queue observability:** PostgreSQL aggregates exact status and per-tool counts, queue depth, operator-waiting work, running tasks, active/expired leases, oldest queued age, and next lease expiry. The API route is `GET /v1/engagements/{engagement_id}/task-queue`; the CLI command is `aptt tasks queue`.
+- **Reviewed retry:** failed/blocked Task retry requires explicit acknowledgement of possible external side effects and an operator reason. The reason and previous attempt are recorded in the append-only event; inactive Engagements reject retries; the next dispatch revalidates Scope.
+
+Validation for source base `d33458285d4d5a445f417dc23012faa68d371d67`: 1,837 tests passed; Ruff, PostgreSQL migrations, Windows installer, fuzz smoke, and all non-root container build/scan jobs passed. The full twelve-stage product remains incomplete; Task Manager gaps include dependency-aware scheduling, bounded retry/backoff, distributed Worker capacity/health, robust process recovery after abrupt loss, and terminal/session management.
