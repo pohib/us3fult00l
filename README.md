@@ -130,7 +130,7 @@ therefore refresh the campaign preview after operator-approved evidence review.
 
 ## Project Readiness (last weighted snapshot)
 
-<sub>Weighted estimate: **45%** (2026-12-23) · branch: `main` · source audit: [2026-12-23](docs/current-state-audit.md)</sub>
+<sub>Weighted estimate: **48%** (2026-12-24) · branch: `main` · source audit: [2026-12-24](docs/current-state-audit.md)</sub>
 
 **Weighted readiness estimate:** `██████████░░░░░░░░░░` **48%**
 
