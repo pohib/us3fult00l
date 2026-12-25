@@ -743,6 +743,8 @@ The overall score is calculated as the sum of `stage weight × stage readiness`,
 - [ ] Deduplicate CVEs across scanner findings and service fingerprints
 
 ## Milestone 3 — PoC and exploit intelligence
+
+> **Implementation progress (2026-12-26):** Added a deterministic HTTP diagnostic source generator with status/header/body-marker templates, bounded timeout and response reads, no redirects or embedded credentials, immutable generated_diagnostic revisions, and revision-bound static validation contracts. The API generation endpoint performs no network requests and never executes generated source. This is a first constrained diagnostic-generation slice only; evidence-driven vulnerability-specific generation, exploit generation, source review, applicability ranking and runtime validation remain open.
 - [x] Public PoC reference discovery
 - [x] NVD Exploit-tagged references
 - [ ] Repository/link metadata inspection, source provenance, and stale-link detection

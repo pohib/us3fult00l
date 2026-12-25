@@ -36,6 +36,7 @@ from vre.api.schemas import (
     FindingStatusUpdate,
     KubernetesAssessmentAnalysisRequest,
     KubernetesInventoryImportRequest,
+    DiagnosticPoCGenerateRequest,
     PoCCreateRequest,
     PoCExecutionResultRequest,
     PoCExecutionStartRequest,
@@ -87,6 +88,7 @@ from vre.input.kubernetes_analysis import (
 from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
 from vre.input.parser import parse_scan
 from vre.network_evidence import build_network_evidence_summary
+from vre.poc_generation import build_diagnostic_poc_source
 from vre.poc_engine import (
     add_poc_revision,
     create_poc,
@@ -2637,6 +2639,60 @@ def task_events_endpoint(task_id: str, limit: int = 200) -> dict[str, object]:
             item.model_dump(mode="json")
             for item in list_task_events(task_id, limit=limit)
         ]
+    }
+
+
+
+@app.post("/v1/pocs/generate/diagnostic")
+def generate_diagnostic_poc_endpoint(
+    request: DiagnosticPoCGenerateRequest,
+) -> dict[str, object]:
+    """Generate and persist a deterministic diagnostic source; never execute it."""
+    try:
+        generated = build_diagnostic_poc_source(
+            template=request.template,
+            timeout_seconds=request.timeout_seconds,
+            expected_status=request.expected_status,
+            header_name=request.header_name,
+            header_value=request.header_value,
+            body_marker=request.body_marker,
+        )
+        record = create_poc(
+            title=request.title,
+            purpose=request.purpose,
+            origin="generated_diagnostic",
+            poc_type="diagnostic",
+            language="python",
+            source_code=str(generated["source_code"]),
+            author=request.author,
+            engagement_id=request.engagement_id,
+            finding_id=request.finding_id,
+            cve_ids=request.cve_ids,
+            cwe_ids=request.cwe_ids,
+            source_reference={
+                "generator": generated["generator"],
+                "generator_version": generated["generator_version"],
+                "template": generated["template"],
+                "parameters": generated["parameters"],
+                "execution_note": generated["execution_note"],
+                "validation_contract": generated["validation_contract"],
+            },
+        )
+        revision = next(
+            item for item in list_poc_revisions(record.poc_id)
+            if item.revision_number == record.current_revision
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {
+        "poc": record.model_dump(mode="json"),
+        "revision": revision.model_dump(mode="json"),
+        "generation": {
+            key: value for key, value in generated.items()
+            if key != "source_code"
+        },
+        "execution_performed": False,
+        "network_requests_performed": 0,
     }
 
 

@@ -33,6 +33,23 @@ class FindingStatusUpdate(BaseModel):
     actor: str = Field(default="operator", min_length=1, max_length=256)
     note: str | None = Field(default=None, max_length=2000)
 
+class DiagnosticPoCGenerateRequest(BaseModel):
+    """Generate a deterministic, non-executing HTTP diagnostic PoC."""
+
+    template: Literal["http_status", "http_header", "http_body_marker"]
+    title: str = Field(min_length=1, max_length=256)
+    purpose: str = Field(min_length=1, max_length=4000)
+    author: str = Field(min_length=1, max_length=256)
+    engagement_id: str | None = Field(default=None, min_length=36, max_length=36)
+    finding_id: str | None = Field(default=None, min_length=24, max_length=24)
+    cve_ids: list[str] = Field(default_factory=list, max_length=100)
+    cwe_ids: list[str] = Field(default_factory=list, max_length=100)
+    timeout_seconds: int = Field(default=10, ge=1, le=30)
+    expected_status: int = Field(default=200, ge=100, le=599)
+    header_name: str | None = Field(default=None, max_length=128)
+    header_value: str | None = Field(default=None, max_length=512)
+    body_marker: str | None = Field(default=None, max_length=256)
+
 
 class PoCCreateRequest(BaseModel):
     """Create a PoC definition with its first immutable source revision."""

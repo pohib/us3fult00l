@@ -26,7 +26,8 @@ def test_poc_api_creates_revision_and_persists_non_executing_validation() -> Non
 
     validation = client.post(f"/v1/pocs/{poc_id}/validate")
     assert validation.status_code == 200
-    assert validation.json()["status"] == "passed"
+    assert validation.json()["status"] == "warning"
+    assert any(check["check_id"] == "python_syntax" and check["status"] == "passed" for check in validation.json()["checks"])
 
     details = client.get(f"/v1/pocs/{poc_id}")
     assert details.status_code == 200
@@ -195,3 +196,42 @@ def test_poc_api_creates_and_finalizes_finding_linked_operator_task() -> None:
     assert result.status_code == 200
     assert result.json()["attempt"]["task_id"] == attempt["task_id"]
     assert get_task(attempt["task_id"]).status.value == "succeeded"
+
+
+def test_api_generates_and_persists_diagnostic_poc_without_network_execution() -> None:
+    response = client.post(
+        "/v1/pocs/generate/diagnostic",
+        json={
+            "template": "http_status",
+            "title": "HTTP status diagnostic",
+            "purpose": "Check a documented response status.",
+            "author": "api-test",
+            "expected_status": 204,
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["poc"]["origin"] == "generated_diagnostic"
+    assert payload["poc"]["poc_type"] == "diagnostic"
+    assert payload["revision"]["source_sha256"]
+    assert payload["generation"]["generator"] == "aptt-diagnostic-http"
+    assert payload["execution_performed"] is False
+    assert payload["network_requests_performed"] == 0
+    assert "opener.open" in payload["revision"]["source_code"]
+    assert payload["revision"]["source_reference"]["validation_contract"]["timeout_seconds"] == 10
+    validation = client.post(f"/v1/pocs/{payload['poc']['poc_id']}/validate")
+    assert validation.status_code == 200
+    assert validation.json()["status"] == "passed"
+
+
+def test_api_rejects_invalid_generated_diagnostic_contract_parameters() -> None:
+    response = client.post(
+        "/v1/pocs/generate/diagnostic",
+        json={
+            "template": "http_header",
+            "title": "Invalid header diagnostic",
+            "purpose": "Exercise request validation.",
+            "author": "api-test",
+        },
+    )
+    assert response.status_code == 409
