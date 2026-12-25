@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 TimelineEventType = Literal[
     "report_saved",
     "task_event",
+    "poc_execution",
     "scope_decision",
     "asset_observed",
     "finding_lifecycle",

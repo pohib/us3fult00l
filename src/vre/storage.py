@@ -3558,6 +3558,18 @@ def get_engagement_timeline(
             """,
             (engagement_id,),
         ).fetchall()
+        poc_event_rows = connection.execute(
+            """
+            SELECT pe.event_id, pe.attempt_id, pe.event_type, pe.from_status,
+                   pe.to_status, pe.actor, pe.payload_json, pe.created_at,
+                   pa.poc_id, pa.revision_number, pa.task_id, pa.source_sha256,
+                   pa.validation_id
+            FROM poc_execution_events pe
+            JOIN poc_execution_attempts pa ON pa.attempt_id = pe.attempt_id
+            WHERE pa.engagement_id = ?
+            """,
+            (engagement_id,),
+        ).fetchall()
         scope_rows = connection.execute(
             """
             SELECT decision_id, scope_request_json, scope_decision_json,
@@ -3639,6 +3651,32 @@ def get_engagement_timeline(
                     "task_type": row["task_type"],
                     "target": row["target"],
                     "tool_id": row["tool_id"],
+                    "from_status": row["from_status"],
+                    "to_status": row["to_status"],
+                    "payload": _json_load(row["payload_json"]),
+                },
+            )
+        )
+    for row in poc_event_rows:
+        events.append(
+            EngagementTimelineEvent(
+                event_id=f"poc-execution:{row['event_id']}",
+                occurred_at=row["created_at"],
+                event_type="poc_execution",
+                entity_type="poc_execution_attempt",
+                entity_id=row["attempt_id"],
+                actor=row["actor"],
+                summary=(
+                    f"PoC {row['event_type'].replace('_', ' ')}: "
+                    f"{row['from_status'] or 'created'} → {row['to_status']}"
+                ),
+                details={
+                    "event_type": row["event_type"],
+                    "poc_id": row["poc_id"],
+                    "revision_number": row["revision_number"],
+                    "task_id": row["task_id"],
+                    "source_sha256": row["source_sha256"],
+                    "validation_id": row["validation_id"],
                     "from_status": row["from_status"],
                     "to_status": row["to_status"],
                     "payload": _json_load(row["payload_json"]),
@@ -4820,7 +4858,8 @@ def transition_task_record(
             and row["status"] == TaskStatus.AWAITING_OPERATOR.value
         ):
             raise ValueError(
-                "Cancel this linked PoC execution through the PoC Workbench so its Attempt stays synchronized."
+                "Cancel this linked PoC execution through the PoC Workbench so its "
+                "Attempt stays synchronized."
             )
         transition = transition_task(
             row["status"],

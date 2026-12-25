@@ -143,6 +143,7 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
         create_engagement,
         create_project,
         get_engagement_findings,
+        get_engagement_timeline,
         get_task,
         save_report,
     )
@@ -249,6 +250,12 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
     assert completed.status == "succeeded"
     assert completed.evidence_record_ids == [evidence.record_id]
     assert get_task(attempt.task_id).status.value == "succeeded"
+    timeline = get_engagement_timeline(engagement.engagement_id)
+    poc_timeline = [item for item in timeline if item.event_type == "poc_execution"]
+    assert [item.details["event_type"] for item in reversed(poc_timeline)] == [
+        "execution_started", "execution_result_recorded"
+    ]
+    assert all(item.details["task_id"] == attempt.task_id for item in poc_timeline)
 
     unrelated_evidence = append_evidence_record(
         engagement.engagement_id,

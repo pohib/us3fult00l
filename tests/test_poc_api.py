@@ -112,3 +112,86 @@ def test_poc_api_requires_risk_acknowledgement_and_exposes_attempt_history() -> 
         event["event_type"]
         for event in detail.json()["execution_history"][0]["events"]
     ] == ["execution_started", "execution_result_recorded"]
+
+
+def test_poc_api_creates_and_finalizes_finding_linked_operator_task() -> None:
+    from vre.core.models import Finding, ResearchReport
+    from vre.storage import (
+        create_engagement,
+        create_project,
+        get_engagement_findings,
+        get_task,
+        save_report,
+    )
+
+    project = create_project("PoC operator Task API")
+    engagement = create_engagement(
+        project.project_id,
+        "PoC operator Task API",
+        operating_mode="manual",
+        scope_mode="unscoped",
+    )
+    save_report(
+        ResearchReport(
+            parser="nuclei_jsonl",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            findings=[
+                Finding(
+                    source="nuclei",
+                    title="API-linked diagnostic condition",
+                    host="api-poc-target.example.test",
+                    matched_at="https://api-poc-target.example.test/check",
+                )
+            ],
+            vulnerabilities=[],
+        )
+    )
+    finding = get_engagement_findings(engagement.engagement_id)[0]
+    created = client.post(
+        "/v1/pocs",
+        json={
+            "title": "Finding-linked API diagnostic",
+            "purpose": "Verify the API exposes the operator Task lifecycle.",
+            "origin": "user_authored",
+            "poc_type": "diagnostic",
+            "language": "python",
+            "source_code": "def check(): return True",
+            "author": "api-test",
+            "engagement_id": engagement.engagement_id,
+            "finding_id": finding.finding_id,
+        },
+    )
+    assert created.status_code == 200
+    poc_id = created.json()["poc"]["poc_id"]
+    validation = client.post(f"/v1/pocs/{poc_id}/validate")
+    assert validation.status_code == 200
+
+    started = client.post(
+        f"/v1/pocs/{poc_id}/execution-attempts",
+        json={
+            "actor": "api-operator",
+            "idempotency_key": "poc-api-linked-task",
+            "risk_acknowledged": True,
+            "acknowledgement_reason": "Approved API-linked operator workflow.",
+        },
+    )
+    assert started.status_code == 200
+    attempt = started.json()["attempt"]
+    assert attempt["task_id"] is not None
+    operator_task = get_task(attempt["task_id"])
+    assert operator_task is not None
+    assert operator_task.status.value == "awaiting_operator"
+    assert operator_task.tool_id == "poc_operator"
+
+    result = client.post(
+        f"/v1/pocs/{poc_id}/execution-attempts/{attempt['attempt_id']}/result",
+        json={
+            "outcome": "succeeded",
+            "summary": "The operator confirmed the diagnostic condition.",
+            "actor": "api-operator",
+        },
+    )
+    assert result.status_code == 200
+    assert result.json()["attempt"]["task_id"] == attempt["task_id"]
+    assert get_task(attempt["task_id"]).status.value == "succeeded"
