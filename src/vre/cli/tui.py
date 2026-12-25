@@ -3045,6 +3045,7 @@ class OperatorWorkspaceApp(App[None]):
                     yield Button(
                         self._tr("Record operator result"), id="poc-execution-result"
                     )
+                    yield DataTable(id="poc-execution-table", cursor_type="row")
                     yield Static("", id="poc-execution-history", classes="view-panel")
                 with Vertical(id="analyze-view", classes="hidden"):
                     yield Label(
@@ -4735,6 +4736,9 @@ class OperatorWorkspaceApp(App[None]):
         self.query_one("#poc-revision-table", DataTable).add_columns(
             "Revision", "SHA-256", "Author", "Created"
         )
+        self.query_one("#poc-execution-table", DataTable).add_columns(
+            "Status", "Revision", "Created", "Attempt"
+        )
         self.query_one("#project-table", DataTable).add_columns(
             "Project", "Status", "Description"
         )
@@ -5049,6 +5053,8 @@ class OperatorWorkspaceApp(App[None]):
             self._select_poc(str(event.row_key.value))
         elif event.data_table.id == "poc-revision-table":
             self._select_poc_revision(int(event.row_key.value))
+        elif event.data_table.id == "poc-execution-table":
+            self._select_poc_execution_attempt(str(event.row_key.value))
         elif event.data_table.id == "recommendation-table":
             self._select_recommendation(str(event.row_key.value))
         elif event.data_table.id == "k8s-history-table":
@@ -13044,8 +13050,15 @@ class OperatorWorkspaceApp(App[None]):
     def _refresh_poc_execution_history(self, poc_id: str) -> None:
         try:
             attempts = self.poc_execution_attempt_loader(poc_id)
+            table = self.query_one("#poc-execution-table", DataTable)
+            table.clear()
             rendered: list[str] = []
             for attempt in attempts:
+                table.add_row(
+                    str(attempt.status), str(attempt.revision_number),
+                    str(attempt.created_at), str(attempt.attempt_id)[:12],
+                    key=str(attempt.attempt_id),
+                )
                 rendered.append(
                     f"{attempt.status.upper()} · {attempt.attempt_id} · "
                     f"revision {attempt.revision_number} · {attempt.created_at}"
@@ -13062,6 +13075,22 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#poc-execution-history", Static).update(
                 f"{self._tr('Execution history unavailable')}: {exc}"
             )
+
+    def _select_poc_execution_attempt(self, attempt_id: str) -> None:
+        self.selected_poc_execution_attempt_id = attempt_id
+        try:
+            events = self.poc_execution_events_loader(attempt_id)
+            rendered = [
+                f"{event.get('created_at', '')} · {event.get('event_type', 'event')} "
+                f"· {event.get('from_status') or '—'} → {event.get('to_status') or '—'}"
+                for event in events
+            ]
+            self.query_one("#poc-execution-history", Static).update(
+                "\\n".join(rendered) if rendered else self._tr("No execution events recorded.")
+            )
+            self._set_notice(f"{self._tr('Selected execution attempt')}: {attempt_id}")
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Execution attempt could not be loaded')}: {exc}")
 
     def _start_selected_poc_execution(self) -> None:
         if self.selected_poc_id is None:
