@@ -1163,6 +1163,17 @@ _RU = {
         "Откройте связанную рабочую область. Доступные функции по-прежнему учитывают "
         "активную кампанию и её политики."
     ),
+    "Generate diagnostic PoC": "Сгенерировать диагностический PoC",
+    "HTTP check template": "Шаблон HTTP-проверки",
+    "HTTP status": "HTTP-статус",
+    "HTTP header": "HTTP-заголовок",
+    "HTTP body marker": "Маркер тела HTTP-ответа",
+    "Expected HTTP status": "Ожидаемый HTTP-статус",
+    "Header name": "Имя заголовка",
+    "Expected header value": "Ожидаемое значение заголовка",
+    "Body marker": "Маркер тела ответа",
+    "Timeout seconds (1-30)": "Тайм-аут в секундах (1–30)",
+    "Diagnostic source generated; no network request or execution performed.": "Диагностический исходный код создан; сетевые запросы и выполнение не производились.",
     "Partially implemented": "Реализовано частично",
     "Not implemented": "Не реализовано",
     "Documented target": "Описано в документации",
@@ -3007,7 +3018,24 @@ class OperatorWorkspaceApp(App[None]):
                         soft_wrap=True,
                     )
                     yield TextArea(id="poc-source", soft_wrap=True)
+                    yield Label(self._tr("HTTP check template"), classes="field-label")
+                    yield Select(
+                        [
+                            (self._tr("HTTP status"), "http_status"),
+                            (self._tr("HTTP header"), "http_header"),
+                            (self._tr("HTTP body marker"), "http_body_marker"),
+                        ],
+                        value="http_status", allow_blank=False, id="poc-generation-template",
+                    )
+                    with Horizontal():
+                        yield Input(value="200", placeholder=self._tr("Expected HTTP status"), id="poc-generation-status")
+                        yield Input(value="10", placeholder=self._tr("Timeout seconds (1-30)"), id="poc-generation-timeout")
+                    with Horizontal():
+                        yield Input(placeholder=self._tr("Header name"), id="poc-generation-header")
+                        yield Input(placeholder=self._tr("Expected header value"), id="poc-generation-header-value")
+                    yield Input(placeholder=self._tr("Body marker"), id="poc-generation-body-marker")
                     with Horizontal(classes="workflow-actions"):
+                        yield Button(self._tr("Generate diagnostic PoC"), id="poc-generate-diagnostic")
                         yield Button(self._tr("Create PoC"), id="poc-create", variant="primary")
                         yield Button(self._tr("Save new revision"), id="poc-revise")
                         yield Button(self._tr("Validate selected revision"), id="poc-validate")
@@ -9533,6 +9561,8 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_poc()
         elif button_id == "poc-context-preview":
             self._preview_poc_context()
+        elif button_id == "poc-generate-diagnostic":
+            self._generate_diagnostic_poc_from_form()
         elif button_id == "poc-create":
             self._create_poc_from_form()
         elif button_id == "poc-revise":
@@ -12956,6 +12986,55 @@ class OperatorWorkspaceApp(App[None]):
                 f"{self._tr('PoC context could not be resolved')}: {exc}"
             )
             self._set_notice(self._tr("PoC context could not be resolved"))
+
+    def _generate_diagnostic_poc_from_form(self) -> None:
+        """Generate a deterministic HTTP diagnostic source into the PoC editor."""
+        try:
+            from vre.poc_generation import build_diagnostic_poc_source
+
+            template = str(self.query_one("#poc-generation-template", Select).value)
+            timeout = int(self.query_one("#poc-generation-timeout", Input).value or "10")
+            expected_status = int(
+                self.query_one("#poc-generation-status", Input).value or "200"
+            )
+            generated = build_diagnostic_poc_source(
+                template=template,
+                timeout_seconds=timeout,
+                expected_status=expected_status,
+                header_name=self.query_one("#poc-generation-header", Input).value,
+                header_value=self.query_one("#poc-generation-header-value", Input).value,
+                body_marker=self.query_one("#poc-generation-body-marker", Input).value,
+            )
+            title = self.query_one("#poc-name", Input)
+            purpose = self.query_one("#poc-purpose", Input)
+            if not title.value.strip():
+                title.value = {
+                    "http_status": "HTTP status diagnostic",
+                    "http_header": "HTTP response header diagnostic",
+                    "http_body_marker": "HTTP response body marker diagnostic",
+                }[template]
+            if not purpose.value.strip():
+                purpose.value = str(generated["validation_contract"]["objective"])
+            self.query_one("#poc-origin", Select).value = "generated_diagnostic"
+            self.query_one("#poc-language", Select).value = "python"
+            self.query_one("#poc-source", TextArea).text = str(generated["source_code"])
+            self.query_one("#poc-validation-contract", TextArea).text = json.dumps(
+                {
+                    "generator": generated["generator"],
+                    "generator_version": generated["generator_version"],
+                    "template": generated["template"],
+                    "parameters": generated["parameters"],
+                    "execution_note": generated["execution_note"],
+                    "validation_contract": generated["validation_contract"],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+            self._set_notice(self._tr(
+                "Diagnostic source generated; no network request or execution performed."
+            ))
+        except (OSError, RuntimeError, TypeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('PoC generation failed')}: {exc}")
 
     def _create_poc_from_form(self) -> None:
         try:

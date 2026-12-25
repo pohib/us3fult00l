@@ -353,3 +353,11 @@ must pass before these additions are considered qualified.
 
 
 The TUI PoC workspace uses the same operator-mediated lifecycle. It displays the linked Task alongside each attempt, no longer asks the operator to paste an unrelated Task ID, and records the result against the Task automatically created for that attempt. Evidence must carry both the attempt provenance and the linked Task ID. Cancellation is an explicit PoC outcome and transitions the linked Task through its dedicated operator-cancel action; the generic Task cancel action cannot bypass this reconciliation. Every PoC start/result event is also included in the Engagement Activity timeline with the exact attempt, revision, validation, source hash, and Task lineage.
+
+
+## 2026-12-26 — Diagnostic generation client coverage
+
+- Added `poc generate-diagnostic` to the regular CLI command tree, with bounded HTTP status, response-header and body-marker templates, timeout controls, Finding/CVE/CWE context options, immutable source persistence and explicit no-execution output.
+- CLI Shell inherits the same command through the shared parser and now documents it in PoC Engineering stage help.
+- TUI PoC Workbench now exposes the same deterministic templates and generates source/contract content directly into the editor; the operator reviews it and explicitly creates the immutable PoC record.
+- Existing user-authored/imported source workflows remain unchanged. No TUI execution or network call was added.

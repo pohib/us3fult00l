@@ -200,6 +200,27 @@ def _build_parser() -> argparse.ArgumentParser:
         help="JSON object describing diagnostic bounds or exploit usage/risk requirements.",
     )
     poc_create.add_argument("--json", action="store_true")
+    poc_generate = poc_sub.add_parser(
+        "generate-diagnostic",
+        help="Generate a deterministic HTTP diagnostic PoC source without executing it.",
+    )
+    poc_generate.add_argument(
+        "--template", choices=("http_status", "http_header", "http_body_marker"),
+        required=True,
+    )
+    poc_generate.add_argument("--title", required=True)
+    poc_generate.add_argument("--purpose", required=True)
+    poc_generate.add_argument("--author", default=getpass.getuser())
+    poc_generate.add_argument("--engagement-id")
+    poc_generate.add_argument("--finding-id")
+    poc_generate.add_argument("--cve", action="append", default=[])
+    poc_generate.add_argument("--cwe", action="append", default=[])
+    poc_generate.add_argument("--timeout", type=int, default=10)
+    poc_generate.add_argument("--expected-status", type=int, default=200)
+    poc_generate.add_argument("--header-name")
+    poc_generate.add_argument("--header-value")
+    poc_generate.add_argument("--body-marker")
+    poc_generate.add_argument("--json", action="store_true")
     poc_list = poc_sub.add_parser("list", help="List managed PoCs.")
     poc_list.add_argument("--engagement-id")
     poc_list.add_argument("--finding-id")
@@ -1532,6 +1553,52 @@ def run(argv: Sequence[str] | None = None) -> None:
                     source_reference=source_reference,
                 )
                 emit_poc(record.model_dump(mode="json"), args.json)
+            elif args.poc_action == "generate-diagnostic":
+                from vre.poc_generation import build_diagnostic_poc_source
+
+                generated = build_diagnostic_poc_source(
+                    template=args.template,
+                    timeout_seconds=args.timeout,
+                    expected_status=args.expected_status,
+                    header_name=args.header_name,
+                    header_value=args.header_value,
+                    body_marker=args.body_marker,
+                )
+                record = create_poc(
+                    title=args.title,
+                    purpose=args.purpose,
+                    origin="generated_diagnostic",
+                    poc_type="diagnostic",
+                    language="python",
+                    source_code=str(generated["source_code"]),
+                    author=args.author,
+                    engagement_id=args.engagement_id,
+                    finding_id=args.finding_id,
+                    cve_ids=args.cve,
+                    cwe_ids=args.cwe,
+                    source_reference={
+                        "generator": generated["generator"],
+                        "generator_version": generated["generator_version"],
+                        "template": generated["template"],
+                        "parameters": generated["parameters"],
+                        "execution_note": generated["execution_note"],
+                        "validation_contract": generated["validation_contract"],
+                    },
+                )
+                revision = next(
+                    item for item in list_poc_revisions(record.poc_id)
+                    if item.revision_number == record.current_revision
+                )
+                emit_poc({
+                    "poc": record.model_dump(mode="json"),
+                    "revision": revision.model_dump(mode="json"),
+                    "generation": {
+                        key: value for key, value in generated.items()
+                        if key != "source_code"
+                    },
+                    "execution_performed": False,
+                    "network_requests_performed": 0,
+                }, args.json)
             elif args.poc_action == "list":
                 emit_poc(
                     [item.model_dump(mode="json") for item in list_pocs(

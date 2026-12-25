@@ -3545,7 +3545,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
             "review-artifact", "reviews", "discover",
         },
         "tools": {"list", "status", "options", "configure", "preview", "presets"},
-        "poc": {"create", "list", "show", "context", "revise", "validate", "start", "result"},
+        "poc": {"create", "generate-diagnostic", "list", "show", "context", "revise", "validate", "start", "result"},
         "context": {"show", "use", "clear"},
         "campaign": {"start", "open", "list"},
         "projects": {"create", "list", "show", "set-status"},
@@ -6549,5 +6549,32 @@ def test_textual_task_retry_requires_explicit_acknowledgement_and_reason() -> No
             assert calls[0][1].value == "retry"
             assert calls[0][2]["retry_acknowledged"] is True
             assert "Reviewed uncertain outcome" in calls[0][2]["retry_reason"]
+
+    asyncio.run(scenario())
+
+
+def test_tui_generates_diagnostic_source_into_immutable_poc_editor(tmp_path) -> None:
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        poc_loader=lambda: [],
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)) as pilot:
+            app.action_show_poc()
+            app.query_one("#poc-generation-template", Select).value = "http_header"
+            app.query_one("#poc-generation-header", Input).value = "X-Environment"
+            app.query_one("#poc-generation-header-value", Input).value = "staging"
+            app.query_one("#poc-name", Input).value = "Header diagnostic"
+            app.query_one("#poc-purpose", Input).value = "Check the environment response header."
+            await pilot.click("#poc-generate-diagnostic")
+            assert app.query_one("#poc-origin", Select).value == "generated_diagnostic"
+            assert app.query_one("#poc-language", Select).value == "python"
+            assert "X-Environment" in app.query_one("#poc-source", TextArea).text
+            contract = json.loads(app.query_one("#poc-validation-contract", TextArea).text)
+            assert contract["generator"] == "aptt-diagnostic-http"
+            assert contract["template"] == "http_header"
+            assert "one operator-invoked HTTP GET" in contract["execution_note"]
 
     asyncio.run(scenario())
