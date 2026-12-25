@@ -1987,3 +1987,10 @@ The deduplicated candidate projection is appended to the Task event history unde
 - Added PostgreSQL-wide queue/lease aggregation and parity surfaces in API, CLI and TUI.
 - Enforced operator acknowledgement and reason for retry transitions in persistent storage; retries are rejected for inactive Engagements and audit metadata is immutable.
 - Validation: CI run [51467052334](https://github.com/pohib/us3fult00l/actions/runs/51467052334) passed, including 1,837 tests and non-root Worker TCP/UDP scan validation.
+
+
+## 2026-12-25 — Finding-linked PoC operator Task lifecycle
+
+Added a deferred operator Task for Finding-linked PoCs, bound to the immutable PoC revision, source SHA-256 and static validation. Success, inconclusive, failure and cancellation reconcile the Attempt and Task through a guarded, idempotent transition; generic Task lifecycle actions cannot bypass that binding. Engagement-scoped idempotency prevents cross-PoC key collisions and orphan Tasks. Evidence retains exact Attempt/Task provenance, and PoC events appear in Engagement Activity. CLI Shell, TUI and API expose the same workflow; no source code is executed and the Worker does not dispatch `poc_operator`.
+
+Verification: CI run [51830414857](https://github.com/pohib/us3fult00l/actions/runs/51830414857) passed with 1,876 tests, Ruff, PostgreSQL schema, Windows installer, fuzz-smoke, non-root CLI/Worker container builds and TCP/UDP scan validation.

@@ -1,10 +1,10 @@
 # APTT current-state audit
 
-**Audit date:** 2026-12-24  
+**Audit date:** 2026-12-25  
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
-**Source audit base:** `d33458285d4d5a445f417dc23012faa68d371d67`  
-**CI:** run [51467052334](https://github.com/pohib/us3fult00l/actions/runs/51467052334) passed for source base `d33458285d4d5a445f417dc23012faa68d371d67`: Ruff, 1,837 tests, PostgreSQL migrations, Windows installer, fuzz-smoke, non-root Python 3.15 image, checksum-verified CLI image, and non-root Worker image with TCP/UDP scan validation. GUI build jobs remain intentionally skipped.
+**Source audit base:** `702a623c34089c9431d03fbb1bd9451f2aa7ddd8`  
+**CI:** run [51830414857](https://github.com/pohib/us3fult00l/actions/runs/51830414857) passed for source base `702a623c34089c9431d03fbb1bd9451f2aa7ddd8`: Ruff, 1,876 tests, PostgreSQL schema, Windows installer, fuzz-smoke, non-root Python 3.15 image, checksum-verified CLI image, non-root Worker image, and TCP/UDP scan validation. GUI build jobs remain intentionally skipped.
 
 The roadmap remains authoritative for milestone scope, acceptance criteria and delivery order. This document reports implementation evidence and must not redefine milestone gates.
 
@@ -20,10 +20,10 @@ The roadmap remains authoritative for milestone scope, acceptance criteria and d
 
 | Lifecycle stage | Registered operations | Current maturity |
 |---|---:|---|
-| Engagement Setup | 0 | Partial — Project/Engagement workspace, Scope and assessment settings exist. |
+| Engagement Setup | 0 | Partial — Project/Engagement workspace, Scope and assessment settings exist; Engagement Activity now records PoC start/result events with immutable Attempt/Task provenance. |
 | External Reconnaissance | 5 | Partial — Nmap, Subfinder, HTTPX and dnsx execution plus SBOM/scanner import and analysis. |
 | Vulnerability Research | 4 | Partial — NVD CVE/CPE, CISA KEV, OSV package advisories, Red Hat CSAF VEX for supported RPM identities, public exploit-reference metadata, Nuclei, and persistent CWE hypotheses exist; broad applicability, CWE coverage and validation remain open. |
-| PoC Engineering | 1 | Partial — PoC identity, immutable revisions and non-executing static validation exist; source review, generation, repair and runtime validation remain open. |
+| PoC Engineering | 1 | Partial — PoC identity, immutable revisions, static validation, independent CVE/CWE context, and a Finding-linked operator Task lifecycle with append-only Attempt/Task/Evidence/Activity lineage exist; source review, generation, repair and sandboxed runtime validation remain open. |
 | Initial Access | 1 | Foundations only — readiness review exists; exploit execution and confirmed Access Context/session workflows remain open. |
 | Internal Reconnaissance | 6 | Partial — selected Docker/Kubernetes inventory and review exist; general session-bound discovery remains open. |
 | Privilege Escalation Research | 1 | Partial — selected Kubernetes RBAC analysis and evidence foundations exist; host-specific verification remains open. |
@@ -60,7 +60,7 @@ The following is already present:
 - A bounded, non-executing Django/DRF source-context helper correlates route-bound object lookup chains with local principal-to-owner evidence. Missing local ownership evidence produces only a low-confidence CWE-639 review hypothesis with explicit runtime gaps; this is not an IDOR verdict or a general-purpose SAST engine.
 - CVE/CWE context is now resolved independently for Finding-linked PoCs and retained in immutable revision provenance; CLI and TUI can preview it without executing or retrieving source code.
 
-**Remaining CWE work from the roadmap:** broader evidence-driven domain coverage; inherited/dynamic/cross-module Django/DRF authorization semantics and black-box/hybrid CWE-639 validation; stronger lifecycle states and domain-specific validation; broader source/asset/Evidence correlation; and full CVE/CWE PoC generation, diagnostic validation and execution lifecycle. APTT follows the scanner-first strategy in `roadmap.md`: it integrates specialist SAST/SCA/DAST tools and their output formats; its optional source-context helper is deliberately bounded and must not grow into a replacement for Semgrep, CodeQL or other dedicated scanners.
+**Remaining CWE work from the roadmap:** broader evidence-driven domain coverage; inherited/dynamic/cross-module Django/DRF authorization semantics and black-box/hybrid CWE-639 validation; stronger lifecycle states and domain-specific validation; broader source/asset/Evidence correlation; and full CVE/CWE PoC generation, source review and sandboxed runtime validation. Finding-linked operator-mediated Task/result verification now exists, but it does not execute PoC source code. APTT follows the scanner-first strategy in `roadmap.md`: it integrates specialist SAST/SCA/DAST tools and their output formats; its optional source-context helper is deliberately bounded and must not grow into a replacement for Semgrep, CodeQL or other dedicated scanners.
 
 ## M7 Core foundations
 **2026-12-23 cross-domain Discovery operation contracts:** Core Discovery exposes evidence-intake and dependent review operations for mobile, Wi-Fi/Bluetooth, endpoint, cloud, database, IoT/firmware, and network-appliance assets. These are operator-supplied evidence workflows, not new parsers, provider connections, or executable adapters. Remaining work includes normalized evidence sources, persistent workflow state, client surfaces, and end-to-end qualification.
@@ -131,3 +131,13 @@ The Task Manager now exposes three additional operator capabilities across Share
 - **Reviewed retry:** failed/blocked Task retry requires explicit acknowledgement of possible external side effects and an operator reason. The reason and previous attempt are recorded in the append-only event; inactive Engagements reject retries; the next dispatch revalidates Scope.
 
 Validation for source base `d33458285d4d5a445f417dc23012faa68d371d67`: 1,837 tests passed; Ruff, PostgreSQL migrations, Windows installer, fuzz smoke, and all non-root container build/scan jobs passed. The full twelve-stage product remains incomplete; Task Manager gaps include dependency-aware scheduling, bounded retry/backoff, distributed Worker capacity/health, robust process recovery after abrupt loss, and terminal/session management.
+
+
+## 2026-12-25 — PoC operator Task lifecycle and Activity integration
+
+- Finding-linked PoCs with a known host now create a deferred `poc_execution` Task with `tool_id=poc_operator`, exact revision/source SHA-256/validation lineage, and an `awaiting_operator` state. The Worker does not have a matching executable adapter and cannot claim this task.
+- Operator-reported success, inconclusive, failure and cancellation finalize the Attempt and linked Task through a guarded storage transition that requires the exact already-finalized Attempt ID. Generic Task start, retry, dispatch, completion, failure and cancellation cannot bypass the PoC lifecycle.
+- Result retries reconcile a Task left awaiting operator after an earlier partial transition; Evidence remains bound to the exact Attempt and linked Task. Idempotency keys are engagement-scoped and conflicting PoC requests cannot create orphan operator Tasks.
+- API, CLI Shell and TUI expose the same lifecycle. The TUI no longer accepts a manually pasted Task ID. Engagement Activity includes PoC start/result events with revision, validation, source hash and Task provenance.
+- CI run 51830414857 passed: 1,876 tests, Ruff, PostgreSQL schema, Windows installer, fuzz-smoke, non-root CLI/Worker container builds and TCP/UDP scan validation.
+- Remaining PoC work is substantial: public source retrieval/review, applicability analysis, diagnostic/exploit generation, dependency/runtime validation, bounded repair, CVSS workflow and sandboxed source execution are not implemented.
