@@ -750,7 +750,6 @@ def test_shell_stage_context_is_persisted_in_prompt_until_back(monkeypatch, tmp_
 def test_shell_guides_poc_start_without_manual_ids_or_source_execution(
     monkeypatch, tmp_path, capsys
 ):
-    from datetime import UTC, datetime
     from types import SimpleNamespace
 
     from vre.application import context
