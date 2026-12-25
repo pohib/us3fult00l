@@ -189,7 +189,13 @@ def test_failed_prerequisite_retry_keeps_dependents_queued_until_success() -> No
     ) is None
     assert list_task_dependencies(dependent.task_id)[0]["satisfied"] is False
 
-    transition_task_record(prerequisite.task_id, TaskAction.RETRY, actor="operator")
+    transition_task_record(
+        prerequisite.task_id,
+        TaskAction.RETRY,
+        actor="operator",
+        retry_acknowledged=True,
+        retry_reason="Retry after reviewing the previous attempt for possible external side effects.",
+    )
     retry_attempt = claim_next_task(
         worker_id="retry-worker",
         actor="worker",
