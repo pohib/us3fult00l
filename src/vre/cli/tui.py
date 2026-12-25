@@ -12943,10 +12943,23 @@ class OperatorWorkspaceApp(App[None]):
             json.dumps(context, ensure_ascii=False, indent=2) if context else ""
         )
         if current is not None:
-            validation_contract = current.source_reference.get("validation_contract")
+            source_reference = current.source_reference
+            editor_metadata = {
+                key: source_reference[key]
+                for key in (
+                    "generator", "generator_version", "template", "parameters",
+                    "execution_note", "usage_guide", "validation_contract",
+                )
+                if key in source_reference
+            }
+            editor_value = (
+                editor_metadata
+                if "generator" in source_reference
+                else source_reference.get("validation_contract")
+            )
             self.query_one("#poc-validation-contract", TextArea).text = (
-                json.dumps(validation_contract, ensure_ascii=False, indent=2)
-                if isinstance(validation_contract, dict) else ""
+                json.dumps(editor_value, ensure_ascii=False, indent=2)
+                if isinstance(editor_value, dict) else ""
             )
             self.query_one("#poc-name", Input).value = record.title
             self.query_one("#poc-purpose", Input).value = record.purpose
@@ -12971,10 +12984,23 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_poc_revision_number = revision_number
         self.query_one("#poc-source", TextArea).text = revision.source_code
         context = revision.source_reference.get("aptt_context")
-        validation_contract = revision.source_reference.get("validation_contract")
+        source_reference = revision.source_reference
+        editor_metadata = {
+            key: source_reference[key]
+            for key in (
+                "generator", "generator_version", "template", "parameters",
+                "execution_note", "usage_guide", "validation_contract",
+            )
+            if key in source_reference
+        }
+        editor_value = (
+            editor_metadata
+            if "generator" in source_reference
+            else source_reference.get("validation_contract")
+        )
         self.query_one("#poc-validation-contract", TextArea).text = (
-            json.dumps(validation_contract, ensure_ascii=False, indent=2)
-            if isinstance(validation_contract, dict) else ""
+            json.dumps(editor_value, ensure_ascii=False, indent=2)
+            if isinstance(editor_value, dict) else ""
         )
         self._poc_context_preview = context
         self.query_one("#poc-context-preview-details", Static).update(
@@ -13073,7 +13099,13 @@ class OperatorWorkspaceApp(App[None]):
                 validation_contract = json.loads(contract_text)
                 if not isinstance(validation_contract, dict):
                     raise ValueError("Validation contract JSON must contain an object.")
-                source_reference["validation_contract"] = validation_contract
+                if (
+                    isinstance(validation_contract.get("validation_contract"), dict)
+                    and validation_contract.get("generator")
+                ):
+                    source_reference.update(validation_contract)
+                else:
+                    source_reference["validation_contract"] = validation_contract
             record = self.poc_creator(
                 title=self.query_one("#poc-name", Input).value,
                 purpose=self.query_one("#poc-purpose", Input).value,
@@ -13114,7 +13146,13 @@ class OperatorWorkspaceApp(App[None]):
                 validation_contract = json.loads(contract_text)
                 if not isinstance(validation_contract, dict):
                     raise ValueError("Validation contract JSON must contain an object.")
-                source_reference["validation_contract"] = validation_contract
+                if (
+                    isinstance(validation_contract.get("validation_contract"), dict)
+                    and validation_contract.get("generator")
+                ):
+                    source_reference.update(validation_contract)
+                else:
+                    source_reference["validation_contract"] = validation_contract
             revision = self.poc_revision_adder(
                 self.selected_poc_id,
                 self.query_one("#poc-source", TextArea).text,

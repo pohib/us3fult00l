@@ -6580,5 +6580,21 @@ def test_tui_generates_diagnostic_source_into_immutable_poc_editor(tmp_path) -> 
             assert contract["usage_guide"]["parameters"][1] == "Template: http_header."
             assert contract["template"] == "http_header"
             assert "one operator-invoked HTTP GET" in contract["execution_note"]
+            captured = {}
+            generated_record = SimpleNamespace(
+                poc_id="00000000-0000-0000-0000-000000000099",
+                current_revision=1,
+            )
+            app.poc_creator = lambda **kwargs: (
+                captured.update(kwargs) or generated_record
+            )
+            app._refresh_pocs = lambda: None
+            app._preview_poc_context = lambda: None
+            app._create_poc_from_form()
+            assert captured["source_reference"]["generator"] == "aptt-diagnostic-http"
+            assert captured["source_reference"]["usage_guide"]["invocation"].startswith(
+                "python generated_poc.py"
+            )
+            assert captured["source_reference"]["validation_contract"]["max_impact"] == "low_impact"
 
     asyncio.run(scenario())
