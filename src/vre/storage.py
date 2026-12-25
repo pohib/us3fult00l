@@ -4861,15 +4861,15 @@ def transition_task_record(
                 "WHERE attempt_id = ? AND engagement_id = ?",
                 (poc_attempt_id, row["engagement_id"]),
             ).fetchone()
-            expected_attempt_status = {
-                TaskAction.OPERATOR_COMPLETE: "succeeded",
-                TaskAction.OPERATOR_FAIL: "failed",
-                TaskAction.OPERATOR_CANCEL: "cancelled",
+            expected_attempt_statuses = {
+                TaskAction.OPERATOR_COMPLETE: {"succeeded", "inconclusive"},
+                TaskAction.OPERATOR_FAIL: {"failed"},
+                TaskAction.OPERATOR_CANCEL: {"cancelled"},
             }[action]
             if (
                 attempt is None
                 or attempt["task_id"] != task_id
-                or attempt["status"] != expected_attempt_status
+                or attempt["status"] not in expected_attempt_statuses
             ):
                 raise ValueError(
                     "Operator Task transition must match its finalized PoC execution attempt."

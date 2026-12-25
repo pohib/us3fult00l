@@ -458,6 +458,30 @@ def test_linked_operator_poc_task_records_failure_and_replays_idempotently() -> 
     assert replay == failed
     assert get_task(attempt.task_id).status.value == "failed"
 
+    inconclusive_attempt = start_poc_execution_attempt(
+        poc.poc_id,
+        actor="poc-operator",
+        idempotency_key="poc-operator-inconclusive",
+        risk_acknowledged=True,
+        acknowledgement_reason="Approved inconclusive-result lifecycle test.",
+    )
+    assert inconclusive_attempt.task_id is not None
+    inconclusive = record_poc_execution_result(
+        inconclusive_attempt.attempt_id,
+        outcome="inconclusive",
+        summary="The observation was insufficient to confirm or reject the hypothesis.",
+        actor="poc-operator",
+    )
+    assert inconclusive.status == "inconclusive"
+    assert get_task(inconclusive_attempt.task_id).status.value == "succeeded"
+    replayed_inconclusive = record_poc_execution_result(
+        inconclusive_attempt.attempt_id,
+        outcome="inconclusive",
+        summary="The observation was insufficient to confirm or reject the hypothesis.",
+        actor="poc-operator",
+    )
+    assert replayed_inconclusive == inconclusive
+
     cancelled_attempt = start_poc_execution_attempt(
         poc.poc_id,
         actor="poc-operator",
