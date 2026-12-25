@@ -1597,6 +1597,7 @@ def engagement_operation_plan_dag_handoff_endpoint(
                 current = transition_task_record(
                     task_id, TaskAction.OPERATOR_START, actor=request.created_by
                 )
+            task_by_operation[operation_id]["task"] = current.model_dump(mode="json")
             published.append({
                 "operation_id": operation_id,
                 "task_id": task_id,
