@@ -128,9 +128,9 @@ class WorkspaceContextService:
         self.store.save(context)
         return ResolvedWorkspaceContext(context, project, engagement)
 
-    def select_stage(self, stage_id: str) -> ResolvedWorkspaceContext:
-        """Persist the current campaign stage after validating its active Engagement."""
-        if stage_id not in ASSESSMENT_STAGE_IDS:
+    def select_stage(self, stage_id: str | None) -> ResolvedWorkspaceContext:
+        """Persist or leave the selected stage while preserving its workspace."""
+        if stage_id is not None and stage_id not in ASSESSMENT_STAGE_IDS:
             raise ValueError(f"Unknown assessment stage: {stage_id}")
         context = self.store.load()
         if context.project_id is None or context.engagement_id is None:

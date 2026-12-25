@@ -72,6 +72,16 @@ def test_context_service_persists_stage_and_preserves_it_for_same_engagement(tmp
     assert selected.context.stage_id == "vulnerability_research"
     assert service.restore().context.stage_id == "vulnerability_research"
 
+    # Leaving a stage clears the durable stage selection in both local context
+    # and the Engagement record while retaining the workspace selection.
+    left = service.select_stage(None)
+    assert left.context == WorkspaceContext("project-1", "engagement-1")
+    assert store.load() == WorkspaceContext("project-1", "engagement-1")
+    assert service.restore().context.stage_id is None
+
+    selected = service.select_stage("vulnerability_research")
+    assert selected.context.stage_id == "vulnerability_research"
+
     same = service.select("project-1", "engagement-1")
     assert same.context.stage_id == "vulnerability_research"
 

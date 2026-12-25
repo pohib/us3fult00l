@@ -4681,6 +4681,13 @@ def run_shell(
                 print("Already at the global APTT Shell.")
             else:
                 previous_stage = active_stage_id
+                try:
+                    # Stage selection is shared by CLI, TUI and the next Shell
+                    # process. Clear only the stage, never the Project/Engagement.
+                    workspace_context_service.select_stage(None)
+                except (OSError, RuntimeError, ValueError) as exc:
+                    print(f"Could not leave stage '{previous_stage}': {exc}")
+                    continue
                 active_stage_id = None
                 print(
                     f"Left stage '{previous_stage}'. Returned to the global APTT Shell. "
