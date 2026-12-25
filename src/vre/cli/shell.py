@@ -127,7 +127,8 @@ def _command_tree(
                             "events": None, "artifacts": None, "start": None,
                             "approve": None, "cancel": None, "retry": None,
                             "review": None, "help": None, "watch": None,
-                            "refresh": None,
+                            "refresh": None, "graph": None, "queue": None,
+                            "dependencies": None,
                         },
                         "activity": None,
                         "history": None,
@@ -141,6 +142,7 @@ def _command_tree(
                 "cancel": None, "retry": None, "open": None, "show": None, "events": None,
                 "results": None, "help": None,
                 "artifacts": None, "review": None, "refresh": None,
+                "graph": None, "queue": None, "dependencies": None,
             }
         tools_tree = result.get("tools")
         if isinstance(tools_tree, dict):
