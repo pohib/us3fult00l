@@ -3545,7 +3545,10 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
             "review-artifact", "reviews", "discover",
         },
         "tools": {"list", "status", "options", "configure", "preview", "presets"},
-        "poc": {"create", "generate-diagnostic", "list", "show", "context", "revise", "validate", "start", "result"},
+        "poc": {
+            "create", "generate-diagnostic", "list", "show", "context", "revise",
+            "validate", "start", "result",
+        },
         "context": {"show", "use", "clear"},
         "campaign": {"start", "open", "list"},
         "projects": {"create", "list", "show", "set-status"},

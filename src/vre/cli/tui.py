@@ -1173,7 +1173,9 @@ _RU = {
     "Expected header value": "Ожидаемое значение заголовка",
     "Body marker": "Маркер тела ответа",
     "Timeout seconds (1-30)": "Тайм-аут в секундах (1–30)",
-    "Diagnostic source generated; no network request or execution performed.": "Диагностический исходный код создан; сетевые запросы и выполнение не производились.",
+    "Diagnostic source generated; no network request or execution performed.": (
+        "Диагностический исходный код создан; сетевые запросы и выполнение не производились."
+    ),
     "Partially implemented": "Реализовано частично",
     "Not implemented": "Не реализовано",
     "Documented target": "Описано в документации",
@@ -3028,14 +3030,29 @@ class OperatorWorkspaceApp(App[None]):
                         value="http_status", allow_blank=False, id="poc-generation-template",
                     )
                     with Horizontal():
-                        yield Input(value="200", placeholder=self._tr("Expected HTTP status"), id="poc-generation-status")
-                        yield Input(value="10", placeholder=self._tr("Timeout seconds (1-30)"), id="poc-generation-timeout")
+                        yield Input(
+                            value="200", placeholder=self._tr("Expected HTTP status"),
+                            id="poc-generation-status",
+                        )
+                        yield Input(
+                            value="10", placeholder=self._tr("Timeout seconds (1-30)"),
+                            id="poc-generation-timeout",
+                        )
                     with Horizontal():
-                        yield Input(placeholder=self._tr("Header name"), id="poc-generation-header")
-                        yield Input(placeholder=self._tr("Expected header value"), id="poc-generation-header-value")
-                    yield Input(placeholder=self._tr("Body marker"), id="poc-generation-body-marker")
+                        yield Input(
+                            placeholder=self._tr("Header name"), id="poc-generation-header"
+                        )
+                        yield Input(
+                            placeholder=self._tr("Expected header value"),
+                            id="poc-generation-header-value",
+                        )
+                    yield Input(
+                        placeholder=self._tr("Body marker"), id="poc-generation-body-marker"
+                    )
                     with Horizontal(classes="workflow-actions"):
-                        yield Button(self._tr("Generate diagnostic PoC"), id="poc-generate-diagnostic")
+                        yield Button(
+                            self._tr("Generate diagnostic PoC"), id="poc-generate-diagnostic"
+                        )
                         yield Button(self._tr("Create PoC"), id="poc-create", variant="primary")
                         yield Button(self._tr("Save new revision"), id="poc-revise")
                         yield Button(self._tr("Validate selected revision"), id="poc-validate")

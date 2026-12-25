@@ -1446,13 +1446,15 @@ _STAGE_GUIDE_ENTRIES = {
         ("kb", "search and inspect vulnerability/CWE knowledge records."),
         ("analyze", "normalize supplied scanner, source-code or SBOM reports."),
         ("poc", "create, revise, inspect and statically validate PoC source revisions."),
-        ("poc generate-diagnostic", "generate a deterministic HTTP status/header/body-marker diagnostic; source is never executed by APTT."),
+        ("poc generate-diagnostic",
+         "generate a deterministic HTTP diagnostic; source is never executed by APTT."),
         ("evidence", "append validation or review Evidence after operator assessment."),
     ),
     "poc_engineering": (
         ("poc context", "preview independent CVE/CWE context for a Finding."),
         ("poc", "create/list/show/revise/validate immutable PoC source revisions."),
-        ("poc generate-diagnostic", "generate a bounded HTTP diagnostic source from a reviewed template; generation makes no network requests."),
+        ("poc generate-diagnostic",
+         "generate a bounded HTTP diagnostic source; generation makes no network requests."),
         ("poc start", "start an explicitly acknowledged operator-run attempt; "
          "APTT never executes source."),
         ("poc result", "record an operator-reported outcome and attempt-bound Evidence."),
@@ -1575,7 +1577,10 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
         "operations configure": "Choose an operation and configure its Worker-backed tool profile.",
         "operations": "List Core operations; configure a selected operation's tool adapter.",
         "poc": "List PoCs linked to the active Engagement and show the guided Workbench.",
-        "poc generate-diagnostic": "Generate a deterministic HTTP status/header/body-marker PoC source; it does not contact or execute against a target.",
+        "poc generate-diagnostic": (
+            "Generate a deterministic HTTP diagnostic source; it does not contact or "
+            "execute against a target."
+        ),
         "poc start": "Select a PoC, acknowledge risk and start an operator-mediated attempt.",
         "poc result": "Select a running attempt and record its operator-reported outcome.",
         "guide": "Show stage-specific command families and their execution boundaries.",
