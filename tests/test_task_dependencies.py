@@ -158,3 +158,99 @@ def test_task_dependency_graph_is_engagement_isolated_and_bounded() -> None:
         get_engagement_task_dependency_graph(first.engagement_id, limit=0)
     transition_task_record(first_task.task_id, TaskAction.CANCEL, actor="test-cleanup")
     transition_task_record(second_task.task_id, TaskAction.CANCEL, actor="test-cleanup")
+
+def test_failed_prerequisite_retry_keeps_dependents_queued_until_success() -> None:
+    engagement = _engagement("Dependency retry recovery")
+    prerequisite = _task(engagement.engagement_id, "retry-prerequisite")
+    dependent = _task(engagement.engagement_id, "retry-dependent")
+    add_task_dependencies(dependent.task_id, [prerequisite.task_id], actor="operator")
+
+    first_attempt = claim_next_task(
+        worker_id="retry-worker",
+        actor="worker",
+        engagement_id=engagement.engagement_id,
+        tool_id="nmap",
+    )
+    assert first_attempt.task_id == prerequisite.task_id
+    transition_task_record(
+        prerequisite.task_id,
+        TaskAction.FAIL,
+        actor="retry-worker",
+        worker_id="retry-worker",
+        expected_attempt=first_attempt.attempt,
+        error="transient tool failure",
+    )
+
+    assert claim_next_task(
+        worker_id="retry-worker",
+        actor="worker",
+        engagement_id=engagement.engagement_id,
+        tool_id="nmap",
+    ) is None
+    assert list_task_dependencies(dependent.task_id)[0]["satisfied"] is False
+
+    transition_task_record(prerequisite.task_id, TaskAction.RETRY, actor="operator")
+    retry_attempt = claim_next_task(
+        worker_id="retry-worker",
+        actor="worker",
+        engagement_id=engagement.engagement_id,
+        tool_id="nmap",
+    )
+    assert retry_attempt.task_id == prerequisite.task_id
+    transition_task_record(
+        prerequisite.task_id,
+        TaskAction.COMPLETE,
+        actor="retry-worker",
+        worker_id="retry-worker",
+        expected_attempt=retry_attempt.attempt,
+        result={"ok": True},
+    )
+
+    assert list_task_dependencies(dependent.task_id)[0]["satisfied"] is True
+    dependent_attempt = claim_next_task(
+        worker_id="retry-worker",
+        actor="worker",
+        engagement_id=engagement.engagement_id,
+        tool_id="nmap",
+    )
+    assert dependent_attempt.task_id == dependent.task_id
+    transition_task_record(
+        dependent.task_id,
+        TaskAction.COMPLETE,
+        actor="retry-worker",
+        worker_id="retry-worker",
+        expected_attempt=dependent_attempt.attempt,
+        result={"ok": True},
+    )
+
+
+def test_dependency_chain_unlocks_in_topological_order() -> None:
+    engagement = _engagement("Dependency chain")
+    first = _task(engagement.engagement_id, "chain-first")
+    second = _task(engagement.engagement_id, "chain-second")
+    third = _task(engagement.engagement_id, "chain-third")
+    add_task_dependencies(second.task_id, [first.task_id], actor="operator")
+    add_task_dependencies(third.task_id, [second.task_id], actor="operator")
+
+    for expected in (first.task_id, second.task_id, third.task_id):
+        claimed = claim_next_task(
+            worker_id="chain-worker",
+            actor="worker",
+            engagement_id=engagement.engagement_id,
+            tool_id="nmap",
+        )
+        assert claimed.task_id == expected
+        transition_task_record(
+            expected,
+            TaskAction.COMPLETE,
+            actor="chain-worker",
+            worker_id="chain-worker",
+            expected_attempt=claimed.attempt,
+            result={"ok": True},
+        )
+    assert all(
+        item["satisfied"]
+        for task_id in (second.task_id, third.task_id)
+        for item in list_task_dependencies(task_id)
+    )
+
