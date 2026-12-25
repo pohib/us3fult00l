@@ -661,13 +661,33 @@ def build_core_operation_plan_dag(
         raise ValueError("Operation DAG requires an engagement ID.")
     if not isinstance(stored_plans, list) or not 1 <= len(stored_plans) <= 100:
         raise ValueError("Operation DAG requires between 1 and 100 stored plans.")
-    choices = provider_choices or {}
+    choices = {} if provider_choices is None else provider_choices
     if not isinstance(choices, dict):
         raise ValueError("Operation DAG provider choices must be an object.")
+    if any(
+        not isinstance(key, str) or not key.strip()
+        or not isinstance(value, str) or not value.strip()
+        for key, value in choices.items()
+    ):
+        raise ValueError(
+            "Operation DAG provider choices require non-empty string keys and values."
+        )
 
     operation_index = {
         str(item["operation_id"]): item for item in list_core_operations()
     }
+    valid_choice_keys = {
+        f"{operation_id}:{requirement['key']}"
+        for operation_id, operation in operation_index.items()
+        for requirement in operation.get("prerequisites", [])
+        if requirement.get("kind") == "evidence"
+    }
+    unknown_choice_keys = sorted(set(choices) - valid_choice_keys)
+    if unknown_choice_keys:
+        raise ValueError(
+            "Unknown operation DAG provider choice key(s): "
+            + ", ".join(unknown_choice_keys)
+        )
     nodes: dict[str, dict[str, object]] = {}
     operation_to_plan: dict[str, str] = {}
     for stored in stored_plans:
@@ -693,18 +713,32 @@ def build_core_operation_plan_dag(
         actual_digest = hashlib.sha256(payload).hexdigest()
         if not isinstance(digest, str) or digest != actual_digest:
             raise ValueError(f"Stored operation plan failed SHA-256 integrity: {plan_id}.")
+        entry_point = plan.get("entry_point")
+        operation = operation_index[operation_id]
         if (
             plan.get("engagement_id") != engagement_id
             or plan.get("selected_operation") != operation_id
+            or not isinstance(entry_point, str)
+            or (
+                "*" not in operation.get("entry_points", [])
+                and entry_point not in operation.get("entry_points", [])
+            )
             or not isinstance(plan.get("missing_prerequisites", []), list)
+            or not isinstance(plan.get("verified_evidence", []), list)
         ):
             raise ValueError(f"Stored operation plan metadata is inconsistent: {plan_id}.")
+        verified_keys = {
+            item.get("key")
+            for item in plan.get("verified_evidence", [])
+            if isinstance(item, dict) and isinstance(item.get("key"), str)
+        }
         operation_to_plan[operation_id] = plan_id
         nodes[operation_id] = {
             "plan_id": plan_id,
             "operation_id": operation_id,
             "plan_sha256": actual_digest,
             "status": str(plan.get("status") or "unknown"),
+            "verified_evidence": sorted(verified_keys),
             "dependencies": [],
             "unresolved_provider_choices": [],
             "external_prerequisites": [],
@@ -716,6 +750,8 @@ def build_core_operation_plan_dag(
         for requirement in operation.get("prerequisites", []):
             if requirement.get("kind") != "evidence":
                 continue
+            if requirement["key"] in node["verified_evidence"]:
+                continue
             provider_ids = [
                 str(value) for value in requirement.get("providers", [])
                 if str(value) in nodes
@@ -725,6 +761,10 @@ def build_core_operation_plan_dag(
                 continue
             choice_key = f"{operation_id}:{requirement['key']}"
             selected = choices.get(choice_key)
+            if selected is not None and selected not in provider_ids:
+                raise ValueError(
+                    f"Invalid provider choice for {choice_key}: {selected!r}."
+                )
             if selected is None and len(provider_ids) == 1:
                 selected = provider_ids[0]
             if selected is None:

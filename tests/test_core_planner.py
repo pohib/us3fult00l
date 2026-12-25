@@ -1007,3 +1007,73 @@ def test_operation_plan_dag_rejects_tampered_and_cross_engagement_plans():
         build_core_operation_plan_dag(
             engagement_id="engagement-dag", stored_plans=[foreign]
         )
+
+
+def test_operation_plan_dag_rejects_unknown_provider_choice_keys_and_values():
+    from vre.core.planner import build_core_operation_plan_dag
+
+    consumer = _stored_operation_plan(
+        "plan-review",
+        "source.dependency_review",
+        missing=[{"kind": "evidence", "key": "source.components"}],
+    )
+    with pytest.raises(ValueError, match="Unknown operation DAG provider choice"):
+        build_core_operation_plan_dag(
+            engagement_id="engagement-dag",
+            stored_plans=[consumer],
+            provider_choices={"not-a-real-choice": "source.sbom_import"},
+        )
+    with pytest.raises(ValueError, match="non-empty string"):
+        build_core_operation_plan_dag(
+            engagement_id="engagement-dag",
+            stored_plans=[consumer],
+            provider_choices={"source.dependency_review:source.components": ""},
+        )
+
+
+def test_operation_plan_dag_rejects_incompatible_stored_entry_point():
+    from vre.core.planner import build_core_operation_plan_dag
+    import hashlib
+    import json
+
+    plan = _stored_operation_plan("plan-review", "source.dependency_review")
+    plan["plan"]["entry_point"] = "unregistered_entry_point"
+    plan["plan_sha256"] = hashlib.sha256(
+        json.dumps(
+            plan["plan"], sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+    ).hexdigest()
+    with pytest.raises(ValueError, match="metadata is inconsistent"):
+        build_core_operation_plan_dag(
+            engagement_id="engagement-dag", stored_plans=[plan]
+        )
+
+
+def test_operation_plan_dag_does_not_require_a_provider_for_verified_evidence():
+    from vre.core.planner import build_core_operation_plan_dag
+    import hashlib
+    import json
+
+    consumer = _stored_operation_plan(
+        "plan-review",
+        "source.dependency_review",
+        missing=[],
+    )
+    consumer["plan"]["verified_evidence"] = [
+        {"key": "source.components", "resolver": "canonical_sbom"}
+    ]
+    consumer["plan_sha256"] = hashlib.sha256(
+        json.dumps(
+            consumer["plan"], sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+    ).hexdigest()
+    provider = _stored_operation_plan("plan-sbom", "source.sbom_import")
+    dag = build_core_operation_plan_dag(
+        engagement_id="engagement-dag", stored_plans=[consumer, provider]
+    )
+    assert dag["edges"] == []
+    node = next(
+        item for item in dag["nodes"]
+        if item["operation_id"] == "source.dependency_review"
+    )
+    assert node["verified_evidence"] == ["source.components"]
