@@ -6577,6 +6577,7 @@ def test_tui_generates_diagnostic_source_into_immutable_poc_editor(tmp_path) -> 
             assert "X-Environment" in app.query_one("#poc-source", TextArea).text
             contract = json.loads(app.query_one("#poc-validation-contract", TextArea).text)
             assert contract["generator"] == "aptt-diagnostic-http"
+            assert contract["usage_guide"]["parameters"][1] == "Template: http_header."
             assert contract["template"] == "http_header"
             assert "one operator-invoked HTTP GET" in contract["execution_note"]
 

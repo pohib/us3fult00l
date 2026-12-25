@@ -11,6 +11,8 @@ def test_http_status_generator_is_deterministic_and_does_not_contact_target() ->
     assert first["source_code"] == second["source_code"]
     assert first["generator_version"] == "1.0.0"
     assert first["validation_contract"]["max_impact"] == "low_impact"
+    assert first["usage_guide"]["invocation"].startswith("python generated_poc.py")
+    assert "65536" in first["usage_guide"]["limitations"][1]
     assert "urlopen" not in first["source_code"]
     assert "opener.open" in first["source_code"]
     assert "redirect_request" in first["source_code"]

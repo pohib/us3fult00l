@@ -218,6 +218,9 @@ def test_api_generates_and_persists_diagnostic_poc_without_network_execution() -
     assert payload["poc"]["poc_type"] == "diagnostic"
     assert payload["revision"]["source_sha256"]
     assert payload["generation"]["generator"] == "aptt-diagnostic-http"
+    assert payload["generation"]["usage_guide"]["dependencies"] == [
+        "Python standard library only; no package installation required."
+    ]
     assert payload["execution_performed"] is False
     assert payload["network_requests_performed"] == 0
     assert "opener.open" in payload["revision"]["source_code"]

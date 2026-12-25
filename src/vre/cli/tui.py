@@ -12921,12 +12921,21 @@ class OperatorWorkspaceApp(App[None]):
             current.source_reference.get("aptt_context")
             if current is not None else None
         )
+        usage_guide = (
+            json.dumps(
+                current.source_reference.get("usage_guide", {}),
+                ensure_ascii=False,
+                indent=2,
+            )
+            if current is not None else "{}"
+        )
         self.query_one("#poc-details", Static).update(
             f"{record.title}\n{record.purpose}\n"
             f"{record.language} · {record.origin} · revision {record.current_revision}\n"
             f"CVE: {', '.join(record.cve_ids) or '—'} · "
             f"CWE: {', '.join(record.cwe_ids) or '—'}\n"
-            f"SHA-256: {current.source_sha256 if current else 'unavailable'}"
+            f"SHA-256: {current.source_sha256 if current else 'unavailable'}\n"
+            f"Usage guide:\n{usage_guide}"
         )
         self._refresh_poc_execution_history(poc_id)
         self._poc_context_preview = context
@@ -13042,6 +13051,7 @@ class OperatorWorkspaceApp(App[None]):
                     "template": generated["template"],
                     "parameters": generated["parameters"],
                     "execution_note": generated["execution_note"],
+                    "usage_guide": generated["usage_guide"],
                     "validation_contract": generated["validation_contract"],
                 },
                 ensure_ascii=False,

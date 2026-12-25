@@ -1582,6 +1582,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                         "template": generated["template"],
                         "parameters": generated["parameters"],
                         "execution_note": generated["execution_note"],
+                        "usage_guide": generated["usage_guide"],
                         "validation_contract": generated["validation_contract"],
                     },
                 )

@@ -88,7 +88,6 @@ from vre.input.kubernetes_analysis import (
 from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
 from vre.input.parser import parse_scan
 from vre.network_evidence import build_network_evidence_summary
-from vre.poc_generation import build_diagnostic_poc_source
 from vre.poc_engine import (
     add_poc_revision,
     create_poc,
@@ -103,6 +102,7 @@ from vre.poc_engine import (
     start_poc_execution_attempt,
     validate_poc,
 )
+from vre.poc_generation import build_diagnostic_poc_source
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,
@@ -2675,6 +2675,7 @@ def generate_diagnostic_poc_endpoint(
                 "template": generated["template"],
                 "parameters": generated["parameters"],
                 "execution_note": generated["execution_note"],
+                "usage_guide": generated["usage_guide"],
                 "validation_contract": generated["validation_contract"],
             },
         )

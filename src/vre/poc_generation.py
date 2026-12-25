@@ -147,6 +147,7 @@ if __name__ == "__main__":
     }
     return {
         "source_code": source,
+        "usage_guide": usage_guide,
         "validation_contract": contract,
         "generator": GENERATOR_ID,
         "generator_version": GENERATOR_VERSION,
