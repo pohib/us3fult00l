@@ -19,6 +19,7 @@ from vre.api.schemas import (
     AssetCreateRequest,
     AssetRelationshipCreateRequest,
     AttackPathClaimCreateRequest,
+    CoreOperationDagRequest,
     CoreOperationPlanRequest,
     CoreOperationTaskHandoffRequest,
     CoreTaskArtifactReviewRequest,
@@ -59,6 +60,7 @@ from vre.core.exceptions import ScanParseError
 from vre.core.models import ResearchReport, ServiceResearch
 from vre.core.operations import build_operation_plan, list_core_operations
 from vre.core.planner import (
+    build_core_operation_plan_dag,
     build_engagement_follow_up_plan,
     build_post_access_operation_candidates,
 )
@@ -1456,6 +1458,32 @@ def engagement_operation_plans_endpoint(
             engagement_id, operation_id=operation_id, limit=limit
         )
     }
+
+
+@app.post("/v1/engagements/{engagement_id}/operation-plan-dag")
+def engagement_operation_plan_dag_endpoint(
+    engagement_id: str, request: CoreOperationDagRequest
+) -> dict[str, object]:
+    """Build a verified dependency DAG from immutable plans in one Engagement."""
+    if get_engagement(engagement_id) is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    plans = []
+    for plan_id in request.plan_ids:
+        stored = get_core_operation_plan(engagement_id, plan_id)
+        if stored is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Core operation plan not found in this Engagement: {plan_id}",
+            )
+        plans.append(stored)
+    try:
+        return build_core_operation_plan_dag(
+            engagement_id=engagement_id,
+            stored_plans=plans,
+            provider_choices=request.provider_choices,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/v1/engagements/{engagement_id}/operation-handoffs")

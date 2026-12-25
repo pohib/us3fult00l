@@ -227,6 +227,23 @@ class CoreEvidenceSourceReference(BaseModel):
     source_id: str = Field(min_length=1, max_length=128)
 
 
+class CoreOperationDagRequest(BaseModel):
+    """Select immutable operation plans for an engagement-scoped dependency DAG."""
+
+    plan_ids: list[str] = Field(min_length=1, max_length=100)
+    provider_choices: dict[str, str] = Field(default_factory=dict, max_length=100)
+
+    @field_validator("plan_ids")
+    @classmethod
+    def validate_unique_plan_ids(cls, value: list[str]) -> list[str]:
+        normalized = [item.strip() for item in value]
+        if any(not item for item in normalized):
+            raise ValueError("Operation DAG plan IDs must be non-empty.")
+        if len(set(normalized)) != len(normalized):
+            raise ValueError("Operation DAG plan IDs must be unique.")
+        return normalized
+
+
 class CoreOperationPlanRequest(BaseModel):
     """Select one Core operation from an arbitrary lifecycle entry point."""
 

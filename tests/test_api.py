@@ -5713,3 +5713,74 @@ def test_task_retry_api_requires_review_acknowledgement_and_reason() -> None:
     )
     assert cancelled.status_code == 200
     assert cancelled.json()["status"] == "cancelled"
+
+
+def test_operation_plan_dag_api_is_engagement_scoped_and_uses_immutable_plans(
+    monkeypatch,
+) -> None:
+    from vre.api import app as api_module
+    from vre.core.planner import build_core_operation_plan_dag
+
+    project = client.post("/v1/projects", json={"name": "DAG API project"}).json()
+    engagement = client.post(
+        f"/v1/projects/{project['project_id']}/engagements",
+        json={"name": "DAG API engagement", "scope_mode": "unscoped"},
+    ).json()
+    engagement_id = engagement["engagement_id"]
+    provider = {
+        "engagement_id": engagement_id,
+        "plan_id": "plan-provider",
+        "operation_id": "source.sbom_import",
+        "plan": {
+            "engagement_id": engagement_id,
+            "selected_operation": "source.sbom_import",
+            "entry_point": "source_repository",
+            "status": "ready_for_analysis",
+            "missing_prerequisites": [],
+        },
+    }
+    consumer_plan = {
+        "engagement_id": engagement_id,
+        "selected_operation": "source.dependency_review",
+        "entry_point": "source_repository",
+        "status": "needs_prerequisites",
+        "missing_prerequisites": [
+            {"kind": "evidence", "key": "source.components"}
+        ],
+    }
+    consumer = {
+        "engagement_id": engagement_id,
+        "plan_id": "plan-consumer",
+        "operation_id": "source.dependency_review",
+        "plan": consumer_plan,
+    }
+    for stored in (provider, consumer):
+        stored["plan_sha256"] = hashlib.sha256(
+            json.dumps(
+                stored["plan"],
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+            ).encode("utf-8")
+        ).hexdigest()
+    plans = {item["plan_id"]: item for item in (provider, consumer)}
+    monkeypatch.setattr(
+        "vre.api.app.get_core_operation_plan",
+        lambda owner, plan_id: plans.get(plan_id) if owner == engagement_id else None,
+    )
+    response = client.post(
+        f"/v1/engagements/{engagement_id}/operation-plan-dag",
+        json={"plan_ids": ["plan-consumer", "plan-provider"]},
+    )
+    assert response.status_code == 200
+    assert response.json()["topological_order"] == [
+        "source.sbom_import", "source.dependency_review"
+    ]
+    assert response.json()["summary"]["task_creation_performed"] is False
+
+    foreign = client.post(
+        f"/v1/engagements/{engagement_id}/operation-plan-dag",
+        json={"plan_ids": ["missing-plan"]},
+    )
+    assert foreign.status_code == 404
+
