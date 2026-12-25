@@ -2210,7 +2210,7 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
             task.status.value
             for item in attempts
             if getattr(item, "task_id", None) is not None
-            for task in [get_task(getattr(item, "task_id"))]
+            for task in [get_task(item.task_id)]
             if task is not None
         }
         task_label = ", ".join(sorted(task_states)) if task_states else "standalone"
