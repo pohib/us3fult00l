@@ -642,7 +642,7 @@ def start_poc_execution_attempt(
         )
         if target:
             task_key = "poc-" + hashlib.sha256(
-                (poc_id + ":" + str(selected_revision) + ":" + normalized_key).encode("utf-8")
+                (poc.engagement_id + ":" + normalized_key).encode("utf-8")
             ).hexdigest()
             operator_task = create_task(
                 engagement_id=poc.engagement_id,
@@ -666,6 +666,27 @@ def start_poc_execution_attempt(
                 },
                 defer_dispatch=True,
             )
+            expected_task_input = {
+                "finding_ids": [poc.finding_id],
+                "poc_id": poc_id,
+                "revision_number": selected_revision,
+                "source_sha256": revision.source_sha256,
+                "validation_id": validation.validation_id,
+                "execution_mode": "operator_mediated",
+            }
+            if (
+                operator_task.engagement_id != poc.engagement_id
+                or operator_task.task_type != "poc_execution"
+                or operator_task.tool_id != "poc_operator"
+                or operator_task.target != target
+                or any(
+                    operator_task.input.get(key) != value
+                    for key, value in expected_task_input.items()
+                )
+            ):
+                raise ValueError(
+                    "PoC execution idempotency key is already bound to another operator Task."
+                )
 
     now = datetime.now(UTC)
     with _connect() as connection:

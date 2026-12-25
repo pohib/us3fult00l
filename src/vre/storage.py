@@ -4846,13 +4846,12 @@ def transition_task_record(
         operator_actions = {
             TaskAction.OPERATOR_COMPLETE, TaskAction.OPERATOR_FAIL, TaskAction.OPERATOR_CANCEL
         }
-        if action in operator_actions:
-            if (
-                row["tool_id"] != "poc_operator"
-                or row["task_type"] != "poc_execution"
-                or row["status"] != TaskStatus.AWAITING_OPERATOR.value
-                or not poc_attempt_id
-            ):
+        if row["tool_id"] == "poc_operator":
+            if row["task_type"] != "poc_execution" or action not in operator_actions:
+                raise ValueError(
+                    "PoC operator Task lifecycle must be finalized through the PoC Workbench."
+                )
+            if row["status"] != TaskStatus.AWAITING_OPERATOR.value or not poc_attempt_id:
                 raise ValueError(
                     "Operator finalization requires a linked PoC attempt and an awaiting "
                     "operator Task."
@@ -4875,17 +4874,8 @@ def transition_task_record(
                 raise ValueError(
                     "Operator Task transition must match its finalized PoC execution attempt."
                 )
-        elif poc_attempt_id is not None:
-            raise ValueError("PoC attempt binding is only valid for operator Task transitions.")
-        if (
-            action is TaskAction.CANCEL
-            and row["tool_id"] == "poc_operator"
-            and row["status"] == TaskStatus.AWAITING_OPERATOR.value
-        ):
-            raise ValueError(
-                "Cancel this linked PoC execution through the PoC Workbench so its "
-                "Attempt stays synchronized."
-            )
+        elif action in operator_actions or poc_attempt_id is not None:
+            raise ValueError("Operator Task transitions require a linked PoC operator Task.")
         transition = transition_task(
             row["status"],
             effective_action,

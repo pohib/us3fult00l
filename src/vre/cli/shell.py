@@ -2209,8 +2209,8 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         task_states = {
             task.status.value
             for item in attempts
-            if item.task_id is not None
-            for task in [get_task(item.task_id)]
+            if getattr(item, "task_id", None) is not None
+            for task in [get_task(getattr(item, "task_id"))]
             if task is not None
         }
         task_label = ", ".join(sorted(task_states)) if task_states else "standalone"
@@ -2256,10 +2256,11 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
             print(f"Could not start PoC execution attempt: {exc}")
             return
         print(f"PoC attempt started: {attempt.attempt_id}")
-        if attempt.task_id:
-            linked_task = get_task(attempt.task_id)
+        attempt_task_id = getattr(attempt, "task_id", None)
+        if attempt_task_id:
+            linked_task = get_task(attempt_task_id)
             task_status = linked_task.status.value if linked_task is not None else "unavailable"
-            print(f"Operator Task: {attempt.task_id} · {task_status} · not worker-dispatched")
+            print(f"Operator Task: {attempt_task_id} · {task_status} · not worker-dispatched")
         print(
             "APTT did not execute the source. Perform any authorized validation "
             "manually in the appropriate environment, then use 'poc result'."
@@ -2318,10 +2319,11 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
             f"PoC attempt {recorded.attempt_id}: {recorded.status} · "
             f"Evidence linked: {len(recorded.evidence_record_ids)}"
         )
-        if recorded.task_id:
-            linked_task = get_task(recorded.task_id)
+        recorded_task_id = getattr(recorded, "task_id", None)
+        if recorded_task_id:
+            linked_task = get_task(recorded_task_id)
             task_status = linked_task.status.value if linked_task is not None else "unavailable"
-            print(f"Linked operator Task: {recorded.task_id} · {task_status}")
+            print(f"Linked operator Task: {recorded_task_id} · {task_status}")
 
 
 def _guided_stage_plan(

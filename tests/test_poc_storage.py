@@ -228,6 +228,10 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
         transition_task_record(
             attempt.task_id, TaskAction.OPERATOR_COMPLETE, actor="poc-operator"
         )
+    with pytest.raises(ValueError, match="PoC operator Task lifecycle"):
+        transition_task_record(
+            attempt.task_id, TaskAction.OPERATOR_START, actor="poc-operator"
+        )
 
     asset, _observation = add_asset_observation(
         engagement.engagement_id,
@@ -435,7 +439,7 @@ def test_linked_operator_poc_task_records_failure_and_replays_idempotently() -> 
         acknowledgement_reason="Approved failure-path lifecycle test.",
     )
     assert attempt.task_id is not None
-    with pytest.raises(ValueError, match="Cancel this linked PoC execution"):
+    with pytest.raises(ValueError, match="PoC operator Task lifecycle"):
         transition_task_record(attempt.task_id, TaskAction.CANCEL, actor="poc-operator")
     failed = record_poc_execution_result(
         attempt.attempt_id,
@@ -470,3 +474,76 @@ def test_linked_operator_poc_task_records_failure_and_replays_idempotently() -> 
     )
     assert cancelled.status == "cancelled"
     assert get_task(cancelled_attempt.task_id).status.value == "cancelled"
+
+
+def test_poc_task_idempotency_key_is_scoped_to_engagement_attempt_key() -> None:
+    import pytest
+
+    from vre.core.models import Finding, ResearchReport
+    from vre.storage import (
+        create_engagement,
+        create_project,
+        get_engagement_findings,
+        list_tasks,
+        save_report,
+    )
+
+    project = create_project("PoC idempotency collision")
+    engagement = create_engagement(
+        project.project_id, "PoC idempotency collision", scope_mode="unscoped"
+    )
+    save_report(
+        ResearchReport(
+            parser="nuclei_jsonl",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            findings=[
+                Finding(
+                    source="nuclei",
+                    title="Shared finding",
+                    host="shared-target.example.test",
+                    matched_at="https://shared-target.example.test/check",
+                )
+            ],
+            vulnerabilities=[],
+        )
+    )
+    finding = get_engagement_findings(engagement.engagement_id)[0]
+    pocs = [
+        create_poc(
+            title=f"PoC variant {index}",
+            purpose="Exercise engagement-scoped idempotency.",
+            origin="user_authored",
+            poc_type="diagnostic",
+            language="python",
+            source_code="def check(): return True",
+            author="poc-test",
+            engagement_id=engagement.engagement_id,
+            finding_id=finding.finding_id,
+        )
+        for index in (1, 2)
+    ]
+    for poc in pocs:
+        validate_poc(poc.poc_id)
+
+    first = start_poc_execution_attempt(
+        pocs[0].poc_id,
+        actor="poc-operator",
+        idempotency_key="shared-engagement-key",
+        risk_acknowledged=True,
+        acknowledgement_reason="Approved idempotency isolation test.",
+    )
+    assert first.task_id is not None
+    with pytest.raises(ValueError):
+        start_poc_execution_attempt(
+            pocs[1].poc_id,
+            actor="poc-operator",
+            idempotency_key="shared-engagement-key",
+            risk_acknowledged=True,
+            acknowledgement_reason="Conflicting PoC must not create an orphan Task.",
+        )
+    operator_tasks = [
+        item for item in list_tasks(engagement.engagement_id)
+        if item.tool_id == "poc_operator"
+    ]
+    assert [item.task_id for item in operator_tasks] == [first.task_id]

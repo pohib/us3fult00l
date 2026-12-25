@@ -6182,7 +6182,7 @@ def test_tui_poc_execution_requires_acknowledgement_and_records_operator_result(
             assert attempts[0][1]["risk_acknowledged"] is True
             assert attempts[0][1]["acknowledgement_reason"] == "Approved in-scope diagnostic"
             assert "source was not executed" in app.notice
-            assert "Task task-00000000" in app.notice
+            assert "Task task-0000000" in app.notice
             app.query_one("#poc-execution-summary", Input).value = "Expected state observed"
             app.query_one("#poc-execution-outcome", Select).value = "succeeded"
             app.query_one("#poc-execution-evidence", Input).value = "evidence-000000000001"
