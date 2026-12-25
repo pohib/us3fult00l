@@ -108,3 +108,7 @@ def test_poc_api_requires_risk_acknowledgement_and_exposes_attempt_history() -> 
     detail = client.get(f"/v1/pocs/{poc_id}")
     assert detail.status_code == 200
     assert detail.json()["execution_attempts"][0]["attempt_id"] == attempt["attempt_id"]
+    assert [
+        event["event_type"]
+        for event in detail.json()["execution_history"][0]["events"]
+    ] == ["execution_started", "execution_result_recorded"]

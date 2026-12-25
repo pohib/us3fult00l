@@ -189,7 +189,7 @@ def test_failed_prerequisite_retry_keeps_dependents_queued_until_success() -> No
     failure_event = list_task_events(dependent.task_id)[-1]
     assert failure_event.event_type == "dependency_prerequisite_changed"
     assert failure_event.payload["prerequisite_status"] == "failed"
-    assert failure_event.payload["readiness"] == "waiting"
+    assert failure_event.payload["readiness"] == "blocked"
 
     assert claim_next_task(
         worker_id="retry-worker",

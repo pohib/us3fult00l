@@ -181,6 +181,14 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
         risk_acknowledged=True,
         acknowledgement_reason="Approved for the isolated assessment target.",
     )
+    replayed_start = start_poc_execution_attempt(
+        poc.poc_id,
+        actor="poc-operator",
+        idempotency_key="poc-exec-acknowledged",
+        risk_acknowledged=True,
+        acknowledgement_reason="Approved for the isolated assessment target.",
+    )
+    assert replayed_start.attempt_id == attempt.attempt_id
     assert attempt.status == "running"
     assert attempt.validation_id == validation.validation_id
     assert attempt.source_sha256 == validation.source_sha256
@@ -263,3 +271,24 @@ def test_written_poc_is_not_executable_and_generated_type_is_inferred() -> None:
         author="poc-test",
     )
     assert generated.poc_type == "diagnostic"
+
+    bounded_diagnostic = create_poc(
+        title="Intrusive-bound diagnostic contract",
+        purpose="Verify the declared maximum impact is represented exactly.",
+        origin="user_authored",
+        poc_type="diagnostic",
+        language="python",
+        source_code="def check():\n    return True\n",
+        author="poc-test",
+        source_reference={
+            "validation_contract": {
+                "objective": "Check the approved condition.",
+                "success_criteria": "Expected state is observed.",
+                "failure_criteria": "Expected state is absent.",
+                "max_impact": "intrusive",
+                "timeout_seconds": 300,
+                "cleanup": "Restore any temporary test state.",
+            }
+        },
+    )
+    assert validate_poc(bounded_diagnostic.poc_id).status == "passed"
