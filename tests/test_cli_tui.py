@@ -4392,6 +4392,30 @@ def test_tui_routes_poc_engineering_stage_to_poc_workbench_with_standalone_conte
     asyncio.run(scenario())
 
 
+def test_tui_engagement_setup_stage_prepares_standalone_context(monkeypatch) -> None:
+    async def scenario() -> None:
+        app = OperatorWorkspaceApp(
+            context_service=_ContextService(),
+            project_loader=lambda: [],
+        )
+        prepared: list[str] = []
+
+        def prepare(stage: dict[str, Any]) -> bool:
+            prepared.append(str(stage["stage_id"]))
+            return True
+
+        monkeypatch.setattr(app, "_prepare_standalone_stage_context", prepare)
+        async with app.run_test(size=(140, 50)) as pilot:
+            app.action_show_stages()
+            app._select_assessment_stage("engagement_setup")
+            app._open_selected_stage_workspace()
+            await pilot.pause()
+            assert prepared == ["engagement_setup"]
+            assert app.query_one("#engagements-view").display
+
+    asyncio.run(scenario())
+
+
 
 def test_textual_attack_graph_projects_nodes_edges_paths_and_evidence_blockers() -> None:
     async def scenario() -> None:

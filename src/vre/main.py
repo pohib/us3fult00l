@@ -3393,20 +3393,27 @@ def run(argv: Sequence[str] | None = None) -> None:
             try:
                 context_service = WorkspaceContextService()
                 current = context_service.restore()
-                prepared = prepare_standalone_assessment_context(
-                    args.stage_id,
-                    context_service=context_service,
-                    active_project=current.project,
-                    active_engagement=current.engagement,
-                )
-                project = prepared.project
-                engagement = prepared.engagement
-                notice = (
-                    "Standalone context prepared. Campaigns remain optional; "
-                    "this stage can be used independently. Manual execution and "
-                    "low-impact defaults apply. Unscoped mode has no target allowlist "
-                    "and is not authorization."
-                )
+                if args.stage_id == "engagement_setup":
+                    project = current.project
+                    engagement = current.engagement
+                    notice = (
+                        "Engagement Setup is the workspace entry point. "
+                        "Use aptt campaign start to create a Project and campaign, "
+                        "or select an existing context with aptt context use."
+                    )
+                else:
+                    prepared = prepare_standalone_assessment_context(
+                        args.stage_id,
+                        context_service=context_service,
+                        active_project=current.project,
+                        active_engagement=current.engagement,
+                    )
+                    project = prepared.project
+                    engagement = prepared.engagement
+                    notice = (
+                        "Standalone context prepared. Manual execution and low-impact ceiling. "
+                        "Unscoped mode has no target allowlist and is not authorization."
+                    )
                 if engagement is not None and getattr(engagement, "status", "active") == "active":
                     selected_context = context_service.select_stage(args.stage_id)
                     engagement = selected_context.engagement
