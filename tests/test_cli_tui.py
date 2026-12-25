@@ -2975,7 +2975,7 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
             {"artifact_id": "artifact-1", "artifact_type": "nmap_xml",
              "sha256": "abc123"}
         ]
-        async with app.run_test(size=(160, 80)):
+        async with app.run_test(size=(160, 80)) as pilot:
             await pilot.click("#nav-tasks")
             await pilot.pause()
             assert app.selected_task_id == "task-1"
@@ -6145,7 +6145,7 @@ def test_tui_poc_execution_requires_acknowledgement_and_records_operator_result(
     )
 
     async def exercise():
-        async with app.run_test(size=(160, 80)) as pilot:
+        async with app.run_test(size=(160, 80)):
             app.action_show_poc()
             app._select_poc(record.poc_id)
             app._start_selected_poc_execution()

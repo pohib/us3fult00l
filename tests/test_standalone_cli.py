@@ -212,6 +212,7 @@ def test_cli_exposes_operator_acknowledged_poc_execution_lifecycle():
 
 def test_cli_poc_start_creates_attempt_without_executing_source(monkeypatch, capsys):
     from types import SimpleNamespace
+
     from vre import poc_engine
     from vre.main import run
 

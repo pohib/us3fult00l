@@ -2107,10 +2107,10 @@ class OperatorWorkspaceApp(App[None]):
             create_poc,
             get_poc,
             get_poc_revision,
-            list_poc_revisions,
-            list_pocs,
             list_poc_execution_attempts,
             list_poc_execution_events,
+            list_poc_revisions,
+            list_pocs,
             record_poc_execution_result,
             start_poc_execution_attempt,
             validate_poc,
@@ -3012,7 +3012,10 @@ class OperatorWorkspaceApp(App[None]):
                         yield Button(self._tr("Save new revision"), id="poc-revise")
                         yield Button(self._tr("Validate selected revision"), id="poc-validate")
                     yield Static("", id="poc-validation-result", classes="view-panel")
-                    yield Label(self._tr("Operator execution acknowledgement"), classes="field-label")
+                    yield Label(
+                        self._tr("Operator execution acknowledgement"),
+                        classes="field-label",
+                    )
                     yield Checkbox(
                         self._tr("I confirm this execution is authorized and in scope."),
                         id="poc-risk-ack",
@@ -3024,7 +3027,10 @@ class OperatorWorkspaceApp(App[None]):
                     yield Button(
                         self._tr("Start acknowledged attempt"), id="poc-execution-start"
                     )
-                    yield Label(self._tr("Operator-reported execution result"), classes="field-label")
+                    yield Label(
+                        self._tr("Operator-reported execution result"),
+                        classes="field-label",
+                    )
                     yield Select(
                         [("Succeeded", "succeeded"), ("Failed", "failed"),
                          ("Inconclusive", "inconclusive"), ("Cancelled", "cancelled")],
