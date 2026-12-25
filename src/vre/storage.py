@@ -211,30 +211,6 @@ _TASK_DEPENDENCY_GRAPH_LOCK = 728194631
 
 
 @contextmanager
-def _task_dependency_graph_lock() -> Iterator[None]:
-    """Serialize Worker claims with Task dependency graph mutations.
-
-    Claims revalidate dispatch through separate storage transactions. A session
-    lock keeps the dependency graph stable until the dispatch transition commits.
-    """
-    engine = _engine_for_url(settings.database_url)
-    with engine.connect() as connection:
-        connection.execute(
-            text("SELECT pg_advisory_lock(:lock_id)"),
-            {"lock_id": _TASK_DEPENDENCY_GRAPH_LOCK},
-        )
-        connection.commit()
-        try:
-            yield
-        finally:
-            connection.execute(
-                text("SELECT pg_advisory_unlock(:lock_id)"),
-                {"lock_id": _TASK_DEPENDENCY_GRAPH_LOCK},
-            )
-            connection.commit()
-
-
-@contextmanager
 def _connect() -> Iterator[_ConnectionAdapter]:
     """Open one PostgreSQL transaction; schema changes are managed by Alembic."""
     engine = _engine_for_url(settings.database_url)
@@ -4797,6 +4773,15 @@ def transition_task_record(
         ).fetchone()
         if row is None:
             raise ValueError(f"Unknown task: {task_id}")
+        if action is TaskAction.DISPATCH:
+            unsatisfied = connection.execute(
+                "SELECT 1 FROM task_dependencies td "
+                "JOIN tasks prerequisite ON prerequisite.task_id = td.depends_on_task_id "
+                "WHERE td.task_id = ? AND prerequisite.status <> ? LIMIT 1",
+                (task_id, TaskStatus.SUCCEEDED.value),
+            ).fetchone()
+            if unsatisfied is not None:
+                raise ValueError("Task has unsatisfied prerequisites and cannot be dispatched.")
         if action is TaskAction.RETRY:
             engagement_row = connection.execute(
                 "SELECT status FROM engagements WHERE engagement_id = ? FOR SHARE",
@@ -4997,33 +4982,34 @@ def claim_next_task(
         ") ORDER BY priority DESC, created_at, task_id LIMIT 1"
     )
     parameters.append(TaskStatus.SUCCEEDED.value)
-    # Graph mutations use the matching transaction-scoped lock. Hold a session
-    # lock across candidate selection and the separately committed dispatch
-    # transition so a queued Task cannot be claimed while new edges are attached.
-    with _task_dependency_graph_lock():
-        for _ in range(100):
-            with _connect() as connection:
-                row = connection.execute(query, tuple(parameters)).fetchone()
-            if row is None:
-                return None
+    # Dependency mutations lock the Task row. Dispatch rechecks prerequisites
+    # under that same row lock before changing the status to running.
+    for _ in range(100):
+        with _connect() as connection:
+            row = connection.execute(query, tuple(parameters)).fetchone()
+        if row is None:
+            return None
+        try:
+            return transition_task_record(
+                row["task_id"], TaskAction.DISPATCH, actor=actor,
+                worker_id=normalized_worker, lease_seconds=lease_seconds,
+            )
+        except ValueError as exc:
+            if (
+                "Only queued tasks" in str(exc)
+                or "already leased" in str(exc)
+                or "unsatisfied prerequisites" in str(exc)
+            ):
+                continue
             try:
-                return transition_task_record(
-                    row["task_id"], TaskAction.DISPATCH, actor=actor,
-                    worker_id=normalized_worker, lease_seconds=lease_seconds,
+                transition_task_record(
+                    row["task_id"],
+                    TaskAction.BLOCK,
+                    actor=actor,
+                    error=f"Dispatch revalidation failed: {exc}"[:4000],
                 )
-            except ValueError as exc:
-                # Another worker may win between candidate lookup and row lock.
-                if "Only queued tasks" in str(exc) or "already leased" in str(exc):
-                    continue
-                try:
-                    transition_task_record(
-                        row["task_id"],
-                        TaskAction.BLOCK,
-                        actor=actor,
-                        error=f"Dispatch revalidation failed: {exc}"[:4000],
-                    )
-                except ValueError:
-                    return None
+            except ValueError:
+                return None
     return None
 
 
