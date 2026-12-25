@@ -309,6 +309,16 @@ _RU = {
     "Approve": "Одобрить", "Cancel": "Отменить", "Retry": "Повторить",
     "Actor": "Оператор", "Task events": "События задачи",
     "Task artifacts": "Артефакты задачи",
+    "Task dependency graph": "Граф зависимостей задач",
+    "Task prerequisites": "Предшествующие задачи",
+    "Attach prerequisites": "Добавить зависимости",
+    "Enter prerequisite Task IDs separated by commas or spaces": "Введите ID предшествующих задач через запятую или пробел",
+    "Ready to dispatch": "Готова к запуску",
+    "Waiting for prerequisites": "Ожидает выполнения зависимостей",
+    "Blocked by failed prerequisites": "Заблокирована неуспешной зависимостью",
+    "No prerequisites": "Нет зависимостей",
+    "No dependency edges in this Engagement.": "В этой кампании нет связей между задачами.",
+    "Dependency graph unavailable": "Граф зависимостей недоступен",
     "awaiting_operator": "Ожидает оператора",
     "awaiting_approval": "Ожидает подтверждения",
     "queued": "В очереди",
@@ -1868,7 +1878,8 @@ class OperatorWorkspaceApp(App[None]):
         margin-bottom: 1;
     }
     #planner-preview-details, #planner-task-results, #planner-review-history,
-    #tools-details, #tasks-intro, #tasks-detail, #tasks-events, #tasks-artifacts,
+    #tools-details, #tasks-intro, #tasks-detail, #tasks-graph, #tasks-dependencies,
+    #tasks-events, #tasks-artifacts,
     #reports-overview, #report-detail, #reports-compare-result,
     #timeline-detail, #kb-article, #kb-sources, #diagnostics-summary,
     #backup-summary, #adapter-detail, #help-content,
@@ -1900,7 +1911,7 @@ class OperatorWorkspaceApp(App[None]):
         margin-bottom: 1;
     }
     #tasks-toolbar { height: auto; align: center middle; }
-    #tasks-select, #tasks-action, #tasks-actor,
+    #tasks-select, #tasks-action, #tasks-actor, #tasks-dependency-ids,
     #tasks-artifact-select, #tasks-artifact-path,
     #planner-input-0, #planner-input-1, #planner-input-2, #planner-input-3,
     #planner-target, #tools-search, #tools-target,
@@ -2030,6 +2041,9 @@ class OperatorWorkspaceApp(App[None]):
         operation_plan_history_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
         task_loader: Callable[..., Sequence[Any]] | None = None,
         task_queue_overview_loader: Callable[[str], dict[str, Any]] | None = None,
+        task_dependency_graph_loader: Callable[..., dict[str, Any]] | None = None,
+        task_dependencies_loader: Callable[[str], Sequence[dict[str, Any]]] | None = None,
+        task_dependencies_adder: Callable[..., Sequence[dict[str, Any]]] | None = None,
         stage_progress_loader: Callable[[str], Sequence[Any]] | None = None,
         stage_progress_transition: Callable[..., Any] | None = None,
         stage_progress_events_loader: Callable[..., Sequence[Any]] | None = None,
@@ -2117,6 +2131,9 @@ class OperatorWorkspaceApp(App[None]):
             get_task,
             get_task_artifact,
             get_task_queue_overview,
+            get_engagement_task_dependency_graph,
+            add_task_dependencies,
+            list_task_dependencies,
             import_docker_image_inventory,
             import_docker_inventory,
             import_kubernetes_inventory,
@@ -2339,6 +2356,11 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_timeline_event_id: str | None = None
         self.task_loader = task_loader or list_tasks
         self.task_queue_overview_loader = task_queue_overview_loader or get_task_queue_overview
+        self.task_dependency_graph_loader = (
+            task_dependency_graph_loader or get_engagement_task_dependency_graph
+        )
+        self.task_dependencies_loader = task_dependencies_loader or list_task_dependencies
+        self.task_dependencies_adder = task_dependencies_adder or add_task_dependencies
         self.stage_progress_loader = stage_progress_loader or list_engagement_stage_progress
         self.stage_progress_transition = stage_progress_transition or transition_engagement_stage
         self.stage_progress_events_loader = (
@@ -4089,6 +4111,7 @@ class OperatorWorkspaceApp(App[None]):
                         "Engagement-scoped task queue. Dispatch remains Worker-controlled."
                     ), id="tasks-intro")
                     yield Static("", id="tasks-overview")
+                    yield Static("", id="tasks-graph")
                     with Horizontal(id="tasks-toolbar"):
                         yield Select(
                             [(self._tr("All statuses"), "all"),
@@ -4118,6 +4141,19 @@ class OperatorWorkspaceApp(App[None]):
                             variant="primary",
                         )
                     yield Static("", id="tasks-detail")
+                    with Horizontal(id="tasks-dependency-toolbar"):
+                        yield Input(
+                            placeholder=self._tr(
+                                "Enter prerequisite Task IDs separated by commas or spaces"
+                            ),
+                            id="tasks-dependency-ids",
+                        )
+                        yield Button(
+                            self._tr("Attach prerequisites"),
+                            id="tasks-dependencies-add",
+                            variant="warning",
+                        )
+                    yield Static("", id="tasks-dependencies")
                     yield Static("", id="tasks-result")
                     with Horizontal(id="tasks-worker-toolbar"):
                         yield Button(
@@ -8107,6 +8143,8 @@ class OperatorWorkspaceApp(App[None]):
             select.set_options([])
             self.selected_task_id = None
             self.query_one("#tasks-overview", Static).update("")
+            self.query_one("#tasks-graph", Static).update("")
+            self.query_one("#tasks-dependencies", Static).update("")
             self.query_one("#tasks-detail", Static).update(
                 self._tr("Select an active Engagement to view its Tasks.")
             )
@@ -8157,6 +8195,40 @@ class OperatorWorkspaceApp(App[None]):
                         for status, count in counts.items() if count
                     )
                 )
+            try:
+                dependency_graph = self.task_dependency_graph_loader(engagement_id)
+                summary = dependency_graph.get("summary", {})
+                graph_lines = [
+                    f"{self._tr('Task dependency graph')}: "
+                    f"{summary.get('task_count', 0)} Tasks · "
+                    f"{summary.get('dependency_count', 0)} dependencies",
+                    f"{self._tr('Ready to dispatch')}: {summary.get('ready_queued', 0)}",
+                    f"{self._tr('Waiting for prerequisites')}: "
+                    f"{summary.get('waiting_queued', 0)}",
+                    f"{self._tr('Blocked by failed prerequisites')}: "
+                    f"{summary.get('failed_prerequisite_queued', 0)}",
+                ]
+                node_labels = {
+                    str(node.get("task_id")): (
+                        f"{node.get('task_type')} · {node.get('target')} "
+                        f"[{node.get('status')}]"
+                    )
+                    for node in dependency_graph.get("nodes", [])
+                }
+                edge_lines = [
+                    f"{node_labels.get(str(edge.get('task_id')), edge.get('task_id'))} "
+                    f"← {node_labels.get(str(edge.get('depends_on_task_id')), edge.get('depends_on_task_id'))}"
+                    for edge in dependency_graph.get("edges", [])
+                ]
+                graph_lines.extend(
+                    ["", *edge_lines] if edge_lines
+                    else ["", self._tr("No dependency edges in this Engagement.")]
+                )
+                self.query_one("#tasks-graph", Static).update("\\n".join(graph_lines))
+            except (OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
+                self.query_one("#tasks-graph", Static).update(
+                    f"{self._tr('Dependency graph unavailable')}: {exc}"
+                )
             filter_value = self.query_one("#tasks-status-filter", Select).value
             visible_tasks = [
                 (task, status_value)
@@ -8202,6 +8274,31 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice(self._tr("Task is unavailable in the active Engagement."))
             return
         self.selected_task_id = task_id
+        try:
+            dependencies = self.task_dependencies_loader(task_id)
+            if dependencies:
+                dependency_lines = [
+                    f"{item.get('task_id')} · {self._tr(str(item.get('status')))}"
+                    + (" · satisfied" if item.get("satisfied") else "")
+                    + (" · terminal failure" if item.get("terminal_failure") else "")
+                    for item in dependencies
+                ]
+                dependency_text = (
+                    f"{self._tr('Task prerequisites')} · {len(dependencies)}\\n"
+                    + "\\n".join(dependency_lines)
+                )
+            else:
+                dependency_text = self._tr("No prerequisites")
+            self.query_one("#tasks-dependencies", Static).update(dependency_text)
+            self.query_one("#tasks-dependencies-add", Button).disabled = (
+                str(getattr(task.status, "value", task.status))
+                not in {"awaiting_operator", "awaiting_approval", "queued"}
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.query_one("#tasks-dependencies", Static).update(
+                f"{self._tr('Dependency graph unavailable')}: {exc}"
+            )
+            self.query_one("#tasks-dependencies-add", Button).disabled = True
         status = task.status.value
         action = task.action.value if hasattr(task.action, "value") else task.action
         lease_health = None
@@ -8379,6 +8476,34 @@ class OperatorWorkspaceApp(App[None]):
             not artifact_options
         )
         self.query_one("#tasks-artifact-export-status", Static).update("")
+
+    def _attach_task_dependencies(self) -> None:
+        task_id = self.selected_task_id
+        actor = self.query_one("#tasks-actor", Input).value.strip()
+        raw_ids = self.query_one("#tasks-dependency-ids", Input).value.strip()
+        if not task_id or not raw_ids:
+            self._set_notice(self._tr("Select a Task and enter prerequisite IDs."))
+            return
+        if not actor:
+            self._set_notice(self._tr("Task actor is required."))
+            return
+        import re
+
+        prerequisite_ids = [item for item in re.split(r"[,\\s]+", raw_ids) if item]
+        if not 1 <= len(prerequisite_ids) <= 100:
+            self._set_notice(self._tr("Specify between 1 and 100 prerequisite Task IDs."))
+            return
+        try:
+            task = self.task_getter(task_id)
+            if task is None or task.engagement_id != self._active_engagement_id():
+                raise ValueError("Task is not part of the active Engagement.")
+            self.task_dependencies_adder(task_id, prerequisite_ids, actor=actor)
+            self.query_one("#tasks-dependency-ids", Input).value = ""
+            self._set_notice(self._tr("Task prerequisites recorded."))
+            self._refresh_tasks()
+            self._show_task_details(task_id)
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('Task prerequisites rejected')}: {exc}")
 
     def _export_selected_task_artifact(self) -> None:
         task_id = self.selected_task_id
@@ -9452,6 +9577,8 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_tasks()
         elif button_id == "tasks-refresh":
             self._refresh_tasks()
+        elif button_id == "tasks-dependencies-add":
+            self._attach_task_dependencies()
         elif button_id == "tasks-worker-run-once":
             if not self._worker_run_active:
                 asyncio.create_task(self._run_worker_once())
