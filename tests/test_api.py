@@ -5789,6 +5789,7 @@ def test_core_operation_dag_batch_handoff_publishes_only_after_all_edges(
     monkeypatch,
 ) -> None:
     from vre.core.scope import ScopeAction
+    from vre.core.tasks import TaskAction
     from vre.storage import (
         claim_next_task,
         create_engagement,
@@ -5797,7 +5798,6 @@ def test_core_operation_dag_batch_handoff_publishes_only_after_all_edges(
         get_task,
         transition_task_record,
     )
-    from vre.core.tasks import TaskAction
 
     project = create_project("Atomic DAG batch handoff")
     engagement = create_engagement(
@@ -5937,6 +5937,7 @@ def test_core_operation_dag_batch_handoff_publishes_only_after_all_edges(
 def test_interrupted_core_operation_dag_batch_remains_unclaimable(
     monkeypatch,
 ) -> None:
+    from vre.core.scope import ScopeAction
     from vre.storage import (
         claim_next_task,
         create_engagement,
@@ -5944,7 +5945,6 @@ def test_interrupted_core_operation_dag_batch_remains_unclaimable(
         create_task,
         list_tasks,
     )
-    from vre.core.scope import ScopeAction
 
     project = create_project("Interrupted DAG batch handoff")
     engagement = create_engagement(
