@@ -7,6 +7,10 @@ from vre.poc_engine import (
     get_poc_revision,
     list_poc_revisions,
     list_poc_validations,
+    list_poc_execution_attempts,
+    list_poc_execution_events,
+    record_poc_execution_result,
+    start_poc_execution_attempt,
     validate_poc,
 )
 
@@ -126,3 +130,136 @@ def test_finding_linked_poc_persists_independent_cve_cwe_context() -> None:
     assert context["cwe"]["hypotheses"][0]["status"] == "proposed"
     assert context["cwe"]["hypotheses"][0]["missing_evidence"]
     assert context["relationship"].startswith("CVE and CWE context are independently sourced")
+
+
+
+def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> None:
+    import pytest
+
+    from vre.storage import (
+        add_asset_observation,
+        append_evidence_record,
+        create_engagement,
+        create_project,
+    )
+
+    project = create_project("Typed PoC execution")
+    engagement = create_engagement(
+        project.project_id,
+        "Typed PoC execution",
+        operating_mode="manual",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    poc = create_poc(
+        title="Diagnostic response check",
+        purpose="Verify a harmless response property in an approved test environment.",
+        origin="user_authored",
+        poc_type="diagnostic",
+        language="python",
+        source_code="def check(response):\n    return response.status_code == 200\n",
+        author="poc-test",
+        engagement_id=engagement.engagement_id,
+    )
+    assert poc.poc_type == "diagnostic"
+    validation = validate_poc(poc.poc_id)
+    assert validation.status in {"passed", "warning"}
+
+    with pytest.raises(ValueError, match="risk acknowledgement"):
+        start_poc_execution_attempt(
+            poc.poc_id,
+            actor="poc-operator",
+            idempotency_key="poc-exec-no-ack",
+            risk_acknowledged=False,
+            acknowledgement_reason="I reviewed the test.",
+        )
+
+    attempt = start_poc_execution_attempt(
+        poc.poc_id,
+        actor="poc-operator",
+        idempotency_key="poc-exec-acknowledged",
+        risk_acknowledged=True,
+        acknowledgement_reason="Approved for the isolated assessment target.",
+    )
+    assert attempt.status == "running"
+    assert attempt.validation_id == validation.validation_id
+    assert attempt.source_sha256 == validation.source_sha256
+
+    asset, _observation = add_asset_observation(
+        engagement.engagement_id,
+        "hostname",
+        "poc-target.example.test",
+        created_by="poc-operator",
+    )
+    evidence = append_evidence_record(
+        engagement.engagement_id,
+        subject_kind="asset",
+        subject_id=asset.asset_id,
+        evidence_kind="observation",
+        outcome="observed",
+        source="poc_execution",
+        actor="poc-operator",
+        context={"attempt_id": attempt.attempt_id},
+    )
+    completed = record_poc_execution_result(
+        attempt.attempt_id,
+        outcome="succeeded",
+        summary="The expected response property was observed.",
+        actor="poc-operator",
+        evidence_record_ids=[evidence.record_id],
+    )
+    assert completed.status == "succeeded"
+    assert completed.evidence_record_ids == [evidence.record_id]
+    assert list_poc_execution_attempts(poc.poc_id)[0] == completed
+    events = list_poc_execution_events(attempt.attempt_id)
+    assert [item["event_type"] for item in events] == [
+        "execution_started",
+        "execution_result_recorded",
+    ]
+    replay = record_poc_execution_result(
+        attempt.attempt_id,
+        outcome="succeeded",
+        summary="The expected response property was observed.",
+        actor="poc-operator",
+        evidence_record_ids=[evidence.record_id],
+    )
+    assert replay == completed
+    with pytest.raises(ValueError, match="already finalized"):
+        record_poc_execution_result(
+            attempt.attempt_id,
+            outcome="failed",
+            summary="Conflicting replay.",
+            actor="poc-operator",
+        )
+
+
+def test_written_poc_is_not_executable_and_generated_type_is_inferred() -> None:
+    import pytest
+
+    written = create_poc(
+        title="Written reproduction notes",
+        purpose="Document the manual reproduction procedure.",
+        origin="user_authored",
+        language="text",
+        source_code="1. Open the approved test page.\n2. Record the response.",
+        author="poc-test",
+    )
+    assert written.poc_type == "written"
+    with pytest.raises(ValueError, match="documentation-only"):
+        start_poc_execution_attempt(
+            written.poc_id,
+            actor="poc-operator",
+            idempotency_key="written-poc-execution",
+            risk_acknowledged=True,
+            acknowledgement_reason="This is only a negative test.",
+        )
+
+    generated = create_poc(
+        title="Generated diagnostic",
+        purpose="Check a safe diagnostic condition.",
+        origin="generated_diagnostic",
+        language="python",
+        source_code="def check():\n    return True\n",
+        author="poc-test",
+    )
+    assert generated.poc_type == "diagnostic"
