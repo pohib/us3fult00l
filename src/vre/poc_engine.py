@@ -24,10 +24,10 @@ from vre.core.tasks import TaskAction
 from vre.storage import (
     _connect,
     _json_load,
+    create_task,
     get_engagement,
     get_engagement_cwe_hypotheses,
     get_engagement_findings,
-    create_task,
     get_report,
     get_task,
     transition_task_record,

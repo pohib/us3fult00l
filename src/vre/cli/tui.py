@@ -13058,6 +13058,8 @@ class OperatorWorkspaceApp(App[None]):
             table.clear()
             rendered: list[str] = []
             for attempt in attempts:
+                linked_task_id = getattr(attempt, "task_id", None)
+                task_label = linked_task_id[:12] if linked_task_id else "standalone"
                 table.add_row(
                     str(attempt.status), str(attempt.revision_number),
                     str(attempt.created_at), str(attempt.attempt_id)[:12],

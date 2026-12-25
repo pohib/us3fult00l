@@ -6144,6 +6144,7 @@ def test_tui_poc_execution_requires_acknowledgement_and_records_operator_result(
         return SimpleNamespace(
             attempt_id="attempt-000000000001", status="running", revision_number=1,
             created_at="2026-12-25T10:00:00Z", poc_id=record.poc_id,
+            task_id="task-000000000001",
         )
 
     def finish(attempt_id, **kwargs):
@@ -6163,6 +6164,7 @@ def test_tui_poc_execution_requires_acknowledgement_and_records_operator_result(
             SimpleNamespace(
                 attempt_id="attempt-000000000001", status="running",
                 revision_number=1, created_at="2026-12-25T10:00:00Z",
+                task_id="task-000000000001",
             )
         ],
         poc_execution_events_loader=lambda _id: [],
@@ -6180,6 +6182,7 @@ def test_tui_poc_execution_requires_acknowledgement_and_records_operator_result(
             assert attempts[0][1]["risk_acknowledged"] is True
             assert attempts[0][1]["acknowledgement_reason"] == "Approved in-scope diagnostic"
             assert "source was not executed" in app.notice
+            assert "Task task-00000000" in app.notice
             app.query_one("#poc-execution-summary", Input).value = "Expected state observed"
             app.query_one("#poc-execution-outcome", Select).value = "succeeded"
             app.query_one("#poc-execution-evidence", Input).value = "evidence-000000000001"

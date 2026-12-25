@@ -2185,6 +2185,7 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         record_poc_execution_result,
         start_poc_execution_attempt,
     )
+    from vre.storage import get_task
 
     try:
         engagement = WorkspaceContextService().restore().engagement
@@ -2205,10 +2206,18 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
     for index, poc in enumerate(pocs, start=1):
         attempts = list_poc_execution_attempts(poc.poc_id)
         running = sum(item.status == "running" for item in attempts)
+        task_states = {
+            task.status.value
+            for item in attempts
+            if item.task_id is not None
+            for task in [get_task(item.task_id)]
+            if task is not None
+        }
+        task_label = ", ".join(sorted(task_states)) if task_states else "standalone"
         print(
             f"  {index}. {poc.title} · {poc.poc_type} · "
             f"revision {poc.current_revision} · attempts {len(attempts)} "
-            f"({running} running)"
+            f"({running} running) · task {task_label}"
         )
 
     if action == "list":
@@ -2247,6 +2256,10 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
             print(f"Could not start PoC execution attempt: {exc}")
             return
         print(f"PoC attempt started: {attempt.attempt_id}")
+        if attempt.task_id:
+            linked_task = get_task(attempt.task_id)
+            task_status = linked_task.status.value if linked_task is not None else "unavailable"
+            print(f"Operator Task: {attempt.task_id} · {task_status} · not worker-dispatched")
         print(
             "APTT did not execute the source. Perform any authorized validation "
             "manually in the appropriate environment, then use 'poc result'."
@@ -2305,6 +2318,10 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
             f"PoC attempt {recorded.attempt_id}: {recorded.status} · "
             f"Evidence linked: {len(recorded.evidence_record_ids)}"
         )
+        if recorded.task_id:
+            linked_task = get_task(recorded.task_id)
+            task_status = linked_task.status.value if linked_task is not None else "unavailable"
+            print(f"Linked operator Task: {recorded.task_id} · {task_status}")
 
 
 def _guided_stage_plan(
