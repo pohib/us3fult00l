@@ -1451,6 +1451,8 @@ _STAGE_GUIDE_ENTRIES = {
     "poc_engineering": (
         ("poc context", "preview independent CVE/CWE context for a Finding."),
         ("poc", "create/list/show/revise/validate immutable PoC source revisions."),
+        ("poc start", "start an explicitly acknowledged operator-run attempt; APTT never executes source."),
+        ("poc result", "record an operator-reported outcome and attempt-bound Evidence."),
         ("task", "review completed Worker artifacts before accepting them as Evidence."),
         ("findings", "select and inspect the finding a PoC is intended to validate."),
         ("evidence", "record validation outcomes; static validation never executes PoC code."),
@@ -1569,6 +1571,9 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
         "tools": "Configure tool options/profiles, inspect status and preview effective arguments.",
         "operations configure": "Choose an operation and configure its Worker-backed tool profile.",
         "operations": "List Core operations; configure a selected operation's tool adapter.",
+        "poc": "List PoCs linked to the active Engagement and show the guided Workbench.",
+        "poc start": "Select a PoC, acknowledge risk and start an operator-mediated attempt.",
+        "poc result": "Select a running attempt and record its operator-reported outcome.",
         "guide": "Show stage-specific command families and their execution boundaries.",
         "plan": (
             "Select an operation, collect its inputs, evaluate prerequisites and save "
@@ -2166,6 +2171,139 @@ def _list_stage_activity(stage_id: str) -> None:
     with redirect_stdout(output):
         _list_stage_activity_plain(stage_id)
     _print_task_output(output.getvalue())
+
+
+def _guided_poc_workbench(session, *, action: str = "list") -> None:
+    """Guide PoC inspection and operator-mediated execution without UUID entry."""
+    from getpass import getuser
+
+    from vre.application.context import WorkspaceContextService
+    from vre.poc_engine import (
+        list_poc_execution_attempts,
+        list_pocs,
+        record_poc_execution_result,
+        start_poc_execution_attempt,
+    )
+
+    try:
+        engagement = WorkspaceContextService().restore().engagement
+    except (OSError, RuntimeError, TypeError, ValueError) as exc:
+        print(f"Could not load the active Engagement: {exc}")
+        return
+    if engagement is None:
+        print("Open a lifecycle stage with an active Engagement before using the PoC Workbench.")
+        return
+
+    pocs = list_pocs(engagement_id=engagement.engagement_id)
+    if not pocs:
+        print("No PoCs are linked to the active Engagement yet.")
+        print("Use 'poc create' to add a source revision, then 'poc validate'.")
+        return
+
+    print("POC WORKBENCH // ACTIVE ENGAGEMENT")
+    for index, poc in enumerate(pocs, start=1):
+        attempts = list_poc_execution_attempts(poc.poc_id)
+        running = sum(item.status == "running" for item in attempts)
+        print(
+            f"  {index}. {poc.title} · {poc.poc_type} · "
+            f"revision {poc.current_revision} · attempts {len(attempts)} "
+            f"({running} running)"
+        )
+
+    if action == "list":
+        print("Commands: poc start · poc result · poc show <poc_id>")
+        return
+
+    selection = session.prompt("Select PoC number (or 'q' to cancel): ").strip()
+    if selection.casefold() in {"q", "quit", "exit"}:
+        print("PoC action cancelled.")
+        return
+    if not selection.isdigit() or not 1 <= int(selection) <= len(pocs):
+        print("Select a valid PoC number.")
+        return
+    poc = pocs[int(selection) - 1]
+
+    if action == "start":
+        acknowledgement = session.prompt(
+            "Acknowledge execution risk? Type 'yes' to continue: "
+        ).strip().casefold()
+        if acknowledgement != "yes":
+            print("Risk was not acknowledged; no execution attempt was created.")
+            return
+        reason = session.prompt("Reason for this operator-run attempt: ").strip()
+        if not reason:
+            print("A non-empty risk acknowledgement reason is required.")
+            return
+        try:
+            attempt = start_poc_execution_attempt(
+                poc.poc_id,
+                actor=getuser(),
+                idempotency_key=str(uuid4()),
+                risk_acknowledged=True,
+                acknowledgement_reason=reason,
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(f"Could not start PoC execution attempt: {exc}")
+            return
+        print(f"PoC attempt started: {attempt.attempt_id}")
+        print(
+            "APTT did not execute the source. Perform any authorized validation "
+            "manually in the appropriate environment, then use 'poc result'."
+        )
+        return
+
+    if action == "result":
+        attempts = [
+            item for item in list_poc_execution_attempts(poc.poc_id)
+            if item.status == "running"
+        ]
+        if not attempts:
+            print("This PoC has no running execution attempts to finalize.")
+            return
+        for index, attempt in enumerate(attempts, start=1):
+            print(
+                f"  {index}. {attempt.attempt_id} · revision "
+                f"{attempt.revision_number} · started {attempt.created_at}"
+            )
+        selected = session.prompt("Select running attempt number (or 'q' to cancel): ").strip()
+        if selected.casefold() in {"q", "quit", "exit"}:
+            print("PoC result recording cancelled.")
+            return
+        if not selected.isdigit() or not 1 <= int(selected) <= len(attempts):
+            print("Select a valid execution attempt number.")
+            return
+        attempt = attempts[int(selected) - 1]
+        outcome = session.prompt(
+            "Outcome [succeeded/failed/inconclusive/cancelled]: "
+        ).strip().casefold()
+        if outcome not in {"succeeded", "failed", "inconclusive", "cancelled"}:
+            print("Invalid outcome; no result was recorded.")
+            return
+        summary = session.prompt("Operator result summary: ").strip()
+        if not summary:
+            print("A non-empty result summary is required.")
+            return
+        evidence_input = session.prompt(
+            "Evidence record IDs (comma-separated, optional): "
+        ).strip()
+        evidence_ids = [
+            item.strip() for item in evidence_input.split(",") if item.strip()
+        ]
+        try:
+            recorded = record_poc_execution_result(
+                attempt.attempt_id,
+                outcome=outcome,
+                summary=summary,
+                actor=getuser(),
+                evidence_record_ids=evidence_ids,
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(f"Could not record PoC execution result: {exc}")
+            return
+        print(
+            f"PoC attempt {recorded.attempt_id}: {recorded.status} · "
+            f"Evidence linked: {len(recorded.evidence_record_ids)}"
+        )
 
 
 def _guided_stage_plan(

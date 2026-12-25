@@ -747,6 +747,100 @@ def test_shell_stage_context_is_persisted_in_prompt_until_back(monkeypatch, tmp_
     assert ("class:context", "[host]") in prompts[2]
 
 
+def test_shell_guides_poc_start_without_manual_ids_or_source_execution(
+    monkeypatch, tmp_path, capsys
+):
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from vre.application import context
+    from vre.cli import shell as shell_module
+    from vre import poc_engine
+
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    poc = SimpleNamespace(
+        poc_id="poc-1", title="Diagnostic check", poc_type="diagnostic",
+        current_revision=2,
+    )
+    created = {}
+    prompts = iter(["1", "yes", "authorized validation in the lab"])
+
+    class FakeContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+
+    class FakeSession:
+        def prompt(self, *_args, **_kwargs):
+            return next(prompts)
+
+    def start(poc_id, **kwargs):
+        created.update(poc_id=poc_id, **kwargs)
+        return SimpleNamespace(attempt_id="attempt-1")
+
+    monkeypatch.setattr(context, "WorkspaceContextService", FakeContextService)
+    monkeypatch.setattr(poc_engine, "list_pocs", lambda **_kwargs: [poc])
+    monkeypatch.setattr(poc_engine, "list_poc_execution_attempts", lambda _id: [])
+    monkeypatch.setattr(poc_engine, "start_poc_execution_attempt", start)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+
+    shell_module._guided_poc_workbench(FakeSession(), action="start")
+
+    output = capsys.readouterr().out
+    assert created["poc_id"] == "poc-1"
+    assert created["risk_acknowledged"] is True
+    assert created["acknowledgement_reason"] == "authorized validation in the lab"
+    assert len(created["idempotency_key"]) == 36
+    assert "did not execute the source" in output
+
+
+def test_shell_guides_poc_result_for_running_attempt(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    from vre.application import context
+    from vre.cli import shell as shell_module
+    from vre import poc_engine
+
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    poc = SimpleNamespace(
+        poc_id="poc-1", title="Diagnostic check", poc_type="diagnostic",
+        current_revision=2,
+    )
+    attempt = SimpleNamespace(
+        attempt_id="attempt-1", status="running", revision_number=2,
+        created_at="2026-12-25T10:00:00Z",
+    )
+    prompts = iter(["1", "1", "succeeded", "Observed expected behavior", ""])
+    recorded = {}
+
+    class FakeContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+
+    class FakeSession:
+        def prompt(self, *_args, **_kwargs):
+            return next(prompts)
+
+    def finish(attempt_id, **kwargs):
+        recorded.update(attempt_id=attempt_id, **kwargs)
+        return SimpleNamespace(
+            attempt_id=attempt_id, status=kwargs["outcome"],
+            evidence_record_ids=[],
+        )
+
+    monkeypatch.setattr(context, "WorkspaceContextService", FakeContextService)
+    monkeypatch.setattr(poc_engine, "list_pocs", lambda **_kwargs: [poc])
+    monkeypatch.setattr(poc_engine, "list_poc_execution_attempts", lambda _id: [attempt])
+    monkeypatch.setattr(poc_engine, "record_poc_execution_result", finish)
+
+    shell_module._guided_poc_workbench(FakeSession(), action="result")
+
+    assert recorded["attempt_id"] == "attempt-1"
+    assert recorded["outcome"] == "succeeded"
+    assert recorded["summary"] == "Observed expected behavior"
+    assert recorded["evidence_record_ids"] == []
+    assert "succeeded" in capsys.readouterr().out
+
+
 def test_stage_help_lists_context_commands_and_registered_operations(monkeypatch, capsys):
     from vre.cli import shell as shell_module
     from vre.core import operations
