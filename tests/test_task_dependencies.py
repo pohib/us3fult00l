@@ -297,7 +297,10 @@ def test_worker_claim_waits_for_dependency_graph_mutation_commit() -> None:
         finished.set()
 
     with _connect() as connection:
-        connection.execute("SELECT pg_advisory_xact_lock(?)", (728194631,))
+        connection.execute(
+            "SELECT task_id FROM tasks WHERE task_id = ? FOR UPDATE",
+            (dependent.task_id,),
+        )
         thread = threading.Thread(target=claim, daemon=True)
         thread.start()
         assert started.wait(2)
