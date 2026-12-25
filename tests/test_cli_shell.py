@@ -752,9 +752,9 @@ def test_shell_guides_poc_start_without_manual_ids_or_source_execution(
 ):
     from types import SimpleNamespace
 
+    from vre import poc_engine
     from vre.application import context
     from vre.cli import shell as shell_module
-    from vre import poc_engine
 
     engagement = SimpleNamespace(engagement_id="engagement-1")
     poc = SimpleNamespace(

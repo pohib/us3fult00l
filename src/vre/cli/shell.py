@@ -1451,7 +1451,8 @@ _STAGE_GUIDE_ENTRIES = {
     "poc_engineering": (
         ("poc context", "preview independent CVE/CWE context for a Finding."),
         ("poc", "create/list/show/revise/validate immutable PoC source revisions."),
-        ("poc start", "start an explicitly acknowledged operator-run attempt; APTT never executes source."),
+        ("poc start", "start an explicitly acknowledged operator-run attempt; "
+         "APTT never executes source."),
         ("poc result", "record an operator-reported outcome and attempt-bound Evidence."),
         ("task", "review completed Worker artifacts before accepting them as Evidence."),
         ("findings", "select and inspect the finding a PoC is intended to validate."),
