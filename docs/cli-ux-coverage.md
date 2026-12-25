@@ -1,6 +1,6 @@
 # CLI UX feature coverage inventory
 
-Snapshot: 2026-12-20 (database-backed stage progress, Campaign Discovery integration, CLI/Shell/TUI parity)  
+Snapshot: 2026-12-25 (standalone Stage Hub entry, persisted Shell navigation, guided PoC Workbench)  
 Audited source: `src/vre/main.py`, `src/vre/cli/shell.py`, `src/vre/cli/tui.py`, `src/vre/core/operation_feedback.py`, `src/vre/worker.py`, and the CLI/TUI regression tests on `main`.
 
 ## Audit method
@@ -24,7 +24,7 @@ The explicit CLI declares **25 top-level command families and 95 nested subcomma
 | `stages` | `list`, `open`, `progress`, `history`, `start`, `complete`, `skip` | Guided Stage Hub: all twelve lifecycle areas, explicit progress transitions, durable per-Engagement status/history, and JSON output; stage selection is restored from PostgreSQL across clients |
 | `context` | `show`, `use`, `clear` | Guided: current context display, searchable Project and Engagement selection, Project-only selection, and clear; uses the shared `WorkspaceContextService.select` validation and persistence path |
 | `campaign` | `start`, `open`, `list` | Guided CLI Shell and TUI campaign setup/resume; active stage and per-stage progress are shared through PostgreSQL and visible in Campaign Discovery. `start` creates/reuses a Project then creates an Engagement; `open` resumes by exact name or interactive selection; `list` shows active campaigns. Scope policies and decisions remain operator-facing audit metadata, not execution gates. |
-| `poc` | `create`, `list`, `show`, `revise`, `validate`, `start`, `result` | Guided PoC Engine workspace for user-authored/imported metadata, immutable revisions, static validation, explicit risk acknowledgement, operator-reported execution attempts/results and attempt-bound Evidence. Starting an attempt never executes source code. |
+| `poc` | `create`, `list`, `show`, `revise`, `validate`, `start`, `result` | CLI Shell adds a guided PoC Workbench inside PoC-related stages: numbered PoC selection, explicit risk acknowledgement and reason, generated idempotency key, selection of a running attempt, outcome/summary capture and optional Evidence IDs. Direct CLI commands remain available. Starting an attempt never executes source code. |
 | `recon` | `start` | Explicit legacy reconnaissance workflow queues the registered Subfinder and optional HTTPX tasks; new stage navigation uses the common Planner/Task lifecycle. |
 | `manual` | optional stage ID | Read-only operator workflow in CLI Shell: choose or reuse the active Campaign/standalone Engagement, select a stage and operation, prepare the adapter's exact command, show current Scope/Unscoped, assessment profile, and Stealth Strategy, and never start a process. `manual submit` accepts stdout by file or paste plus optional stderr; the shared assessment importer persists the report, stderr provenance, asset/finding Evidence records, and next-step recommendations. TUI provides the same flow from Core Planner via `Preview manual command` and `Import operator output`. |
 | `projects` | `create`, `list`, `show`, `set-status` | Guided: create, list, select, details, archive with confirmation and active-context cleanup |
@@ -178,7 +178,7 @@ The Textual workspace now exposes an **Assessment Stages** view from the sidebar
 | Engagement Setup | Engagements | Project/Engagement creation and campaign settings are partially implemented. |
 | External Reconnaissance | Analyze | `network.service_inventory`, `web.endpoint_inventory`, `source.sbom_import`; import/analysis coverage is broader than executable discovery. |
 | Vulnerability Research | Findings | `source.dependency_review`, `source.code_review`; CVE and selected advisory research exist, while complete CWE-first coverage remains open. |
-| PoC Engineering | PoC Workbench | Typed diagnostic/exploit/written identities, immutable SHA-256 revisions, static validation, acknowledged execution attempts, append-only result history, and attempt-bound Evidence are available through Core/API/CLI/TUI. Source retrieval, generation, runtime validation, sandboxed execution and automatic Task/Worker dispatch remain open. |
+| PoC Engineering | PoC Workbench | Typed diagnostic/exploit/written identities, immutable SHA-256 revisions, static validation, acknowledged execution attempts, append-only result history, and attempt-bound Evidence are available through Core/API/CLI/TUI. CLI Shell supports guided attempt start/result recording without UUID entry. Source retrieval, generation, runtime validation, sandboxed execution and automatic Task/Worker dispatch remain open. |
 | Initial Access | Tasks | Generic Task Manager only; exploit execution adapters and confirmed Access Context lifecycle are not implemented. |
 | Internal Reconnaissance | Container & Kubernetes | Kubernetes inventory/audit imports and selected RBAC/workload analyses are registered; general session-bound discovery remains open. |
 | Privilege Escalation Research | Container & Kubernetes | `kubernetes.rbac_path_review`; general host privilege-escalation workflows remain open. |
@@ -211,6 +211,10 @@ Regression coverage verifies the twelve rows, operation availability for reconna
 
 The Textual workspace now exposes the engagement-scoped Attack Graph projection with separate node, edge, and path tables. Operators can search across graph labels and filter edges by evidence state and paths by evaluator state without changing the underlying projection. Selecting an edge or path opens its provenance, evidence IDs, impact state, and evaluator blockers. The workspace remains read-only: it does not create evidence or infer a confirmed path from inventory.
 
+
+## Guided PoC Workbench in CLI Shell
+
+Inside a PoC-related stage, bare `poc` or `poc list` shows Engagement-linked PoCs with type, current revision, attempt count and running-attempt count. `poc start` selects a PoC by number, requires the operator to type an explicit risk acknowledgement and provide a reason, and generates the idempotency key internally. `poc result` selects a PoC and one of its running attempts, then captures the operator-reported outcome, summary and optional Evidence record IDs. The source is never executed by the Shell; the operator remains responsible for any authorized manual validation. Direct `aptt poc ...` commands remain available for scripting and non-interactive workflows.
 
 ## Stage context, planning, and execution semantics
 
