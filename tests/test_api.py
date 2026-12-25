@@ -5718,8 +5718,6 @@ def test_task_retry_api_requires_review_acknowledgement_and_reason() -> None:
 def test_operation_plan_dag_api_is_engagement_scoped_and_uses_immutable_plans(
     monkeypatch,
 ) -> None:
-    from vre.api import app as api_module
-    from vre.core.planner import build_core_operation_plan_dag
 
     project = client.post("/v1/projects", json={"name": "DAG API project"}).json()
     engagement = client.post(

@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from vre.core.assets import AssetConfidence, AssetType
 from vre.core.findings import FindingStatus
