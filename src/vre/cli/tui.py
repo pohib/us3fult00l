@@ -5513,14 +5513,12 @@ class OperatorWorkspaceApp(App[None]):
             if item["stage_id"] == self.selected_assessment_stage_id
         )
         view = str(stage["workspace"])
-        # Every independently entered assessment stage (except setup itself)
-        # resolves the same persistent standalone/active context. In particular,
-        # Analyze and PoC must not be context-free side doors: their imports,
-        # findings and PoC revisions need the same provenance boundary as the
-        # other stage workspaces.
-        if stage["stage_id"] != "engagement_setup":
-            if not self._prepare_standalone_stage_context(stage):
-                return
+        # Every independently entered stage, including Engagement Setup,
+        # resolves the same persistent standalone/active context. Setup is a
+        # first-class entry point, not a prerequisite wizard that requires the
+        # operator to create a campaign manually before opening the workspace.
+        if not self._prepare_standalone_stage_context(stage):
+            return
         if view == "poc":
             self.action_show_poc()
             return

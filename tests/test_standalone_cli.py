@@ -47,34 +47,54 @@ def test_cli_stages_list_supports_json_output():
 
 
  
-def test_cli_engagement_setup_stage_does_not_create_standalone_assessment(
+def test_cli_engagement_setup_stage_prepares_standalone_workspace(
     monkeypatch, capsys
 ):
+    from types import SimpleNamespace
+
     from vre.application import context, standalone
     from vre.main import run
+
+    project = SimpleNamespace(name="Standalone Assessments", project_id="project-1")
+    engagement = SimpleNamespace(
+        name="Standalone · Engagement Setup",
+        engagement_id="engagement-1",
+        active_stage_id=None,
+        status="active",
+        assessment_profile="black_box",
+        operating_mode="manual",
+        execution_impact_profile="low_impact",
+        scope_mode="unscoped",
+    )
 
     class ContextService:
         def restore(self):
             return SimpleNamespace(project=None, engagement=None)
 
-    def unexpected_standalone_creation(*_args, **_kwargs):
-        raise AssertionError("Engagement Setup must not create a standalone assessment")
+        def select_stage(self, stage_id):
+            assert stage_id == "engagement_setup"
+            return SimpleNamespace(engagement=engagement)
+
+    calls = []
+
+    def prepare(stage_id, **kwargs):
+        calls.append((stage_id, kwargs))
+        return SimpleNamespace(project=project, engagement=engagement)
 
     monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
     monkeypatch.setattr(
-        standalone,
-        "prepare_standalone_assessment_context",
-        unexpected_standalone_creation,
+        standalone, "prepare_standalone_assessment_context", prepare
     )
 
     run(["stages", "open", "engagement_setup", "--json"])
 
     result = json.loads(capsys.readouterr().out)
     assert result["stage_id"] == "engagement_setup"
-    assert result["project"] is None
-    assert result["engagement"] is None
-    assert result["engagement_id"] is None
-    assert "aptt campaign start" in result["notice"]
+    assert result["project"] == project.name
+    assert result["engagement"] == engagement.name
+    assert result["engagement_id"] == engagement.engagement_id
+    assert calls[0][0] == "engagement_setup"
+    assert "Campaigns remain optional" in result["notice"]
 
 
 def test_cli_operations_list_can_filter_by_any_stage():
