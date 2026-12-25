@@ -1,4 +1,4 @@
-> **Current audit:** this file is a chronological implementation log and contains historical snapshots. The latest source-level status is maintained in [docs/current-state-audit.md](current-state-audit.md), audited against `main` at `d33458285d4d5a445f417dc23012faa68d371d67` on 2026-12-24. CI run [51467052334](https://github.com/pohib/us3fult00l/actions/runs/51467052334) passed for that source base; it includes 1,837 tests, Ruff, PostgreSQL migrations, Windows installer, fuzz smoke, non-root images, and Worker TCP/UDP scan validation. Do not treat older “latest CI”, readiness, or implementation statements below as current without checking the current-state audit.
+> **Current audit:** this file is a chronological implementation log and contains historical snapshots. The latest source-level status is maintained in [docs/current-state-audit.md](current-state-audit.md), audited against `main` at `c8984f72c74080864c27cba2e188d75ad2a5e8f3` on 2026-12-26. CI run [51836269398](https://github.com/pohib/us3fult00l/actions/runs/51836269398) is the verification run for that base; check its current conclusion before treating it as passed. Do not treat older “latest CI”, readiness, or implementation statements below as current without checking the current-state audit.
 
 
 ## Current intelligence and M7 audit — 2026-12-19
@@ -1994,3 +1994,12 @@ The deduplicated candidate projection is appended to the Task event history unde
 Added a deferred operator Task for Finding-linked PoCs, bound to the immutable PoC revision, source SHA-256 and static validation. Success, inconclusive, failure and cancellation reconcile the Attempt and Task through a guarded, idempotent transition; generic Task lifecycle actions cannot bypass that binding. Engagement-scoped idempotency prevents cross-PoC key collisions and orphan Tasks. Evidence retains exact Attempt/Task provenance, and PoC events appear in Engagement Activity. CLI Shell, TUI and API expose the same workflow; no source code is executed and the Worker does not dispatch `poc_operator`.
 
 Verification: CI run [51830414857](https://github.com/pohib/us3fult00l/actions/runs/51830414857) passed with 1,876 tests, Ruff, PostgreSQL schema, Windows installer, fuzz-smoke, non-root CLI/Worker container builds and TCP/UDP scan validation.
+
+
+## 2026-12-26 — Diagnostic generation and CVE/CWE context assessment
+
+Implemented deterministic HTTP status, response-header and bounded body-marker diagnostic source generation. The API persists generated source as immutable revisions with SHA-256, generator version, template parameters, validation contract and structured usage guide. Generation makes no network requests and never executes source. The generated script performs one operator-invoked GET, rejects credentials and redirects, uses default TLS verification and caps response reads at 64 KiB.
+
+Added an API generation-context assessment that preserves independent CVE/CWE tracks, reports unresolved identifiers and required evidence review, and explicitly avoids inferring product versions, platform, prerequisites or exploitability. Exposed the generation flow through the regular CLI, CLI Shell and TUI.
+
+Verification is tracked in CI run [51836269398](https://github.com/pohib/us3fult00l/actions/runs/51836269398). This slice does not implement vulnerability-specific source generation, exploit generation, public PoC source retrieval, runtime validation or sandboxed execution.

@@ -1,6 +1,6 @@
 # PoC Engine specification
 
-**Status (2026-12-25):** PoC identity creation, immutable content-addressed source revisions, append-only revision-bound static validation records, independent CVE/CWE context resolution, generated-PoC contract checks, typed diagnostic/exploit/written definitions, acknowledged execution-attempt records, append-only result/event history, attempt-bound Evidence links, finding-linked deferred operator Tasks, attempt-bound Task completion/failure/cancellation, Engagement Activity Timeline events, API operations, CLI Shell workflows, standalone CLI lifecycle commands, and TUI operator controls are implemented. Execution is still operator-performed: the CLI and TUI do not execute PoC source code, and Worker dispatch, sandboxed runtime execution, and runtime result verification remain unimplemented.
+**Status (2026-12-26):** In addition to PoC identities, immutable content-addressed revisions, static validation, independent CVE/CWE context, typed diagnostic/exploit/written definitions, acknowledged attempts, attempt-bound Evidence, deferred operator Tasks and Activity Timeline events, APTT now provides deterministic HTTP diagnostic source generation (status/header/body-marker), revision-bound usage guides, an API generation-context assessment and matching CLI, CLI Shell and TUI workflows. Generation performs no network access; execution remains operator-performed. Vulnerability-specific generation, exploit generation, source retrieval/review, runtime validation, Worker dispatch and sandboxed execution remain unimplemented.
 
 ## Purpose
 
@@ -137,3 +137,17 @@ Research supplies vulnerability context; Evidence Resolver supplies trusted targ
 The repository contains a typed PoC identity/revision store, non-executing static validation, revision-bound validation records, acknowledged execution-attempt records, append-only result/event history, attempt-bound Evidence linkage, and a deferred operator Task lifecycle for Finding-linked PoCs with known targets. CLI Shell, TUI and API expose the same start/result workflow; standalone CLI commands remain available. Activity Timeline includes PoC start/result events and their Task lineage. Success, failure and cancellation finalize the linked Task only through the PoC Engine; retries are idempotent and generic Task lifecycle actions cannot bypass the Attempt binding. These controls record operator-reported outcomes and never execute source code. Source retrieval/review, applicability analysis, exploit generation, dependency/runtime validation, bounded repair, CVSS workflow, Worker dispatch, sandboxed runtime execution, and runtime result verification remain future work. A deterministic HTTP diagnostic generator now supports status, response-header and bounded body-marker checks through the API. It creates immutable generated_diagnostic revisions, validation contracts and a structured usage guide without making network requests; generated source performs one operator-invoked GET, rejects credentials and redirects, caps response reads at 64 KiB, and never executes inside APTT. The static validator parses supported source syntax and flags selected risky patterns; it does not prove safety, applicability, or exploitability.
 
 Acceptance requires immutable revisions, provenance/license handling, CVE/CWE separation, direct exploit-generation requests, CIA warning acknowledgement, bounded repair, result-state separation, policy revalidation, secret redaction and report lineage.
+
+
+Example deterministic diagnostic generation:
+
+```bash
+aptt poc generate-diagnostic --template http_status \
+  --title "HTTP status diagnostic" \
+  --purpose "Check the documented response status" \
+  --expected-status 204 --author operator --json
+
+aptt poc context --engagement-id "$ENGAGEMENT_ID" --finding-id "$FINDING_ID" --json
+```
+
+The generated record contains source, SHA-256, generator/template provenance, a diagnostic validation contract, a usage guide and independently resolved CVE/CWE context. The API equivalents are `POST /v1/pocs/generate/diagnostic` and `POST /v1/pocs/context`.

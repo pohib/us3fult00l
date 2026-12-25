@@ -168,16 +168,28 @@ if __name__ == "__main__":
         ),
         "troubleshooting": [
             "signal=error: check DNS, connectivity, TLS trust and the configured timeout.",
-            "signal=not_matched: inspect the observed status/response and verify the selected marker.",
+            (
+                "signal=not_matched: inspect the observed status/response "
+                "and verify the selected marker."
+            ),
             "HTTP 3xx is reported without following the redirect.",
         ],
         "limitations": [
-            "One unauthenticated GET only; no cookies, credentials, request body or custom headers.",
+            (
+                "One unauthenticated GET only; no cookies, credentials, request body "
+                "or custom headers."
+            ),
             "At most 65536 response bytes are inspected.",
-            "A matching response is a diagnostic signal, not proof of vulnerability or exploitability.",
+            (
+                "A matching response is a diagnostic signal, not proof of vulnerability "
+                "or exploitability."
+            ),
             "GET is not guaranteed to be side-effect-free on every application.",
         ],
-        "cleanup": "No cleanup operation is implemented; terminate the process after the single request.",
+        "cleanup": (
+            "No cleanup operation is implemented; terminate the process after "
+            "the single request."
+        ),
     }
     return {
         "source_code": source,

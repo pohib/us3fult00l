@@ -1,10 +1,10 @@
 # APTT current-state audit
 
-**Audit date:** 2026-12-25  
+**Audit date:** 2026-12-26  
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
-**Source audit base:** `702a623c34089c9431d03fbb1bd9451f2aa7ddd8`  
-**CI:** run [51830414857](https://github.com/pohib/us3fult00l/actions/runs/51830414857) passed for source base `702a623c34089c9431d03fbb1bd9451f2aa7ddd8`: Ruff, 1,876 tests, PostgreSQL schema, Windows installer, fuzz-smoke, non-root Python 3.15 image, checksum-verified CLI image, non-root Worker image, and TCP/UDP scan validation. GUI build jobs remain intentionally skipped.
+**Source audit base:** `c8984f72c74080864c27cba2e188d75ad2a5e8f3`  
+**CI:** run [51836269398](https://github.com/pohib/us3fult00l/actions/runs/51836269398) is the verification run for source base `c8984f72c74080864c27cba2e188d75ad2a5e8f3`; its full quality, PostgreSQL, installer and fuzz jobs are being checked. The previous fully successful baseline remains run [51831776776](https://github.com/pohib/us3fult00l/actions/runs/51831776776) for `fa8965087619fd45ec136ab050de385077e89bd4`. GUI build jobs remain intentionally skipped.
 
 The roadmap remains authoritative for milestone scope, acceptance criteria and delivery order. This document reports implementation evidence and must not redefine milestone gates.
 
@@ -140,4 +140,14 @@ Validation for source base `d33458285d4d5a445f417dc23012faa68d371d67`: 1,837 tes
 - Result retries reconcile a Task left awaiting operator after an earlier partial transition; Evidence remains bound to the exact Attempt and linked Task. Idempotency keys are engagement-scoped and conflicting PoC requests cannot create orphan operator Tasks.
 - API, CLI Shell and TUI expose the same lifecycle. The TUI no longer accepts a manually pasted Task ID. Engagement Activity includes PoC start/result events with revision, validation, source hash and Task provenance.
 - CI run 51830414857 passed: 1,876 tests, Ruff, PostgreSQL schema, Windows installer, fuzz-smoke, non-root CLI/Worker container builds and TCP/UDP scan validation.
-- Remaining PoC work is substantial: public source retrieval/review, applicability analysis, diagnostic/exploit generation, dependency/runtime validation, bounded repair, CVSS workflow and sandboxed source execution are not implemented.
+- Remaining PoC work is substantial: public source retrieval/review, vulnerability-specific diagnostic generation, exploit generation, dependency/runtime validation, bounded repair, CVSS workflow and sandboxed source execution are not implemented. A deterministic HTTP diagnostic generator now covers status, header and bounded body-marker checks across API, CLI, CLI Shell and TUI; it persists immutable generated source, contract, provenance and usage guide without executing or contacting a target.
+
+
+## 2026-12-26 — Diagnostic generation and context assessment
+
+- Added deterministic HTTP status, response-header and bounded body-marker diagnostic source templates. Generation performs no DNS lookup, network request or source execution.
+- Persisted generated source as immutable `generated_diagnostic` revisions with SHA-256, generator/version/template parameters, diagnostic validation contract and structured usage guide.
+- Added `POST /v1/pocs/generate/diagnostic` and `POST /v1/pocs/context`. The latter keeps CVE and CWE independent, reports unresolved identifiers and required evidence review, and explicitly lists facts that must not be inferred.
+- Added `aptt poc generate-diagnostic`; CLI Shell inherits the shared parser command; TUI exposes the templates and places generated source/contract/guide into the review editor.
+- Tests cover deterministic output, input bounds, source syntax parsing, API persistence, context separation, CLI dispatch and TUI generation.
+- The full vulnerability-specific generator, exploit generator, source retrieval/review, runtime validation, Worker execution and sandbox remain open. No weighted readiness increase is recorded until CI and the wider acceptance criteria are verified.
