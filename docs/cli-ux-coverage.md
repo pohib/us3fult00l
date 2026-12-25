@@ -24,7 +24,7 @@ The explicit CLI declares **25 top-level command families and 95 nested subcomma
 | `stages` | `list`, `open`, `progress`, `history`, `start`, `complete`, `skip` | Guided Stage Hub: all twelve lifecycle areas, explicit progress transitions, durable per-Engagement status/history, and JSON output; stage selection is restored from PostgreSQL across clients |
 | `context` | `show`, `use`, `clear` | Guided: current context display, searchable Project and Engagement selection, Project-only selection, and clear; uses the shared `WorkspaceContextService.select` validation and persistence path |
 | `campaign` | `start`, `open`, `list` | Guided CLI Shell and TUI campaign setup/resume; active stage and per-stage progress are shared through PostgreSQL and visible in Campaign Discovery. `start` creates/reuses a Project then creates an Engagement; `open` resumes by exact name or interactive selection; `list` shows active campaigns. Scope policies and decisions remain operator-facing audit metadata, not execution gates. |
-| `poc` | `create`, `list`, `show`, `revise`, `validate` | Guided PoC Engine workspace for user-authored/imported PoC metadata, immutable revisions and static validation; no automatic source execution. |
+| `poc` | `create`, `list`, `show`, `revise`, `validate`, `start`, `result` | Guided PoC Engine workspace for user-authored/imported metadata, immutable revisions, static validation, explicit risk acknowledgement, operator-reported execution attempts/results and attempt-bound Evidence. Starting an attempt never executes source code. |
 | `recon` | `start` | Explicit legacy reconnaissance workflow queues the registered Subfinder and optional HTTPX tasks; new stage navigation uses the common Planner/Task lifecycle. |
 | `manual` | optional stage ID | Read-only operator workflow in CLI Shell: choose or reuse the active Campaign/standalone Engagement, select a stage and operation, prepare the adapter's exact command, show current Scope/Unscoped, assessment profile, and Stealth Strategy, and never start a process. `manual submit` accepts stdout by file or paste plus optional stderr; the shared assessment importer persists the report, stderr provenance, asset/finding Evidence records, and next-step recommendations. TUI provides the same flow from Core Planner via `Preview manual command` and `Import operator output`. |
 | `projects` | `create`, `list`, `show`, `set-status` | Guided: create, list, select, details, archive with confirmation and active-context cleanup |
@@ -178,7 +178,7 @@ The Textual workspace now exposes an **Assessment Stages** view from the sidebar
 | Engagement Setup | Engagements | Project/Engagement creation and campaign settings are partially implemented. |
 | External Reconnaissance | Analyze | `network.service_inventory`, `web.endpoint_inventory`, `source.sbom_import`; import/analysis coverage is broader than executable discovery. |
 | Vulnerability Research | Findings | `source.dependency_review`, `source.code_review`; CVE and selected advisory research exist, while complete CWE-first coverage remains open. |
-| PoC Engineering | PoC Workbench | User-authored PoC identities, immutable SHA-256 revisions, and non-executing static validation are available through Core/API/CLI/TUI; public-source review, generation, runtime validation, repair, and execution/result lineage remain open. |
+| PoC Engineering | PoC Workbench | Typed diagnostic/exploit/written identities, immutable SHA-256 revisions, static validation, acknowledged execution attempts, append-only result history, and attempt-bound Evidence are available through Core/API/CLI/TUI. Source retrieval, generation, runtime validation, sandboxed execution and automatic Task/Worker dispatch remain open. |
 | Initial Access | Tasks | Generic Task Manager only; exploit execution adapters and confirmed Access Context lifecycle are not implemented. |
 | Internal Reconnaissance | Container & Kubernetes | Kubernetes inventory/audit imports and selected RBAC/workload analyses are registered; general session-bound discovery remains open. |
 | Privilege Escalation Research | Container & Kubernetes | `kubernetes.rbac_path_review`; general host privilege-escalation workflows remain open. |
@@ -195,14 +195,16 @@ For a stage without a registered operation, the navigator disables the Planner a
 Regression coverage verifies the twelve rows, operation availability for reconnaissance, the explicit PoC Engine gap, routing to the Analyze workspace, and the active-Engagement guard before planning.
 
 
-## PoC Engine vertical slice (2026-12-10)
+## PoC Engine vertical slice (2026-12-25)
 
 | Capability | CLI | TUI | Core/API | Current boundary |
 |---|---|---|---|---|
 | Create and list PoC definitions | Yes | Yes | Yes | User-authored/imported metadata; no remote discovery |
 | Immutable source revisions | Yes | Yes | Yes | Append-only revision snapshots with SHA-256 |
-| Static validation history | Yes | Yes | Yes | Metadata, Python syntax and heuristic source indicators; no execution |
-| Runtime validation and exploit dispatch | No | No | No | Must use an isolated validator and the Scope/Task/Worker policy path |
+| Static validation history | Yes | Yes | Yes | Metadata, supported syntax parsing and heuristic source indicators; no execution |
+| Acknowledged execution attempts | Yes | Yes | Yes | Explicit risk acknowledgement, immutable revision/validation binding and idempotent attempt creation; operator performs execution outside APTT |
+| Result and Evidence history | Yes | Yes | Yes | Append-only outcomes/events; Evidence must use `poc_execution` and identify the exact attempt; Task lineage is checked when supplied |
+| Runtime validation and automated dispatch | No | No | No | Sandboxed runtime adapter and Task/Worker policy integration remain future work |
 
 
 ## Attack Graph TUI workspace and filters

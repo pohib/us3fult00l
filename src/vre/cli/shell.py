@@ -237,6 +237,7 @@ class _TaskAwareCompleter(Completer):
         ("paths", "show"): "claim",
         ("paths", "evaluate"): "claim",
         ("poc", "show"): "poc",
+        ("poc", "start"): "poc",
         ("poc", "revise"): "poc",
         ("poc", "validate"): "poc",
         ("operations", "configure"): "operation",

@@ -6159,6 +6159,8 @@ def test_tui_poc_execution_requires_acknowledgement_and_records_operator_result(
             app.query_one("#poc-execution-summary", Input).value = "Expected state observed"
             app.query_one("#poc-execution-outcome", Select).value = "succeeded"
             app.query_one("#poc-execution-evidence", Input).value = "evidence-000000000001"
+            app._select_poc_execution_attempt("attempt-000000000001")
+            assert app.selected_poc_execution_attempt_id == "attempt-000000000001"
             app._record_selected_poc_execution_result()
             assert events[0][0] == "attempt-000000000001"
             assert events[0][1]["evidence_record_ids"] == ["evidence-000000000001"]
