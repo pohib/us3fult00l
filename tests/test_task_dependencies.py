@@ -7,6 +7,7 @@ import pytest
 
 from vre.core.tasks import TaskAction
 from vre.storage import (
+    _connect,
     add_task_dependencies,
     claim_next_task,
     create_engagement,
@@ -15,7 +16,6 @@ from vre.storage import (
     get_engagement_task_dependency_graph,
     list_task_dependencies,
     transition_task_record,
-    _connect,
 )
 
 
