@@ -4369,8 +4369,9 @@ def add_task_dependencies(
                 raise ValueError("Task dependency would create a cycle.")
         for prerequisite_id in normalized_ids:
             connection.execute(
-                "INSERT INTO task_dependencies (task_id, depends_on_task_id, created_by, created_at) "
-                "VALUES (?, ?, ?, ?)",
+                "INSERT INTO task_dependencies ("
+                "task_id, depends_on_task_id, created_by, created_at"
+                ") VALUES (?, ?, ?, ?)",
                 (task_id, prerequisite_id, normalized_actor, now.isoformat()),
             )
         connection.execute(
