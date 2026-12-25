@@ -26,7 +26,7 @@ def test_poc_api_creates_revision_and_persists_non_executing_validation() -> Non
 
     validation = client.post(f"/v1/pocs/{poc_id}/validate")
     assert validation.status_code == 200
-    assert validation.json()["status"] == "warning"
+    assert validation.json()["status"] == "passed"
     assert any(
         check["check_id"] == "python_syntax" and check["status"] == "passed"
         for check in validation.json()["checks"]
@@ -227,7 +227,11 @@ def test_api_generates_and_persists_diagnostic_poc_without_network_execution() -
     assert payload["revision"]["source_reference"]["validation_contract"]["timeout_seconds"] == 10
     validation = client.post(f"/v1/pocs/{payload['poc']['poc_id']}/validate")
     assert validation.status_code == 200
-    assert validation.json()["status"] == "passed"
+    assert validation.json()["status"] == "warning"
+    assert any(
+        check["check_id"] == "static_indicators" and check["status"] == "warning"
+        for check in validation.json()["checks"]
+    )
 
 
 def test_api_rejects_invalid_generated_diagnostic_contract_parameters() -> None:

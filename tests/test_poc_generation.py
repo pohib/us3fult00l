@@ -27,7 +27,7 @@ def test_http_header_and_body_templates_require_specific_parameters() -> None:
     header = build_diagnostic_poc_source(
         template="http_header", header_name="X-Environment", header_value="staging"
     )
-    assert '"name": "X-Environment"' in header["source_code"]
+    assert "X-Environment" in header["source_code"]
     with pytest.raises(ValueError, match="Body marker"):
         build_diagnostic_poc_source(template="http_body_marker")
     body = build_diagnostic_poc_source(

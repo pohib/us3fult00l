@@ -6571,6 +6571,9 @@ def test_tui_generates_diagnostic_source_into_immutable_poc_editor(tmp_path) -> 
             app.query_one("#poc-generation-header-value", Input).value = "staging"
             app.query_one("#poc-name", Input).value = "Header diagnostic"
             app.query_one("#poc-purpose", Input).value = "Check the environment response header."
+            generate_button = app.query_one("#poc-generate-diagnostic", Button)
+            generate_button.scroll_visible()
+            await pilot.pause()
             await pilot.click("#poc-generate-diagnostic")
             assert app.query_one("#poc-origin", Select).value == "generated_diagnostic"
             assert app.query_one("#poc-language", Select).value == "python"
