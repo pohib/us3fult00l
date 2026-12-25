@@ -817,6 +817,51 @@ def test_shell_back_returns_to_global_command_context(monkeypatch, tmp_path):
     ]
 
 
+def test_shell_back_persists_stage_clear_for_active_engagement(
+    monkeypatch, tmp_path
+):
+    from types import SimpleNamespace
+
+    from vre.application import context
+    from vre.cli import shell as shell_module
+
+    commands = iter(["stage open external_reconnaissance", "back", "exit"])
+    prompts = []
+    stage_updates = []
+    state = {"stage_id": None}
+
+    class FakeContextService:
+        def restore(self):
+            return SimpleNamespace(
+                engagement=SimpleNamespace(status="active"),
+                context=SimpleNamespace(stage_id=state["stage_id"]),
+            )
+
+        def select_stage(self, stage_id):
+            stage_updates.append(stage_id)
+            state["stage_id"] = stage_id
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, prompt_parts, **_kwargs):
+            prompts.append(prompt_parts)
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr(context, "WorkspaceContextService", FakeContextService)
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+
+    shell_module.run_shell(_build_parser(), lambda _arguments: None)
+
+    assert stage_updates == ["external_reconnaissance", None]
+    assert state["stage_id"] is None
+    assert ("class:context", "[host]") in prompts[2]
+
+
 def test_shell_stage_open_without_stage_lists_available_stages(monkeypatch, tmp_path):
     from vre.cli import shell as shell_module
 
