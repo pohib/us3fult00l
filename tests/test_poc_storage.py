@@ -255,8 +255,9 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
                 actor="poc-operator",
                 evidence_record_ids=[invalid_evidence.record_id],
             )
-    assert list_poc_execution_attempts(poc.poc_id)[-1].status == "running"
-    assert list_poc_execution_attempts(poc.poc_id)[0] == completed
+    attempts = list_poc_execution_attempts(poc.poc_id)
+    assert next(item for item in attempts if item.attempt_id == second_attempt.attempt_id).status == "running"
+    assert next(item for item in attempts if item.attempt_id == attempt.attempt_id) == completed
     events = list_poc_execution_events(attempt.attempt_id)
     assert [item["event_type"] for item in events] == [
         "execution_started",
