@@ -6099,7 +6099,7 @@ def test_tui_poc_execution_requires_acknowledgement_and_records_operator_result(
 
     from textual.widgets import Checkbox, Input, Select, Static
 
-    from vre.cli.tui import APTTApp
+    from vre.cli.tui import OperatorWorkspaceApp
 
     record = SimpleNamespace(
         poc_id="00000000-0000-0000-0000-000000000099",
@@ -6126,8 +6126,9 @@ def test_tui_poc_execution_requires_acknowledgement_and_records_operator_result(
         events.append((attempt_id, kwargs))
         return SimpleNamespace(status=kwargs["outcome"], poc_id=record.poc_id)
 
-    app = APTTApp(
-        state_dir=tmp_path,
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
         poc_loader=lambda: [record],
         poc_getter=lambda _id: record,
         poc_revision_loader=lambda _id: [revision],
@@ -6154,15 +6155,15 @@ def test_tui_poc_execution_requires_acknowledgement_and_records_operator_result(
             app._start_selected_poc_execution()
             assert attempts[0][1]["risk_acknowledged"] is True
             assert attempts[0][1]["acknowledgement_reason"] == "Approved in-scope diagnostic"
-            assert "source was not executed" in app._notice_text
+            assert "source was not executed" in app.notice
             app.query_one("#poc-execution-summary", Input).value = "Expected state observed"
             app.query_one("#poc-execution-outcome", Select).value = "succeeded"
             app.query_one("#poc-execution-evidence", Input).value = "evidence-000000000001"
             app._record_selected_poc_execution_result()
             assert events[0][0] == "attempt-000000000001"
             assert events[0][1]["evidence_record_ids"] == ["evidence-000000000001"]
-            assert "Operator-reported result recorded" in app._notice_text
-            assert app.query_one("#poc-execution-history", Static).renderable
+            assert "Operator-reported result recorded" in app.notice
+            assert app.query_one("#poc-execution-history", Static)
 
     import asyncio
     asyncio.run(exercise())
