@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 
 MAX_POC_SOURCE_CHARS = 1_000_000
 PoCOrigin = Literal["user_authored", "imported", "generated_diagnostic", "generated_exploit"]
+PoCType = Literal["diagnostic", "exploit", "written"]
+PoCExecutionStatus = Literal["running", "succeeded", "failed", "inconclusive", "cancelled"]
 PoCValidationStatus = Literal["passed", "warning", "failed"]
 PoCCheckStatus = Literal["passed", "warning", "failed", "not_run"]
 
@@ -22,6 +24,7 @@ class PoCRecord(BaseModel):
     title: str = Field(min_length=1, max_length=256)
     purpose: str = Field(min_length=1, max_length=4000)
     origin: PoCOrigin
+    poc_type: PoCType = "written"
     language: str = Field(min_length=1, max_length=64)
     runtime: str | None = Field(default=None, max_length=128)
     engagement_id: str | None = Field(default=None, min_length=36, max_length=36)
@@ -80,6 +83,7 @@ def validate_poc_source(
     title: str,
     purpose: str,
     origin: PoCOrigin | None = None,
+    poc_type: PoCType | None = None,
     source_reference: dict[str, object] | None = None,
 ) -> PoCValidationRecord:
     """Validate source and the structured contract without executing PoC code."""
@@ -139,13 +143,16 @@ def validate_poc_source(
         if warnings else "No configured high-risk source indicators were detected.",
         details=warnings,
     ))
-    # Generated PoCs carry an explicit, reviewable contract. Missing contract
-    # fields are warnings rather than generation blockers; malformed safety
-    # bounds or a missing exploit acknowledgement are validation failures.
+    # Diagnostic and exploit contracts apply to the declared PoC type, not only
+    # generated origins. Validation never executes source or grants execution.
+    effective_type: PoCType = poc_type or {
+        "generated_diagnostic": "diagnostic",
+        "generated_exploit": "exploit",
+    }.get(origin, "written")
     reference = source_reference if isinstance(source_reference, dict) else {}
     contract = reference.get("validation_contract")
     contract = contract if isinstance(contract, dict) else {}
-    if origin == "generated_diagnostic":
+    if effective_type == "diagnostic":
         required = (
             "objective", "success_criteria", "failure_criteria", "max_impact",
             "timeout_seconds", "cleanup",
@@ -191,7 +198,7 @@ def validate_poc_source(
                 if invalid_bounds else []
             ),
         ))
-    elif origin == "generated_exploit":
+    elif effective_type == "exploit":
         required = (
             "vulnerability_context", "prerequisites", "expected_impact",
             "risk", "limitations", "usage_guide",
@@ -234,3 +241,26 @@ def validate_poc_source(
         validator_version="aptt-poc-static-1", checks=checks,
         source_sha256=revision.source_sha256, created_at=datetime.now(UTC),
     )
+
+
+class PoCExecutionAttemptRecord(BaseModel):
+    """Risk-acknowledged execution lifecycle record bound to one exact revision."""
+
+    attempt_id: str = Field(min_length=36, max_length=36)
+    poc_id: str = Field(min_length=36, max_length=36)
+    revision_number: int = Field(ge=1)
+    engagement_id: str = Field(min_length=36, max_length=36)
+    finding_id: str | None = Field(default=None, min_length=24, max_length=24)
+    validation_id: str = Field(min_length=36, max_length=36)
+    task_id: str | None = Field(default=None, min_length=36, max_length=36)
+    idempotency_key: str = Field(min_length=1, max_length=128)
+    status: PoCExecutionStatus
+    actor: str = Field(min_length=1, max_length=256)
+    risk_acknowledged: bool
+    acknowledgement_reason: str = Field(min_length=1, max_length=2000)
+    source_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    result: dict[str, object] | None = None
+    evidence_record_ids: list[str] = Field(default_factory=list, max_length=100)
+    created_at: datetime
+    updated_at: datetime
+    finished_at: datetime | None = None
