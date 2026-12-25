@@ -4007,8 +4007,13 @@ def create_task(
     priority: int = 50,
     stealth_strategy_snapshot: StealthStrategy | dict[str, object] | None = None,
     stealth_strategy_version_snapshot: int | None = None,
+    defer_dispatch: bool = False,
 ) -> TaskRecord:
-    """Create one idempotent task after a persisted queue-time Scope decision."""
+    """Create one idempotent task after a persisted queue-time Scope decision.
+
+    Deferred tasks remain non-runnable until a batch handoff has persisted its
+    complete dependency graph.
+    """
     actor = created_by.strip()
     key = idempotency_key.strip()
     if not actor or len(actor) > 256:
@@ -4112,6 +4117,9 @@ def create_task(
         DispatchState.WAITING_FOR_APPROVAL: TaskStatus.AWAITING_APPROVAL,
         DispatchState.READY: TaskStatus.QUEUED,
     }
+    if not isinstance(defer_dispatch, bool):
+        raise ValueError("Deferred Task dispatch flag must be boolean.")
+    status = TaskStatus.AWAITING_OPERATOR if defer_dispatch else status_map[dispatch.state]
     now = datetime.now(UTC)
     task = TaskRecord(
         task_id=task_id,
@@ -4125,7 +4133,7 @@ def create_task(
         execution_impact_profile=engagement.execution_impact_profile,
         stealth_strategy=selected_strategy,
         stealth_strategy_version=selected_strategy_version,
-        status=status_map[dispatch.state],
+        status=status,
         scope_decision_id=decision.decision_id,
         idempotency_key=key,
         input=normalized_input,

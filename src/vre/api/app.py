@@ -19,6 +19,7 @@ from vre.api.schemas import (
     AssetCreateRequest,
     AssetRelationshipCreateRequest,
     AttackPathClaimCreateRequest,
+    CoreOperationBatchHandoffRequest,
     CoreOperationDagRequest,
     CoreOperationPlanRequest,
     CoreOperationTaskHandoffRequest,
@@ -68,7 +69,7 @@ from vre.core.post_access import build_post_access_hypotheses
 from vre.core.scope import ScopePolicy, ScopeRequest
 from vre.core.task_attempts import build_task_attempt_history
 from vre.core.task_handoff import handoff_core_operation_plan
-from vre.core.tasks import TaskStatus
+from vre.core.tasks import TaskAction, TaskStatus
 from vre.cwe_intelligence import correlate_cwe_evidence
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.docker import parse_docker_inspect_json
@@ -1484,6 +1485,127 @@ def engagement_operation_plan_dag_endpoint(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/v1/engagements/{engagement_id}/operation-plan-dag/tasks")
+def engagement_operation_plan_dag_handoff_endpoint(
+    engagement_id: str, request: CoreOperationBatchHandoffRequest
+) -> dict[str, object]:
+    """Stage every DAG Task, persist all edges, then publish runnable Tasks.
+
+    Tasks start in awaiting_operator, a state the Worker cannot claim. Only after
+    every Task and dependency edge is durable are Tasks started in topological
+    order. An interrupted batch therefore leaves unpublished Tasks safe for retry.
+    """
+    engagement = get_engagement(engagement_id)
+    if engagement is None:
+        raise HTTPException(status_code=404, detail="Engagement not found")
+    stored_by_id = {}
+    for item in request.tasks:
+        stored = get_core_operation_plan(engagement_id, item.plan_id)
+        if stored is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Core operation plan not found in this Engagement: {item.plan_id}",
+            )
+        stored_by_id[item.plan_id] = stored
+    try:
+        dag = build_core_operation_plan_dag(
+            engagement_id=engagement_id,
+            stored_plans=list(stored_by_id.values()),
+            provider_choices=request.provider_choices,
+        )
+        if any(
+            node["external_prerequisites"] or node["unresolved_provider_choices"]
+            for node in dag["nodes"]
+        ):
+            raise ValueError(
+                "Batch handoff requires every prerequisite to be verified or provided "
+                "by one selected plan; resolve external prerequisites and provider choices first."
+            )
+        request_by_plan = {item.plan_id: item for item in request.tasks}
+        task_by_operation: dict[str, dict[str, object]] = {}
+        nodes = {str(node["operation_id"]): node for node in dag["nodes"]}
+        for operation_id in dag["topological_order"]:
+            node = nodes[operation_id]
+            item = request_by_plan[str(node["plan_id"])]
+            stored = stored_by_id[item.plan_id]
+            lineage: dict[str, object] = {}
+            if stored.get("entry_point") == "post_access_context":
+                lineage = {
+                    "access_contexts": list_access_contexts(engagement_id),
+                    "evidence_records": list_engagement_evidence_records(
+                        engagement_id, limit=None
+                    ),
+                }
+            satisfied = [
+                str(edge["evidence_key"]) for edge in dag["edges"]
+                if edge["operation_id"] == operation_id
+            ]
+            task_by_operation[operation_id] = handoff_core_operation_plan(
+                engagement_id=engagement_id,
+                engagement=engagement,
+                stored_plan=stored,
+                target=item.target,
+                tool_id=item.tool_id,
+                idempotency_key=item.idempotency_key,
+                created_by=request.created_by,
+                approval_required=item.approval_required,
+                third_party=item.third_party,
+                priority=item.priority,
+                defer_dispatch=True,
+                batch_satisfied_prerequisites=satisfied,
+                **lineage,
+            )
+        task_ids = {
+            operation_id: str(result["task"]["task_id"])
+            for operation_id, result in task_by_operation.items()
+        }
+        expected_dependencies = {key: set() for key in dag["topological_order"]}
+        for edge in dag["edges"]:
+            expected_dependencies[str(edge["operation_id"])].add(
+                task_ids[str(edge["depends_on_operation_id"])]
+            )
+        for operation_id in dag["topological_order"]:
+            task_id = task_ids[operation_id]
+            expected = expected_dependencies[operation_id]
+            existing = {
+                str(item["task_id"]) for item in list_task_dependencies(task_id)
+            }
+            if existing and existing != expected:
+                raise ValueError(
+                    f"Persisted dependency set for {operation_id} differs from the selected DAG."
+                )
+            if expected and not existing:
+                add_task_dependencies(task_id, sorted(expected), actor=request.created_by)
+        # Every dependency edge is committed before the first task becomes queued.
+        published = []
+        for operation_id in dag["topological_order"]:
+            task_id = task_ids[operation_id]
+            current = get_task(task_id)
+            if current is None:
+                raise RuntimeError("Staged batch handoff Task disappeared.")
+            if current.status is TaskStatus.AWAITING_OPERATOR:
+                current = transition_task_record(
+                    task_id, TaskAction.OPERATOR_START, actor=request.created_by
+                )
+            published.append({
+                "operation_id": operation_id,
+                "task_id": task_id,
+                "status": current.status.value,
+            })
+        return {
+            "engagement_id": engagement_id,
+            "dag": dag,
+            "tasks": [task_by_operation[key] for key in dag["topological_order"]],
+            "published": published,
+            "dependencies_persisted_before_publication": True,
+            "automatic_execution": False,
+        }
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.get("/v1/engagements/{engagement_id}/operation-handoffs")

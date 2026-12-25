@@ -32,6 +32,8 @@ def handoff_core_operation_plan(
     priority: int = 50,
     access_contexts: Sequence[Any] | None = None,
     evidence_records: Sequence[Any] | None = None,
+    defer_dispatch: bool = False,
+    batch_satisfied_prerequisites: Sequence[str] = (),
 ) -> dict[str, object]:
     """Create, but never dispatch, a Task from an integrity-verified Core plan."""
     if getattr(engagement, "status", None) != "active":
@@ -86,9 +88,16 @@ def handoff_core_operation_plan(
     missing_prerequisites = plan.get("missing_prerequisites", [])
     if not isinstance(missing_prerequisites, list):
         raise ValueError("Stored Core operation prerequisite metadata is invalid.")
-    if missing_prerequisites or plan_status in {
-        "needs_prerequisites", "incompatible_entry_point"
-    }:
+    satisfied_keys = set(batch_satisfied_prerequisites)
+    if any(not isinstance(item, str) or not item.strip() for item in satisfied_keys):
+        raise ValueError("Batch-satisfied prerequisite keys must be non-empty strings.")
+    unresolved_prerequisites = [
+        item for item in missing_prerequisites
+        if not isinstance(item, dict)
+        or item.get("kind") != "evidence"
+        or item.get("key") not in satisfied_keys
+    ]
+    if unresolved_prerequisites or plan_status == "incompatible_entry_point":
         raise ValueError(
             "Task handoff requires a compatible entry point and complete required "
             f"inputs/evidence; current plan status is {plan_status!r}."
@@ -262,6 +271,7 @@ def handoff_core_operation_plan(
         priority=priority,
         stealth_strategy_snapshot=plan.get("stealth_strategy"),
         stealth_strategy_version_snapshot=plan.get("stealth_strategy_version"),
+        defer_dispatch=defer_dispatch,
     )
     lifecycle = record_core_operation_handoff(
         engagement_id,

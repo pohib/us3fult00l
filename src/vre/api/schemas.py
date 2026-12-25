@@ -281,6 +281,36 @@ class CoreOperationTaskHandoffRequest(BaseModel):
     priority: int = Field(default=50, ge=0, le=100)
 
 
+class CoreOperationBatchTaskHandoff(BaseModel):
+    """Task creation parameters for one member of a Core operation DAG batch."""
+
+    plan_id: str = Field(min_length=1, max_length=128)
+    target: str = Field(min_length=1, max_length=2048)
+    tool_id: str = Field(min_length=1, max_length=128)
+    idempotency_key: str = Field(min_length=1, max_length=128)
+    approval_required: bool = False
+    third_party: bool | None = None
+    priority: int = Field(default=50, ge=0, le=100)
+
+
+class CoreOperationBatchHandoffRequest(BaseModel):
+    """Publish a complete selected Core operation DAG to Task Manager."""
+
+    tasks: list[CoreOperationBatchTaskHandoff] = Field(min_length=1, max_length=100)
+    provider_choices: dict[str, str] = Field(default_factory=dict, max_length=100)
+    created_by: str = Field(min_length=1, max_length=256)
+
+    @field_validator("tasks")
+    @classmethod
+    def validate_unique_batch_plan_ids(
+        cls, value: list[CoreOperationBatchTaskHandoff]
+    ) -> list[CoreOperationBatchTaskHandoff]:
+        plan_ids = [item.plan_id.strip() for item in value]
+        if any(not item for item in plan_ids) or len(set(plan_ids)) != len(plan_ids):
+            raise ValueError("Batch handoff plan IDs must be non-empty and unique.")
+        return value
+
+
 class CweHypothesisCreateRequest(BaseModel):
     """Create a CWE mapping hypothesis for an engagement finding."""
 
