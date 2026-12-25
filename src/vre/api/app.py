@@ -38,6 +38,9 @@ from vre.api.schemas import (
     KubernetesAssessmentAnalysisRequest,
     KubernetesInventoryImportRequest,
     PoCContextRequest,
+    PoCPublicSourceImportRequest,
+    PoCPublicSourceInspectRequest,
+    PoCPublicSourceSearchRequest,
     PoCCreateRequest,
     PoCExecutionResultRequest,
     PoCExecutionStartRequest,
@@ -105,6 +108,11 @@ from vre.poc_engine import (
     validate_poc,
 )
 from vre.poc_generation import build_diagnostic_poc_source
+from vre.poc_sources import (
+    import_reviewed_public_poc_source,
+    inspect_public_poc_source,
+    search_public_poc_repositories,
+)
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,
@@ -2706,6 +2714,42 @@ def generate_diagnostic_poc_endpoint(
         "execution_performed": False,
         "network_requests_performed": 0,
     }
+
+
+@app.post("/v1/pocs/sources/search")
+def search_public_poc_sources_endpoint(
+    request: PoCPublicSourceSearchRequest,
+) -> dict[str, object]:
+    """Find unverified public repository leads without downloading or executing source."""
+    try:
+        return search_public_poc_repositories(**request.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/v1/pocs/sources/inspect")
+def inspect_public_poc_source_endpoint(
+    request: PoCPublicSourceInspectRequest,
+) -> dict[str, object]:
+    """Fetch and statically review an allowlisted GitHub source without importing it."""
+    try:
+        return inspect_public_poc_source(
+            request.source_url, timeout_seconds=request.timeout_seconds
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/v1/pocs/sources/import")
+def import_public_poc_source_endpoint(
+    request: PoCPublicSourceImportRequest,
+) -> dict[str, object]:
+    """Import a public source only after explicit source and license review."""
+    try:
+        return import_reviewed_public_poc_source(**request.model_dump())
+    except ValueError as exc:
+        status = 404 if "not found" in str(exc).lower() else 409
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
 
 
 @app.post("/v1/pocs")

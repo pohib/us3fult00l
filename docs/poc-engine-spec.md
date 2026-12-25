@@ -1,6 +1,6 @@
 # PoC Engine specification
 
-**Status (2026-12-26):** In addition to PoC identities, immutable content-addressed revisions, static validation, independent CVE/CWE context, typed diagnostic/exploit/written definitions, acknowledged attempts, attempt-bound Evidence, deferred operator Tasks and Activity Timeline events, APTT now provides deterministic HTTP diagnostic source generation (status/header/body-marker), revision-bound usage guides, an API generation-context assessment and matching CLI, CLI Shell and TUI workflows. Generation performs no network access; execution remains operator-performed. Vulnerability-specific generation, exploit generation, source retrieval/review, runtime validation, Worker dispatch and sandboxed execution remain unimplemented.
+**Status (2026-12-26):** In addition to PoC identities, immutable content-addressed revisions, static validation, independent CVE/CWE context, typed diagnostic/exploit/written definitions, acknowledged attempts, attempt-bound Evidence, deferred operator Tasks and Activity Timeline events, APTT now provides deterministic HTTP diagnostic source generation (status/header/body-marker), revision-bound usage guides, an API generation-context assessment and matching CLI, CLI Shell and TUI workflows. Generation performs no network access; execution remains operator-performed. Vulnerability-specific generation, exploit generation, multi-forge source discovery, applicability ranking, runtime validation, Worker dispatch and sandboxed execution remain unimplemented. A bounded public GitHub source inspect/import path is available through API, CLI/CLI Shell and TUI.
 
 ## Purpose
 
@@ -18,7 +18,7 @@ The current implementation provides:
 - deterministic metadata checks, Python syntax parsing and heuristic indicators for process, filesystem, network and credential-related behavior;
 - structured validation contracts for generated diagnostic PoCs (objective, success/failure criteria, bounded impact, timeout and cleanup) and generated exploit PoCs (vulnerability context, prerequisites, expected impact, risk, limitations, usage guide and mandatory pre-execution acknowledgement);
 - CLI contract input through `--validation-contract-json` on create and revise, API contract input through the existing `source_reference` object, and TUI workbench contract editing/revision preview;
-- CLI commands for create, list, show, revise and validate;
+- CLI commands for create, list, show, revise, validate, and public GitHub source search/inspect/import;
 - API endpoints under `/v1/pocs`;
 - a TUI workbench reachable directly from the PoC Engineering lifecycle stage.
 
@@ -37,7 +37,26 @@ aptt poc revise "$POC_ID" --source ./diagnostic-v3.py --rationale "Tighten diagn
 aptt poc show "$POC_ID"
 ```
 
-The current slice does not download or execute public repositories, generate source with an LLM, perform runtime validation, or dispatch exploit attempts. Those capabilities must be added through source adapters, validation sandboxes and the existing Scope/Task/Worker policy path rather than bypassing it.
+The current source adapter accepts only credential-free HTTPS GitHub blob/raw URLs, maps them to raw.githubusercontent.com, rejects redirects and unsupported hosts/extensions, caps source at 1 MB, enforces a 1–20 second timeout, and verifies UTF-8 text. It retrieves GitHub repository license metadata, calculates the exact normalized source SHA-256, records repository/ref/path/fetch time, parses Python syntax without execution, and reports selected risky source indicators. Unknown licenses block import. Import requires explicit source-content and license-review acknowledgements and persists the source as an immutable imported revision with provenance; no retrieved source is executed. GitHub repository search returns unverified repository leads only and does not download source or prove applicability. Multi-forge support, license-text/compatibility analysis, applicability ranking, LLM-based vulnerability-specific generation, runtime validation, and Worker dispatch remain future work.
+
+
+### Public GitHub source discovery, review and import
+
+The API exposes `POST /v1/pocs/sources/search`, `POST /v1/pocs/sources/inspect` and `POST /v1/pocs/sources/import`. The CLI/CLI Shell expose:
+
+```bash
+aptt poc source search --cve CVE-2025-1234 --cwe CWE-79 --term "Product name"
+aptt poc source inspect https://github.com/owner/repository/blob/main/path/check.py
+aptt poc source import https://github.com/owner/repository/blob/main/path/check.py \
+  --title "Imported diagnostic" --purpose "Review upstream source" --type diagnostic \
+  --acknowledge-source-review --acknowledge-license-review
+```
+
+Repository search queries GitHub repository metadata by CVE, CWE and bounded product/research terms. Results are explicitly marked `unreviewed_research_lead`; they do not prove that the repository contains a PoC, that a source file is relevant, or that the vulnerability applies to a target. Search does not download source.
+
+Inspection is limited to public GitHub blob/raw file URLs and supported source extensions. APTT fetches one raw source file plus GitHub license metadata using verified HTTPS, rejects redirects, bounds response size and timeout, and never executes source. The review report includes repository, ref, path, source digest, detected language, Python syntax result where supported, selected static indicators, and SPDX license metadata when GitHub can identify it. A review remains required even when automated checks pass: the tool does not prove source trust, target applicability, exploitability, or license compatibility. Import is blocked for unknown licenses or Python syntax failures and requires explicit source and license review acknowledgements. Imported content is stored as an immutable revision with original URL, revision, digest, license evidence, static review and operator acknowledgement provenance.
+
+The TUI can search CVE/CWE/title terms, display repository/license metadata, preview an exact source file and import only after explicit review checkboxes. This first adapter does not retrieve release archives, support GitLab/Exploit-DB/other forges, or run imported source.
 
 ### CVE/CWE generation-context assessment
 
@@ -47,7 +66,9 @@ The API endpoint `POST /v1/pocs/context` returns independently sourced CVE and C
 
 The API endpoint `POST /v1/pocs/generate/diagnostic` currently offers three deterministic Python templates: `http_status`, `http_header`, and `http_body_marker`. It requires an operator-supplied title, purpose and author; the selected template requires its corresponding expected status/header/value/body marker. Timeout is bounded to 1–30 seconds. Generation persists a `generated_diagnostic` PoC and immutable revision with generator version, template parameters, SHA-256 and the standard diagnostic validation contract. Generation does not resolve DNS, contact a target, run the generated source, or infer target details. The generated script accepts an explicit HTTP(S) URL at operator invocation, rejects URL credentials/fragments, does not follow redirects, uses TLS verification defaults, performs one GET without a body, and reads at most 64 KiB. HTTP GET is not guaranteed to be side-effect-free on every application; operators must verify authorization and endpoint behavior. This is a deterministic template generator, not an LLM-based vulnerability-specific exploit generator.
 
-Every generated diagnostic revision also stores a structured usage guide with prerequisites, dependencies, configuration, runtime parameters, invocation example, expected output, troubleshooting, limitations and cleanup notes. The guide is versioned with the source snapshot and its SHA-256 lineage.\n\n### Generated PoC validation contracts
+Every generated diagnostic revision also stores a structured usage guide with prerequisites, dependencies, configuration, runtime parameters, invocation example, expected output, troubleshooting, limitations and cleanup notes. The guide is versioned with the source snapshot and its SHA-256 lineage.
+
+### Generated PoC validation contracts
 
 Generated PoC metadata may include a `validation_contract` object in revision `source_reference`. Static validation records a separate check for the matching generated origin:
 

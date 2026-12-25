@@ -59,6 +59,40 @@ class DiagnosticPoCGenerateRequest(BaseModel):
     body_marker: str | None = Field(default=None, max_length=256)
 
 
+class PoCPublicSourceSearchRequest(BaseModel):
+    """Search public GitHub repositories for unverified PoC research leads."""
+
+    cve_ids: list[str] = Field(default_factory=list, max_length=5)
+    cwe_ids: list[str] = Field(default_factory=list, max_length=5)
+    terms: list[str] = Field(default_factory=list, max_length=5)
+    limit: int = Field(default=20, ge=1, le=50)
+    timeout_seconds: int = Field(default=10, ge=1, le=20)
+
+
+class PoCPublicSourceInspectRequest(BaseModel):
+    """Inspect one allowlisted public GitHub source without importing or executing it."""
+
+    source_url: str = Field(min_length=1, max_length=2048)
+    timeout_seconds: int = Field(default=10, ge=1, le=20)
+
+
+class PoCPublicSourceImportRequest(BaseModel):
+    """Import a public source only after explicit source and license review."""
+
+    source_url: str = Field(min_length=1, max_length=2048)
+    title: str = Field(min_length=1, max_length=256)
+    purpose: str = Field(min_length=1, max_length=4000)
+    author: str = Field(min_length=1, max_length=256)
+    poc_type: PoCType
+    source_review_acknowledged: bool
+    license_reviewed: bool
+    timeout_seconds: int = Field(default=10, ge=1, le=20)
+    engagement_id: str | None = Field(default=None, min_length=36, max_length=36)
+    finding_id: str | None = Field(default=None, min_length=24, max_length=24)
+    cve_ids: list[str] = Field(default_factory=list, max_length=100)
+    cwe_ids: list[str] = Field(default_factory=list, max_length=100)
+
+
 class PoCCreateRequest(BaseModel):
     """Create a PoC definition with its first immutable source revision."""
 

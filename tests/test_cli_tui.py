@@ -9,6 +9,7 @@ from typing import Any
 
 from textual.widgets import (
     Button,
+    Checkbox,
     DataTable,
     Input,
     Label,
@@ -6571,10 +6572,7 @@ def test_tui_generates_diagnostic_source_into_immutable_poc_editor(tmp_path) -> 
             app.query_one("#poc-generation-header-value", Input).value = "staging"
             app.query_one("#poc-name", Input).value = "Header diagnostic"
             app.query_one("#poc-purpose", Input).value = "Check the environment response header."
-            generate_button = app.query_one("#poc-generate-diagnostic", Button)
-            generate_button.scroll_visible()
-            await pilot.pause()
-            await pilot.click("#poc-generate-diagnostic")
+            app._generate_diagnostic_poc_from_form()
             assert app.query_one("#poc-origin", Select).value == "generated_diagnostic"
             assert app.query_one("#poc-language", Select).value == "python"
             assert "X-Environment" in app.query_one("#poc-source", TextArea).text
@@ -6599,5 +6597,106 @@ def test_tui_generates_diagnostic_source_into_immutable_poc_editor(tmp_path) -> 
                 "python generated_poc.py"
             )
             assert captured["source_reference"]["validation_contract"]["max_impact"] == "low_impact"
+
+    asyncio.run(scenario())
+
+
+def test_tui_reviews_public_poc_source_and_requires_both_acknowledgements(tmp_path) -> None:
+    captured = {}
+    reviewed = {
+        "source_code": "def check():\\n    return True\\n",
+        "source_sha256": "a" * 64,
+        "source": {
+            "canonical_url": "https://github.com/acme/demo/blob/main/check.py",
+            "revision": "main",
+            "language": "python",
+        },
+        "license": {"status": "identified", "spdx_id": "MIT"},
+        "review": {
+            "checks": [
+                {"status": "passed", "check_id": "syntax", "summary": "Python parses."}
+            ]
+        },
+    }
+
+    def importer(**kwargs):
+        captured.update(kwargs)
+        return {
+            "poc": {
+                "poc_id": "00000000-0000-0000-0000-000000000098",
+                "current_revision": 1,
+            }
+        }
+
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        poc_loader=lambda: [],
+        poc_public_source_inspector=lambda _url: reviewed,
+        poc_public_source_importer=importer,
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)) as pilot:
+            app.action_show_poc()
+            app.query_one("#poc-source-url", Input).value = (
+                "https://github.com/acme/demo/blob/main/check.py"
+            )
+            app.query_one("#poc-name", Input).value = "Imported diagnostic"
+            app.query_one("#poc-purpose", Input).value = "Review upstream source."
+            app._inspect_public_poc_source_from_form()
+            assert app.query_one("#poc-source", TextArea).text == reviewed["source_code"]
+            assert "MIT" in str(app.query_one("#poc-source-review-details", Static).renderable)
+            app.query_one("#poc-source-review-ack", Checkbox).value = True
+            app.query_one("#poc-license-review-ack", Checkbox).value = True
+            app._refresh_pocs = lambda: None
+            app._preview_poc_context = lambda: None
+            app._create_poc_from_form()
+            assert captured["source_review_acknowledged"] is True
+            assert captured["license_reviewed"] is True
+            assert captured["poc_type"] == "diagnostic"
+            assert app.selected_poc_id == "00000000-0000-0000-0000-000000000098"
+
+    asyncio.run(scenario())
+
+
+def test_tui_searches_public_poc_repository_leads_without_importing_source(tmp_path) -> None:
+    captured = {}
+    search_result = {
+        "candidates": [
+            {
+                "repository": "acme/security-poc",
+                "license_spdx_id": "MIT",
+                "description": "Unverified research lead",
+                "repository_url": "https://github.com/acme/security-poc",
+                "matched_queries": ['"CVE-2025-1234"'],
+            }
+        ],
+        "source_downloaded": False,
+        "source_executed": False,
+    }
+
+    def searcher(**kwargs):
+        captured.update(kwargs)
+        return search_result
+
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        poc_loader=lambda: [],
+        poc_public_source_searcher=searcher,
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)):
+            app.action_show_poc()
+            app.query_one("#poc-cves", Input).value = "CVE-2025-1234"
+            app._search_public_poc_sources_from_form()
+            assert captured["cve_ids"] == ["CVE-2025-1234"]
+            assert captured["cwe_ids"] == []
+            assert "acme/security-poc" in str(
+                app.query_one("#poc-source-search-results", Static).renderable
+            )
+            assert app.notice
 
     asyncio.run(scenario())

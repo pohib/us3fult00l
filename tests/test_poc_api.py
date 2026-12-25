@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from fastapi.testclient import TestClient
 
 from vre.api.app import app
@@ -264,3 +266,83 @@ def test_poc_context_api_returns_independent_generation_evidence_requirements() 
     assert guidance["generation_capabilities"]["exploit_generation"] is False
     assert "CVE-2026-1234" in guidance["unresolved_context"]["cve_ids"]
     assert "CWE-639" in guidance["unresolved_context"]["cwe_ids"]
+
+
+def test_public_poc_source_inspect_and_import_api(monkeypatch) -> None:
+    from vre import poc_sources
+
+    source = b"def check(value):\\n    return value == 200\\n"
+
+    def fetch(url: str, *, timeout_seconds: int, max_bytes: int) -> bytes:
+        assert 1 <= timeout_seconds <= 20
+        if url.startswith("https://raw.githubusercontent.com/"):
+            return source
+        return json.dumps({
+            "path": "LICENSE",
+            "html_url": "https://github.com/acme/demo/blob/main/LICENSE",
+            "license": {"spdx_id": "MIT", "name": "MIT License"},
+        }).encode("utf-8")
+
+    monkeypatch.setattr(poc_sources, "_fetch_https", fetch)
+    inspected = client.post(
+        "/v1/pocs/sources/inspect",
+        json={"source_url": "https://github.com/acme/demo/blob/main/check.py"},
+    )
+    assert inspected.status_code == 200
+    preview = inspected.json()
+    assert preview["source_code"] == source.decode()
+    assert preview["review"]["source_executed"] is False
+    assert preview["license"]["spdx_id"] == "MIT"
+
+    imported = client.post(
+        "/v1/pocs/sources/import",
+        json={
+            "source_url": "https://github.com/acme/demo/blob/main/check.py",
+            "title": "Imported public diagnostic",
+            "purpose": "Review an upstream diagnostic source.",
+            "author": "api-test",
+            "poc_type": "diagnostic",
+            "source_review_acknowledged": True,
+            "license_reviewed": True,
+        },
+    )
+    assert imported.status_code == 200
+    payload = imported.json()
+    assert payload["poc"]["origin"] == "imported"
+    assert payload["poc"]["poc_type"] == "diagnostic"
+    assert payload["revision"]["source_sha256"]
+    assert payload["revision"]["source_reference"]["license"]["spdx_id"] == "MIT"
+    assert payload["execution_performed"] is False
+
+
+def test_public_poc_repository_search_api_returns_research_leads(monkeypatch) -> None:
+    from vre import poc_sources
+
+    def fetch(url: str, *, timeout_seconds: int, max_bytes: int) -> bytes:
+        assert "search/repositories" in url
+        return json.dumps({
+            "items": [
+                {
+                    "full_name": "acme/security-poc",
+                    "html_url": "https://github.com/acme/security-poc",
+                    "description": "Unverified research lead",
+                    "default_branch": "main",
+                    "license": {"spdx_id": "MIT"},
+                    "updated_at": "2026-12-01T00:00:00Z",
+                    "pushed_at": "2026-12-02T00:00:00Z",
+                    "stargazers_count": 12,
+                }
+            ]
+        }).encode("utf-8")
+
+    monkeypatch.setattr(poc_sources, "_fetch_https", fetch)
+    response = client.post(
+        "/v1/pocs/sources/search",
+        json={"cve_ids": ["CVE-2025-1234"], "limit": 5},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["candidate_count"] == 1
+    assert payload["candidates"][0]["candidate_status"] == "unreviewed_research_lead"
+    assert payload["source_downloaded"] is False
+    assert payload["applicability_confirmed"] is False

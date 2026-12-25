@@ -2385,3 +2385,49 @@ def test_cli_generates_and_persists_diagnostic_poc_source(capsys, monkeypatch) -
     assert captured["source_reference"]["generator"] == "aptt-diagnostic-http"
     assert payload["execution_performed"] is False
     assert payload["network_requests_performed"] == 0
+
+
+def test_cli_poc_source_inspect_and_import_require_explicit_review(
+    capsys, monkeypatch
+) -> None:
+    from vre import poc_sources
+    from vre.main import run
+
+    searched = {"candidates": [], "source_downloaded": False}
+    inspected = {
+        "source_sha256": "a" * 64,
+        "license": {"status": "identified", "spdx_id": "MIT"},
+        "review": {"source_executed": False},
+    }
+    imported = {"poc": {"origin": "imported"}, "execution_performed": False}
+    captured = {}
+    monkeypatch.setattr(
+        poc_sources, "inspect_public_poc_source", lambda *args, **kwargs: inspected
+    )
+    monkeypatch.setattr(
+        poc_sources, "search_public_poc_repositories", lambda **kwargs: searched
+    )
+
+    def import_source(**kwargs):
+        captured.update(kwargs)
+        return imported
+
+    monkeypatch.setattr(poc_sources, "import_reviewed_public_poc_source", import_source)
+    run(["poc", "source", "search", "--cve", "CVE-2025-1234"])
+    assert json.loads(capsys.readouterr().out) == searched
+
+    run(["poc", "source", "inspect", "https://github.com/acme/demo/blob/main/check.py"])
+    assert json.loads(capsys.readouterr().out) == inspected
+
+    run([
+        "poc", "source", "import", "https://github.com/acme/demo/blob/main/check.py",
+        "--title", "Imported diagnostic",
+        "--purpose", "Review the public source.",
+        "--type", "diagnostic",
+        "--acknowledge-source-review",
+        "--acknowledge-license-review",
+    ])
+    assert json.loads(capsys.readouterr().out) == imported
+    assert captured["source_review_acknowledged"] is True
+    assert captured["license_reviewed"] is True
+    assert captured["poc_type"] == "diagnostic"

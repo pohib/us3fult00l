@@ -86,6 +86,29 @@ _RU = {
     "Immutable Task Artifact ID": "ID неизменяемого артефакта задачи",
     "Artifact SHA-256": "SHA-256 артефакта",
     "Source reference (optional)": "Ссылка на источник (необязательно)",
+    "Public GitHub source URL": "URL публичного исходника GitHub",
+    "Inspect public source": "Проверить публичный исходник",
+    "Search GitHub repositories": "Искать репозитории GitHub",
+    "Matched queries": "Совпавшие запросы",
+    "Candidates are unverified research leads; inspect an exact file URL before import.": (
+        "Кандидаты не проверены; перед импортом укажите точный URL файла и проверьте его."
+    ),
+    "Public repository search results": "Результаты поиска публичных репозиториев",
+    "No public repositories matched the query.": "Публичные репозитории по запросу не найдены.",
+    "Repository search returned research leads only; no source was downloaded or executed.": (
+        "Поиск вернул только исследовательские материалы; исходники не загружались "
+        "и не исполнялись."
+    ),
+    "PoC repository search failed": "Не удалось выполнить поиск репозиториев PoC",
+    "I reviewed source content": "Я проверил содержимое исходника",
+    "I reviewed the repository license": "Я проверил лицензию репозитория",
+    "Diagnostic": "Диагностический",
+    "Exploit": "Эксплойт",
+    "Written": "Текстовый",
+    "PoC source review failed": "Не удалось проверить источник PoC",
+    "Public source is ready for manual review; no code was executed.": (
+        "Публичный исходник готов к ручной проверке; код не исполнялся."
+    ),
     "Additional context JSON": "Дополнительный контекст JSON",
     "Supersedes evidence record ID (optional)": (
         "ID заменяемой записи доказательства (необязательно)"
@@ -2025,6 +2048,9 @@ class OperatorWorkspaceApp(App[None]):
         access_context_events_loader: Callable[..., Sequence[Any]] | None = None,
         finding_loader: Callable[[str], Sequence[Any]] | None = None,
         poc_creator: Callable[..., Any] | None = None,
+        poc_public_source_inspector: Callable[..., Any] | None = None,
+        poc_public_source_importer: Callable[..., Any] | None = None,
+        poc_public_source_searcher: Callable[..., Any] | None = None,
         poc_loader: Callable[..., Sequence[Any]] | None = None,
         poc_getter: Callable[[str], Any] | None = None,
         poc_revision_loader: Callable[[str], Sequence[Any]] | None = None,
@@ -2127,6 +2153,11 @@ class OperatorWorkspaceApp(App[None]):
             record_poc_execution_result,
             start_poc_execution_attempt,
             validate_poc,
+        )
+        from vre.poc_sources import (
+            import_reviewed_public_poc_source,
+            inspect_public_poc_source,
+            search_public_poc_repositories,
         )
         from vre.storage import (
             add_asset_observation,
@@ -2256,6 +2287,15 @@ class OperatorWorkspaceApp(App[None]):
         self._attack_path_draft_relationships: list[Any] = []
         self.selected_attack_path_claim_id: str | None = None
         self.poc_creator = poc_creator or create_poc
+        self.poc_public_source_inspector = (
+            poc_public_source_inspector or inspect_public_poc_source
+        )
+        self.poc_public_source_importer = (
+            poc_public_source_importer or import_reviewed_public_poc_source
+        )
+        self.poc_public_source_searcher = (
+            poc_public_source_searcher or search_public_poc_repositories
+        )
         self.poc_loader = poc_loader or list_pocs
         self.poc_getter = poc_getter or get_poc
         self.poc_revision_loader = poc_revision_loader or list_poc_revisions
@@ -2976,6 +3016,26 @@ class OperatorWorkspaceApp(App[None]):
                     yield DataTable(id="poc-revision-table", cursor_type="row")
                     yield Label(self._tr("PoC title"), classes="field-label")
                     yield Input(placeholder=self._tr("PoC title"), id="poc-name")
+                    yield Label(self._tr("Public GitHub source URL"), classes="field-label")
+                    yield Input(id="poc-source-url",
+                        placeholder="https://github.com/owner/repo/blob/ref/path.py",
+                    )
+                    yield Button(
+                        self._tr("Search GitHub repositories"), id="poc-source-search"
+                    )
+                    yield Static(
+                        "", id="poc-source-search-results", classes="view-panel"
+                    )
+                    with Horizontal(classes="workflow-actions"):
+                        yield Button(self._tr("Inspect public source"), id="poc-source-inspect")
+                        yield Checkbox(
+                            self._tr("I reviewed source content"), id="poc-source-review-ack"
+                        )
+                        yield Checkbox(
+                            self._tr("I reviewed the repository license"),
+                            id="poc-license-review-ack",
+                        )
+                    yield Static("", id="poc-source-review-details", classes="view-panel")
                     yield Label(self._tr("Purpose"), classes="field-label")
                     yield Input(placeholder=self._tr("Purpose"), id="poc-purpose")
                     with Horizontal():
@@ -2984,6 +3044,13 @@ class OperatorWorkspaceApp(App[None]):
                              ("Diagnostic generated", "generated_diagnostic"),
                              ("Exploit generated", "generated_exploit")],
                             value="user_authored", allow_blank=False, id="poc-origin",
+                        )
+                        yield Select(
+                            [
+                                (self._tr("Diagnostic"), "diagnostic"),
+                                (self._tr("Exploit"), "exploit"),
+                             (self._tr("Written"), "written")],
+                            value="diagnostic", allow_blank=False, id="poc-type",
                         )
                         yield Select(
                             [("Python", "python"), ("PowerShell", "powershell"),
@@ -9576,6 +9643,10 @@ class OperatorWorkspaceApp(App[None]):
             self.action_show_kb()
         elif button_id == "nav-poc":
             self.action_show_poc()
+        elif button_id == "poc-source-search":
+            self._search_public_poc_sources_from_form()
+        elif button_id == "poc-source-inspect":
+            self._inspect_public_poc_source_from_form()
         elif button_id == "poc-context-preview":
             self._preview_poc_context()
         elif button_id == "poc-generate-diagnostic":
@@ -13039,6 +13110,81 @@ class OperatorWorkspaceApp(App[None]):
             )
             self._set_notice(self._tr("PoC context could not be resolved"))
 
+    def _search_public_poc_sources_from_form(self) -> None:
+        """Search public GitHub repository metadata for unverified PoC research leads."""
+        try:
+            cve_ids = [
+                item.strip() for item in self.query_one("#poc-cves", Input).value.split(",")
+                if item.strip()
+            ]
+            cwe_ids = [
+                item.strip() for item in self.query_one("#poc-cwes", Input).value.split(",")
+                if item.strip()
+            ]
+            title = self.query_one("#poc-name", Input).value.strip()
+            result = self.poc_public_source_searcher(
+                cve_ids=cve_ids,
+                cwe_ids=cwe_ids,
+                terms=[title] if title else [],
+            )
+            candidates = result["candidates"]
+            lines = [self._tr("Public repository search results")]
+            for item in candidates:
+                lines.append(
+                    f"{item['repository']} · {item.get('license_spdx_id') or 'Unknown license'}"
+                )
+                if item.get("description"):
+                    lines.append(f"  {item['description']}")
+                lines.append(f"  {item['repository_url']}")
+                lines.append(
+                    f"  {self._tr('Matched queries')}: "
+                    + ", ".join(item.get("matched_queries", []))
+                )
+            if not candidates:
+                lines.append(self._tr("No public repositories matched the query."))
+            lines.append(self._tr(
+                "Candidates are unverified research leads; inspect an exact file URL before import."
+            ))
+            self.query_one("#poc-source-search-results", Static).update("\\n".join(lines))
+            self._set_notice(self._tr(
+                "Repository search returned research leads only; "
+                "no source was downloaded or executed."
+            ))
+        except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
+            self._set_notice(f"{self._tr('PoC repository search failed')}: {exc}")
+
+    def _inspect_public_poc_source_from_form(self) -> None:
+        """Fetch and preview an allowlisted GitHub source without importing or executing it."""
+        try:
+            source_url = self.query_one("#poc-source-url", Input).value.strip()
+            reviewed = self.poc_public_source_inspector(source_url)
+            source = reviewed["source"]
+            license_info = reviewed["license"]
+            checks = reviewed["review"]["checks"]
+            self.query_one("#poc-source", TextArea).text = str(reviewed["source_code"])
+            self.query_one("#poc-origin", Select).value = "imported"
+            language = str(source["language"])
+            self.query_one("#poc-language", Select).value = (
+                language if language in {"python", "powershell", "bash", "javascript"}
+                else "other"
+            )
+            details = [
+                f"Source: {source['canonical_url']}",
+                f"Revision: {source['revision']} · SHA-256: {reviewed['source_sha256']}",
+                f"License: {license_info.get('spdx_id') or 'Unknown'}",
+                *[
+                    f"{item['status'].upper()} · {item['check_id']}: {item['summary']}"
+                    for item in checks
+                ],
+                "Source was fetched for review only; it was not executed.",
+            ]
+            self.query_one("#poc-source-review-details", Static).update("\n".join(details))
+            self._set_notice(self._tr(
+                "Public source is ready for manual review; no code was executed."
+            ))
+        except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
+            self._set_notice(f"{self._tr('PoC source review failed')}: {exc}")
+
     def _generate_diagnostic_poc_from_form(self) -> None:
         """Generate a deterministic HTTP diagnostic source into the PoC editor."""
         try:
@@ -13068,6 +13214,7 @@ class OperatorWorkspaceApp(App[None]):
             if not purpose.value.strip():
                 purpose.value = str(generated["validation_contract"]["objective"])
             self.query_one("#poc-origin", Select).value = "generated_diagnostic"
+            self.query_one("#poc-type", Select).value = "diagnostic"
             self.query_one("#poc-language", Select).value = "python"
             self.query_one("#poc-source", TextArea).text = str(generated["source_code"])
             self.query_one("#poc-validation-contract", TextArea).text = json.dumps(
@@ -13091,6 +13238,39 @@ class OperatorWorkspaceApp(App[None]):
 
     def _create_poc_from_form(self) -> None:
         try:
+            source_url = self.query_one("#poc-source-url", Input).value.strip()
+            if source_url:
+                if not self.query_one("#poc-source-review-ack", Checkbox).value:
+                    raise ValueError("Public source content must be explicitly reviewed.")
+                if not self.query_one("#poc-license-review-ack", Checkbox).value:
+                    raise ValueError("Repository license must be explicitly reviewed.")
+                imported = self.poc_public_source_importer(
+                    source_url=source_url,
+                    title=self.query_one("#poc-name", Input).value,
+                    purpose=self.query_one("#poc-purpose", Input).value,
+                    author=self.query_one("#poc-author", Input).value,
+                    poc_type=self.query_one("#poc-type", Select).value,
+                    source_review_acknowledged=True,
+                    license_reviewed=True,
+                    engagement_id=self._active_engagement_id(),
+                    finding_id=self.query_one("#poc-finding", Input).value.strip() or None,
+                    cve_ids=[
+                        item.strip() for item in self.query_one("#poc-cves", Input).value.split(",")
+                        if item.strip()
+                    ],
+                    cwe_ids=[
+                        item.strip() for item in self.query_one("#poc-cwes", Input).value.split(",")
+                        if item.strip()
+                    ],
+                )
+                self.selected_poc_id = str(imported["poc"]["poc_id"])
+                self.selected_poc_revision_number = int(
+                    imported["poc"]["current_revision"]
+                )
+                self._refresh_pocs()
+                self._preview_poc_context()
+                self._set_notice(f"{self._tr('PoC created')}: {self.selected_poc_id}")
+                return
             source_reference: dict[str, object] = {}
             contract_text = self.query_one(
                 "#poc-validation-contract", TextArea
@@ -13110,6 +13290,7 @@ class OperatorWorkspaceApp(App[None]):
                 title=self.query_one("#poc-name", Input).value,
                 purpose=self.query_one("#poc-purpose", Input).value,
                 origin=self.query_one("#poc-origin", Select).value,
+                poc_type=self.query_one("#poc-type", Select).value,
                 language=self.query_one("#poc-language", Select).value,
                 source_code=self.query_one("#poc-source", TextArea).text,
                 author=self.query_one("#poc-author", Input).value,

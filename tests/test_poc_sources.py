@@ -1,0 +1,218 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from vre import poc_sources
+
+
+def _mock_github(monkeypatch, *, source: bytes | None = None, license_id: str | None = "MIT"):
+    payload = source or b"def check(value):\n    return value == 200\n"
+    requests: list[str] = []
+
+    def fetch(url: str, *, timeout_seconds: int, max_bytes: int) -> bytes:
+        requests.append(url)
+        assert 1 <= timeout_seconds <= 20
+        if url.startswith("https://raw.githubusercontent.com/"):
+            return payload
+        if license_id is None:
+            raise ValueError("GitHub source request returned HTTP 404.")
+        return json.dumps({
+            "path": "LICENSE",
+            "html_url": "https://github.com/acme/demo/blob/main/LICENSE",
+            "license": {"spdx_id": license_id, "name": license_id},
+        }).encode("utf-8")
+
+    monkeypatch.setattr(poc_sources, "_fetch_https", fetch)
+    return requests
+
+
+def test_inspect_public_github_source_returns_provenance_license_and_static_review(
+    monkeypatch,
+) -> None:
+    source = b"def check(value):\n    return value == 200\n"
+    requests = _mock_github(monkeypatch, source=source)
+    result = poc_sources.inspect_public_poc_source(
+        "https://github.com/acme/demo/blob/main/check.py"
+    )
+
+    assert result["source_code"] == source.decode()
+    assert result["source_sha256"] == hashlib.sha256(source).hexdigest()
+    assert result["source"]["raw_url"] == (
+        "https://raw.githubusercontent.com/acme/demo/main/check.py"
+    )
+    assert result["source"]["repository"] == "demo"
+    assert result["source"]["revision"] == "main"
+    assert result["source"]["language"] == "python"
+    assert result["license"]["spdx_id"] == "MIT"
+    assert result["review"]["status"] == "review_required"
+    assert result["review"]["source_executed"] is False
+    assert result["review"]["applicability_confirmed"] is False
+    assert len(requests) == 2
+
+
+def test_source_review_reports_static_indicators(monkeypatch) -> None:
+    _mock_github(
+        monkeypatch,
+        source=b"import subprocess\nsubprocess.run(['id'])\n",
+    )
+    result = poc_sources.inspect_public_poc_source(
+        "https://raw.githubusercontent.com/acme/demo/main/check.py"
+    )
+    checks = {item["check_id"]: item for item in result["review"]["checks"]}
+    assert checks["syntax"]["status"] == "passed"
+    assert checks["static_indicators"]["status"] == "warning"
+    assert "Process execution" in checks["static_indicators"]["details"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://github.com/acme/demo/blob/main/check.py",
+        "https://user:pass@github.com/acme/demo/blob/main/check.py",
+        "https://github.com/acme/demo/tree/main/check.py",
+        "https://github.com.evil.example/acme/demo/blob/main/check.py",
+        "https://github.com/acme/demo/blob/main/../../etc/passwd.py",
+        "https://github.com/acme/demo/blob/main/check.txt",
+    ],
+)
+def test_source_review_rejects_non_allowlisted_or_unsupported_urls(url: str) -> None:
+    with pytest.raises(ValueError):
+        poc_sources._canonicalize_source_url(url)
+
+
+def test_source_review_rejects_invalid_timeout_and_binary_content(monkeypatch) -> None:
+    with pytest.raises(ValueError, match="timeout"):
+        poc_sources.inspect_public_poc_source(
+            "https://github.com/acme/demo/blob/main/check.py",
+            timeout_seconds=21,
+        )
+    _mock_github(monkeypatch, source=b"\xff\x00")
+    with pytest.raises(ValueError, match="UTF-8"):
+        poc_sources.inspect_public_poc_source(
+            "https://github.com/acme/demo/blob/main/check.py"
+        )
+
+
+def test_public_source_import_requires_review_acknowledgements() -> None:
+    with pytest.raises(ValueError, match="source review acknowledgement"):
+        poc_sources.import_reviewed_public_poc_source(
+            source_url="https://github.com/acme/demo/blob/main/check.py",
+            title="Imported check",
+            purpose="Review an upstream diagnostic.",
+            author="operator",
+            poc_type="diagnostic",
+            source_review_acknowledged=False,
+            license_reviewed=True,
+        )
+
+
+def test_public_source_import_requires_identified_license(monkeypatch) -> None:
+    _mock_github(monkeypatch, license_id=None)
+    with pytest.raises(ValueError, match="license is unknown"):
+        poc_sources.import_reviewed_public_poc_source(
+            source_url="https://github.com/acme/demo/blob/main/check.py",
+            title="Imported check",
+            purpose="Review an upstream diagnostic.",
+            author="operator",
+            poc_type="diagnostic",
+            source_review_acknowledged=True,
+            license_reviewed=True,
+        )
+
+
+def test_public_source_import_persists_immutable_provenance(monkeypatch) -> None:
+    _mock_github(monkeypatch)
+    captured = {}
+    record = SimpleNamespace(
+        poc_id="poc-1",
+        current_revision=1,
+        model_dump=lambda **_kwargs: {"poc_id": "poc-1", "origin": "imported"},
+    )
+    revision = SimpleNamespace(
+        model_dump=lambda **_kwargs: {
+            "revision_number": 1,
+            "source_sha256": "a" * 64,
+        },
+    )
+    from vre import poc_engine
+
+    monkeypatch.setattr(
+        poc_engine,
+        "create_poc",
+        lambda **kwargs: captured.update(kwargs) or record,
+    )
+    monkeypatch.setattr(poc_engine, "list_poc_revisions", lambda _poc_id: [revision])
+    result = poc_sources.import_reviewed_public_poc_source(
+        source_url="https://github.com/acme/demo/blob/main/check.py",
+        title="Imported check",
+        purpose="Review an upstream diagnostic.",
+        author="operator",
+        poc_type="diagnostic",
+        source_review_acknowledged=True,
+        license_reviewed=True,
+    )
+
+    assert result["poc"]["origin"] == "imported"
+    assert result["execution_performed"] is False
+    assert captured["origin"] == "imported"
+    assert captured["poc_type"] == "diagnostic"
+    assert captured["source_reference"]["public_source"]["canonical_url"] == (
+        "https://github.com/acme/demo/blob/main/check.py"
+    )
+    assert captured["source_reference"]["license"]["spdx_id"] == "MIT"
+    assert captured["source_reference"]["review_acknowledgements"]["license_reviewed"] is True
+
+
+def test_public_repository_search_deduplicates_unverified_research_leads(monkeypatch) -> None:
+    requests = []
+
+    def fetch(url: str, *, timeout_seconds: int, max_bytes: int) -> bytes:
+        requests.append(url)
+        assert 1 <= timeout_seconds <= 20
+        return json.dumps({
+            "items": [
+                {
+                    "full_name": "acme/security-poc",
+                    "html_url": "https://github.com/acme/security-poc",
+                    "description": "Research test cases",
+                    "default_branch": "main",
+                    "license": {"spdx_id": "MIT"},
+                    "updated_at": "2026-12-01T00:00:00Z",
+                    "pushed_at": "2026-12-02T00:00:00Z",
+                    "stargazers_count": 12,
+                }
+            ]
+        }).encode("utf-8")
+
+    monkeypatch.setattr(poc_sources, "_fetch_https", fetch)
+    result = poc_sources.search_public_poc_repositories(
+        cve_ids=["CVE-2025-1234"],
+        cwe_ids=["CWE-79"],
+        terms=["OpenSSL"],
+        limit=10,
+    )
+
+    assert len(requests) == 3
+    assert result["candidate_count"] == 1
+    assert result["network_requests_performed"] == 3
+    assert result["source_downloaded"] is False
+    assert result["source_executed"] is False
+    assert result["applicability_confirmed"] is False
+    candidate = result["candidates"][0]
+    assert candidate["repository"] == "acme/security-poc"
+    assert candidate["license_spdx_id"] == "MIT"
+    assert candidate["candidate_status"] == "unreviewed_research_lead"
+    assert len(candidate["matched_queries"]) == 3
+
+
+def test_public_repository_search_validates_identifiers_and_bounds() -> None:
+    with pytest.raises(ValueError, match="valid CVE"):
+        poc_sources.search_public_poc_repositories(cve_ids=["not-a-cve"])
+    with pytest.raises(ValueError, match="plain-text terms"):
+        poc_sources.search_public_poc_repositories(terms=["owner:someone"])
+    with pytest.raises(ValueError, match="at least one"):
+        poc_sources.search_public_poc_repositories()

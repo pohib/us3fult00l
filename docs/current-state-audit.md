@@ -23,7 +23,7 @@ The roadmap remains authoritative for milestone scope, acceptance criteria and d
 | Engagement Setup | 0 | Partial — Project/Engagement workspace, Scope and assessment settings exist; Engagement Activity now records PoC start/result events with immutable Attempt/Task provenance. |
 | External Reconnaissance | 5 | Partial — Nmap, Subfinder, HTTPX and dnsx execution plus SBOM/scanner import and analysis. |
 | Vulnerability Research | 4 | Partial — NVD CVE/CPE, CISA KEV, OSV package advisories, Red Hat CSAF VEX for supported RPM identities, public exploit-reference metadata, Nuclei, and persistent CWE hypotheses exist; broad applicability, CWE coverage and validation remain open. |
-| PoC Engineering | 1 | Partial — PoC identity, immutable revisions, static validation, independent CVE/CWE context, and a Finding-linked operator Task lifecycle with append-only Attempt/Task/Evidence/Activity lineage exist; source review, generation, repair and sandboxed runtime validation remain open. |
+| PoC Engineering | 1 | Partial — PoC identity, immutable revisions, static validation, independent CVE/CWE context, Finding-linked operator Task lifecycle, deterministic diagnostic generation, and bounded public GitHub repository search/source inspection/import with license metadata and explicit review acknowledgements exist. Applicability ranking, vulnerability-specific generation, repair and sandboxed runtime validation remain open. |
 | Initial Access | 1 | Foundations only — readiness review exists; exploit execution and confirmed Access Context/session workflows remain open. |
 | Internal Reconnaissance | 6 | Partial — selected Docker/Kubernetes inventory and review exist; general session-bound discovery remains open. |
 | Privilege Escalation Research | 1 | Partial — selected Kubernetes RBAC analysis and evidence foundations exist; host-specific verification remains open. |
@@ -60,7 +60,7 @@ The following is already present:
 - A bounded, non-executing Django/DRF source-context helper correlates route-bound object lookup chains with local principal-to-owner evidence. Missing local ownership evidence produces only a low-confidence CWE-639 review hypothesis with explicit runtime gaps; this is not an IDOR verdict or a general-purpose SAST engine.
 - CVE/CWE context is now resolved independently for Finding-linked PoCs and retained in immutable revision provenance; CLI and TUI can preview it without executing or retrieving source code.
 
-**Remaining CWE work from the roadmap:** broader evidence-driven domain coverage; inherited/dynamic/cross-module Django/DRF authorization semantics and black-box/hybrid CWE-639 validation; stronger lifecycle states and domain-specific validation; broader source/asset/Evidence correlation; and full CVE/CWE PoC generation, source review and sandboxed runtime validation. Finding-linked operator-mediated Task/result verification now exists, but it does not execute PoC source code. APTT follows the scanner-first strategy in `roadmap.md`: it integrates specialist SAST/SCA/DAST tools and their output formats; its optional source-context helper is deliberately bounded and must not grow into a replacement for Semgrep, CodeQL or other dedicated scanners.
+**Remaining CWE work from the roadmap:** broader evidence-driven domain coverage; inherited/dynamic/cross-module Django/DRF authorization semantics and black-box/hybrid CWE-639 validation; stronger lifecycle states and domain-specific validation; broader source/asset/Evidence correlation; and full CVE/CWE PoC generation, multi-forge source review and sandboxed runtime validation. Finding-linked operator-mediated Task/result verification now exists, but it does not execute PoC source code. APTT follows the scanner-first strategy in `roadmap.md`: it integrates specialist SAST/SCA/DAST tools and their output formats; its optional source-context helper is deliberately bounded and must not grow into a replacement for Semgrep, CodeQL or other dedicated scanners.
 
 ## M7 Core foundations
 **2026-12-23 cross-domain Discovery operation contracts:** Core Discovery exposes evidence-intake and dependent review operations for mobile, Wi-Fi/Bluetooth, endpoint, cloud, database, IoT/firmware, and network-appliance assets. These are operator-supplied evidence workflows, not new parsers, provider connections, or executable adapters. Remaining work includes normalized evidence sources, persistent workflow state, client surfaces, and end-to-end qualification.
@@ -140,7 +140,7 @@ Validation for source base `d33458285d4d5a445f417dc23012faa68d371d67`: 1,837 tes
 - Result retries reconcile a Task left awaiting operator after an earlier partial transition; Evidence remains bound to the exact Attempt and linked Task. Idempotency keys are engagement-scoped and conflicting PoC requests cannot create orphan operator Tasks.
 - API, CLI Shell and TUI expose the same lifecycle. The TUI no longer accepts a manually pasted Task ID. Engagement Activity includes PoC start/result events with revision, validation, source hash and Task provenance.
 - CI run 51830414857 passed: 1,876 tests, Ruff, PostgreSQL schema, Windows installer, fuzz-smoke, non-root CLI/Worker container builds and TCP/UDP scan validation.
-- Remaining PoC work is substantial: public source retrieval/review, vulnerability-specific diagnostic generation, exploit generation, dependency/runtime validation, bounded repair, CVSS workflow and sandboxed source execution are not implemented. A deterministic HTTP diagnostic generator now covers status, header and bounded body-marker checks across API, CLI, CLI Shell and TUI; it persists immutable generated source, contract, provenance and usage guide without executing or contacting a target.
+- Remaining PoC work is substantial: multi-forge source retrieval/review, target applicability ranking, vulnerability-specific diagnostic generation, exploit generation, dependency/runtime validation, bounded repair, CVSS workflow and sandboxed source execution are not implemented. GitHub repository search, exact-file inspection/import, license metadata and explicit source-review acknowledgements are now available. A deterministic HTTP diagnostic generator now covers status, header and bounded body-marker checks across API, CLI, CLI Shell and TUI; it persists immutable generated source, contract, provenance and usage guide without executing or contacting a target.
 
 
 ## 2026-12-26 — Diagnostic generation and context assessment
@@ -151,3 +151,16 @@ Validation for source base `d33458285d4d5a445f417dc23012faa68d371d67`: 1,837 tes
 - Added `aptt poc generate-diagnostic`; CLI Shell inherits the shared parser command; TUI exposes the templates and places generated source/contract/guide into the review editor.
 - Tests cover deterministic output, input bounds, source syntax parsing, API persistence, context separation, CLI dispatch and TUI generation.
 - The full vulnerability-specific generator, exploit generator, source retrieval/review, runtime validation, Worker execution and sandbox remain open. No weighted readiness increase is recorded until CI and the wider acceptance criteria are verified.
+
+
+## 2026-12-26 — Public GitHub PoC source discovery and review
+
+- Added bounded GitHub repository metadata search by CVE, CWE and product/research terms. Results are explicitly unverified research leads; no source is downloaded and no applicability is inferred.
+- Added bounded HTTPS source inspection for credential-free GitHub blob/raw URLs and a constrained source-extension allowlist.
+- Source retrieval rejects redirects, unsupported hosts, path traversal, non-UTF-8/binary content, unsupported file types, oversized responses and timeouts beyond 20 seconds.
+- Captures canonical repository URL, owner/repository/ref/path, retrieval time, detected language and normalized source SHA-256.
+- Retrieves GitHub repository license metadata; an unknown/NOASSERTION license is not importable.
+- Runs Python AST syntax parsing and selected non-executing source indicators. These are review prompts, not safety or applicability proof.
+- Import requires explicit source-content and license-review acknowledgements and persists an immutable `imported` revision with source, license, review and operator provenance.
+- Integrated API, regular CLI, shared CLI Shell parser/dispatcher and TUI repository search, source preview and import workflow.
+- Source execution remains disabled. Multi-forge support, license compatibility analysis, applicability ranking and vulnerability-specific generation remain open.

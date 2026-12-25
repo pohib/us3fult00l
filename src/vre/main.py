@@ -221,6 +221,47 @@ def _build_parser() -> argparse.ArgumentParser:
     poc_generate.add_argument("--header-value")
     poc_generate.add_argument("--body-marker")
     poc_generate.add_argument("--json", action="store_true")
+    poc_source = poc_sub.add_parser(
+        "source", help="Inspect and import public PoC source from allowlisted GitHub URLs."
+    )
+    poc_source_sub = poc_source.add_subparsers(dest="poc_source_action", required=True)
+    poc_source_search = poc_source_sub.add_parser(
+        "search", help="Search GitHub repositories for unverified PoC research leads."
+    )
+    poc_source_search.add_argument("--cve", action="append", default=[])
+    poc_source_search.add_argument("--cwe", action="append", default=[])
+    poc_source_search.add_argument("--term", action="append", default=[])
+    poc_source_search.add_argument("--limit", type=int, default=20)
+    poc_source_search.add_argument("--timeout", type=int, default=10)
+    poc_source_search.add_argument("--json", action="store_true")
+    poc_source_inspect = poc_source_sub.add_parser(
+        "inspect", help="Fetch and statically review a public source without importing it."
+    )
+    poc_source_inspect.add_argument("url")
+    poc_source_inspect.add_argument("--timeout", type=int, default=10)
+    poc_source_inspect.add_argument("--json", action="store_true")
+    poc_source_import = poc_source_sub.add_parser(
+        "import", help="Import a source after explicit source and license review."
+    )
+    poc_source_import.add_argument("url")
+    poc_source_import.add_argument("--title", required=True)
+    poc_source_import.add_argument("--purpose", required=True)
+    poc_source_import.add_argument("--author", default=getpass.getuser())
+    poc_source_import.add_argument(
+        "--type", choices=("diagnostic", "exploit", "written"), required=True
+    )
+    poc_source_import.add_argument(
+        "--acknowledge-source-review", action="store_true", required=True
+    )
+    poc_source_import.add_argument(
+        "--acknowledge-license-review", action="store_true", required=True
+    )
+    poc_source_import.add_argument("--timeout", type=int, default=10)
+    poc_source_import.add_argument("--engagement-id")
+    poc_source_import.add_argument("--finding-id")
+    poc_source_import.add_argument("--cve", action="append", default=[])
+    poc_source_import.add_argument("--cwe", action="append", default=[])
+    poc_source_import.add_argument("--json", action="store_true")
     poc_list = poc_sub.add_parser("list", help="List managed PoCs.")
     poc_list.add_argument("--engagement-id")
     poc_list.add_argument("--finding-id")
@@ -1518,7 +1559,42 @@ def run(argv: Sequence[str] | None = None) -> None:
             print(json.dumps(value, ensure_ascii=False, indent=2, default=str))
 
         try:
-            if args.poc_action == "context":
+            if args.poc_action == "source":
+                from vre.poc_sources import (
+                    import_reviewed_public_poc_source,
+                    inspect_public_poc_source,
+                    search_public_poc_repositories,
+                )
+
+                if args.poc_source_action == "search":
+                    result = search_public_poc_repositories(
+                        cve_ids=args.cve,
+                        cwe_ids=args.cwe,
+                        terms=args.term,
+                        limit=args.limit,
+                        timeout_seconds=args.timeout,
+                    )
+                elif args.poc_source_action == "inspect":
+                    result = inspect_public_poc_source(
+                        args.url, timeout_seconds=args.timeout
+                    )
+                else:
+                    result = import_reviewed_public_poc_source(
+                        source_url=args.url,
+                        title=args.title,
+                        purpose=args.purpose,
+                        author=args.author,
+                        poc_type=args.type,
+                        source_review_acknowledged=args.acknowledge_source_review,
+                        license_reviewed=args.acknowledge_license_review,
+                        timeout_seconds=args.timeout,
+                        engagement_id=args.engagement_id,
+                        finding_id=args.finding_id,
+                        cve_ids=args.cve,
+                        cwe_ids=args.cwe,
+                    )
+                emit_poc(result, args.json)
+            elif args.poc_action == "context":
                 engagement_id = args.engagement_id
                 if not engagement_id:
                     try:
