@@ -3010,6 +3010,92 @@ def test_textual_task_manager_is_engagement_scoped_and_shows_events_artifacts() 
     asyncio.run(scenario())
 
 
+
+
+def test_textual_task_manager_inspects_and_attaches_task_prerequisites() -> None:
+    async def scenario() -> None:
+        from vre.core.tasks import TaskStatus
+
+        engagement = SimpleNamespace(
+            engagement_id="dependency-ui-engagement", name="Dependency campaign", status="active"
+        )
+        project = SimpleNamespace(
+            project_id="dependency-ui-project", name="Dependency project", status="active",
+            description="",
+        )
+        context = _ContextService(projects={"dependency-ui-project": project})
+        context.engagements["dependency-ui-engagement"] = engagement
+        context.project = project
+        context.engagement = engagement
+        task = SimpleNamespace(
+            task_id="dependent-task",
+            engagement_id="dependency-ui-engagement",
+            task_type="network_discovery",
+            target="192.0.2.55",
+            status=TaskStatus.QUEUED,
+            tool_id="nmap",
+            action="active_scanning",
+            attempt=0,
+            created_by="operator",
+            input={},
+            worker_id=None,
+            lease_expires_at=None,
+            heartbeat_at=None,
+            error=None,
+            started_at=None,
+            finished_at=None,
+            updated_at="2026-12-25T00:00:00Z",
+            result=None,
+        )
+        attached = []
+        app = OperatorWorkspaceApp(context_service=context)
+        app.task_loader = lambda _engagement_id, *, limit: [task]
+        app.task_getter = lambda task_id: task if task_id == task.task_id else None
+        app.task_events_loader = lambda *_args, **_kwargs: []
+        app.task_artifacts_loader = lambda *_args, **_kwargs: []
+        app.task_dependencies_loader = lambda _task_id: [
+            {"task_id": "prerequisite-task", "status": "queued",
+             "satisfied": False, "terminal_failure": False}
+        ]
+        app.task_dependencies_adder = (
+            lambda task_id, ids, *, actor: attached.append((task_id, ids, actor)) or []
+        )
+        app.task_dependency_graph_loader = lambda _engagement_id: {
+            "nodes": [
+                {"task_id": task.task_id, "task_type": "network_discovery",
+                 "target": task.target, "status": "queued"},
+                {"task_id": "prerequisite-task", "task_type": "network_discovery",
+                 "target": "192.0.2.54", "status": "queued"},
+            ],
+            "edges": [{"task_id": task.task_id,
+                       "depends_on_task_id": "prerequisite-task"}],
+            "summary": {"task_count": 2, "dependency_count": 1,
+                        "ready_queued": 0, "waiting_queued": 1,
+                        "failed_prerequisite_queued": 0},
+        }
+        async with app.run_test(size=(160, 80)) as pilot:
+            await pilot.click("#nav-tasks")
+            await pilot.pause()
+            assert "Waiting for prerequisites: 1" in str(
+                app.query_one("#tasks-graph", Static).render()
+            )
+            assert "prerequisite-task" in str(
+                app.query_one("#tasks-dependencies", Static).render()
+            )
+            app.query_one("#tasks-dependency-ids", Input).value = (
+                "prerequisite-two, prerequisite-three"
+            )
+            await pilot.click("#tasks-dependencies-add")
+            await pilot.pause()
+            assert attached == [(
+                "dependent-task",
+                ["prerequisite-two", "prerequisite-three"],
+                "operator",
+            )]
+
+    asyncio.run(scenario())
+
+
 def test_textual_task_manager_can_run_one_worker_cycle_for_active_engagement() -> None:
     async def scenario() -> None:
         engagement = SimpleNamespace(
@@ -3474,7 +3560,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         },
         "tasks": {
             "create", "list", "show", "transition", "events", "artifacts",
-            "attempts", "queue",
+            "attempts", "queue", "dependencies", "graph",
         },
         "paths": {"create", "list", "show", "evaluate"},
         "graph": {"show"},

@@ -111,6 +111,14 @@ The CLI is also a complete headless operating surface for authorized penetration
 - Document command syntax, exit-code contract, JSON schemas, configuration precedence, compatibility policy, examples, and migration behavior. Maintain backward compatibility for documented commands or provide explicit deprecation periods.
 - Acceptance: automated parity tests exercise every supported Core use case through CLI and GUI-facing Core services, compare resulting persistent records/states, and verify policy-denied operations remain denied in non-interactive mode.
 
+### Task dependency orchestration
+
+- Persist same-Engagement prerequisite edges in PostgreSQL with cycle prevention and immutable task-event lineage.
+- Worker dispatch selects only tasks whose prerequisites succeeded; failed prerequisites remain visible as an explicit operator recovery condition rather than being silently replayed.
+- The API exposes per-task prerequisites and a bounded Engagement task graph; the CLI exposes `tasks dependencies` and `tasks graph`; Task Manager displays graph readiness and allows operators to attach prerequisites before dispatch.
+- Graph reads are bounded to 5,000 tasks and fail closed rather than returning a silently truncated graph.
+- Acceptance covers cross-Engagement isolation, cycles, pre-dispatch mutation rules, readiness/failed-prerequisite states, Worker selection, API/CLI/TUI parity, and negative input handling.
+
 ## API Functional Parity & Versioning
 
 The local API is a stable, versioned first-class interface to shared Core services, not a separate implementation of assessment logic.

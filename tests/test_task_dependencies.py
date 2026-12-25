@@ -9,6 +9,7 @@ from vre.storage import (
     create_engagement,
     create_project,
     create_task,
+    get_engagement_task_dependency_graph,
     list_task_dependencies,
     transition_task_record,
 )
@@ -67,12 +68,21 @@ def test_worker_skips_dependent_task_until_every_prerequisite_succeeds() -> None
         result={"ok": True},
     )
     assert list_task_dependencies(dependent.task_id)[0]["satisfied"] is True
-    assert claim_next_task(
+    dependent_claim = claim_next_task(
         worker_id="dependency-worker",
         actor="worker",
         engagement_id=engagement.engagement_id,
         tool_id="nmap",
-    ).task_id == dependent.task_id
+    )
+    assert dependent_claim.task_id == dependent.task_id
+    transition_task_record(
+        dependent.task_id,
+        TaskAction.COMPLETE,
+        actor="dependency-worker",
+        worker_id=dependent_claim.worker_id,
+        expected_attempt=dependent_claim.attempt,
+        result={"ok": True},
+    )
 
 
 def test_task_dependencies_reject_cross_engagement_and_duplicates() -> None:
@@ -88,6 +98,8 @@ def test_task_dependencies_reject_cross_engagement_and_duplicates() -> None:
             task.task_id, [foreign.task_id, foreign.task_id], actor="operator"
         )
     assert list_task_dependencies(task.task_id) == []
+    transition_task_record(task.task_id, TaskAction.CANCEL, actor="test-cleanup")
+    transition_task_record(foreign.task_id, TaskAction.CANCEL, actor="test-cleanup")
 
 
 def test_task_dependencies_reject_self_reference_and_recursive_cycles() -> None:
@@ -101,3 +113,47 @@ def test_task_dependencies_reject_self_reference_and_recursive_cycles() -> None:
     with pytest.raises(ValueError, match="cycle"):
         add_task_dependencies(second.task_id, [first.task_id], actor="operator")
     assert list_task_dependencies(second.task_id) == []
+    transition_task_record(first.task_id, TaskAction.CANCEL, actor="test-cleanup")
+    transition_task_record(second.task_id, TaskAction.CANCEL, actor="test-cleanup")
+
+
+
+def test_task_dependency_graph_reports_ready_waiting_and_failed_prerequisites() -> None:
+    engagement = _engagement("Dependency graph readiness")
+    prerequisite = _task(engagement.engagement_id, "graph-prerequisite")
+    waiting = _task(engagement.engagement_id, "graph-waiting")
+    failed = _task(engagement.engagement_id, "graph-failed")
+    ready = _task(engagement.engagement_id, "graph-ready")
+    add_task_dependencies(waiting.task_id, [prerequisite.task_id], actor="operator")
+    add_task_dependencies(failed.task_id, [prerequisite.task_id], actor="operator")
+    transition_task_record(
+        prerequisite.task_id, TaskAction.DISPATCH, actor="operator",
+        worker_id="graph-worker",
+    )
+    transition_task_record(
+        prerequisite.task_id, TaskAction.FAIL, actor="graph-worker",
+        worker_id="graph-worker", expected_attempt=1,
+        error="prerequisite failed before dispatch",
+    )
+    graph = get_engagement_task_dependency_graph(engagement.engagement_id)
+    nodes = {item["task_id"]: item for item in graph["nodes"]}
+    assert nodes[ready.task_id]["dispatchable"] is True
+    assert nodes[waiting.task_id]["has_failed_prerequisite"] is True
+    assert nodes[failed.task_id]["has_failed_prerequisite"] is True
+    assert graph["summary"]["dependency_count"] == 2
+    assert graph["summary"]["ready_queued"] == 1
+    assert graph["summary"]["failed_prerequisite_queued"] == 2
+    for task in (waiting, failed, ready):
+        transition_task_record(task.task_id, TaskAction.CANCEL, actor="test-cleanup")
+
+
+def test_task_dependency_graph_is_engagement_isolated_and_bounded() -> None:
+    first = _engagement("Dependency graph first")
+    second = _engagement("Dependency graph second")
+    first_task = _task(first.engagement_id, "graph-first-task")
+    _task(second.engagement_id, "graph-second-task")
+    graph = get_engagement_task_dependency_graph(first.engagement_id)
+    assert [item["task_id"] for item in graph["nodes"]] == [first_task.task_id]
+    with pytest.raises(ValueError, match="between 1 and 5000"):
+        get_engagement_task_dependency_graph(first.engagement_id, limit=0)
+    transition_task_record(first_task.task_id, TaskAction.CANCEL, actor="test-cleanup")
