@@ -9,8 +9,10 @@ from uuid import uuid4
 
 from vre.core.poc import (
     MAX_POC_SOURCE_CHARS,
+    PoCExecutionAttemptRecord,
     PoCOrigin,
     PoCRecord,
+    PoCType,
     PoCRevisionRecord,
     PoCValidationRecord,
     source_sha256,
@@ -255,6 +257,16 @@ def _poc_from_row(row: Any) -> PoCRecord:
     return PoCRecord.model_validate(data)
 
 
+def _execution_attempt_from_row(
+    row: Any, evidence_record_ids: list[str] | None = None
+) -> PoCExecutionAttemptRecord:
+    data = dict(row)
+    result = data.pop("result_json")
+    data["result"] = _json_load(result) if result is not None else None
+    data["evidence_record_ids"] = evidence_record_ids or []
+    return PoCExecutionAttemptRecord.model_validate(data)
+
+
 def _insert_revision(connection: Any, revision: PoCRevisionRecord) -> None:
     connection.execute(
         """
@@ -278,6 +290,7 @@ def create_poc(
     author: str, runtime: str | None = None, engagement_id: str | None = None,
     finding_id: str | None = None, cve_ids: list[str] | None = None,
     cwe_ids: list[str] | None = None,
+    poc_type: PoCType | None = None,
     source_reference: dict[str, object] | None = None,
 ) -> PoCRecord:
     """Create a PoC identity and its first immutable source revision."""
@@ -313,8 +326,13 @@ def create_poc(
         raise ValueError("The source_reference key 'aptt_context' is reserved by APTT.")
     revision_source_reference["aptt_context"] = context
     now = datetime.now(UTC)
+    effective_poc_type: PoCType = poc_type or {
+        "generated_diagnostic": "diagnostic",
+        "generated_exploit": "exploit",
+    }.get(origin, "written")
     record = PoCRecord(
         poc_id=str(uuid4()), title=title, purpose=purpose, origin=origin,
+        poc_type=effective_poc_type,
         language=language, runtime=runtime.strip() if runtime else None,
         engagement_id=engagement_id, finding_id=finding_id,
         cve_ids=list(context["cve"]["ids"]),
@@ -330,14 +348,14 @@ def create_poc(
         connection.execute(
             """
             INSERT INTO poc_definitions (
-                poc_id, title, purpose, origin, language, runtime, engagement_id,
+                poc_id, title, purpose, origin, poc_type, language, runtime, engagement_id,
                 finding_id, cve_ids_json, cwe_ids_json, current_revision, created_by,
                 created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 record.poc_id, record.title, record.purpose, record.origin,
-                record.language, record.runtime, record.engagement_id, record.finding_id,
+                record.poc_type, record.language, record.runtime, record.engagement_id, record.finding_id,
                 json.dumps(record.cve_ids), json.dumps(record.cwe_ids),
                 record.current_revision, record.created_by, now.isoformat(), now.isoformat(),
             ),
@@ -460,6 +478,7 @@ def validate_poc(poc_id: str, *, revision_number: int | None = None) -> PoCValid
         title=record.title,
         purpose=record.purpose,
         origin=record.origin,
+        poc_type=record.poc_type,
         source_reference=revision.source_reference,
     )
     with _connect() as connection:
@@ -489,3 +508,301 @@ def list_poc_validations(poc_id: str) -> list[PoCValidationRecord]:
         PoCValidationRecord.model_validate(_json_load(row["result_json"]))
         for row in rows
     ]
+
+
+
+def get_poc_execution_attempt(attempt_id: str) -> PoCExecutionAttemptRecord | None:
+    """Load one execution attempt with its immutable evidence links."""
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT * FROM poc_execution_attempts WHERE attempt_id = ?",
+            (attempt_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        evidence = connection.execute(
+            "SELECT evidence_record_id FROM poc_execution_evidence "
+            "WHERE attempt_id = ? ORDER BY created_at, evidence_record_id",
+            (attempt_id,),
+        ).fetchall()
+    return _execution_attempt_from_row(
+        row, [str(item["evidence_record_id"]) for item in evidence]
+    )
+
+
+def list_poc_execution_attempts(poc_id: str) -> list[PoCExecutionAttemptRecord]:
+    """List attempts newest-first, retaining their exact evidence references."""
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT * FROM poc_execution_attempts "
+            "WHERE poc_id = ? ORDER BY created_at DESC, attempt_id DESC",
+            (poc_id,),
+        ).fetchall()
+        attempts = []
+        for row in rows:
+            evidence = connection.execute(
+                "SELECT evidence_record_id FROM poc_execution_evidence "
+                "WHERE attempt_id = ? ORDER BY created_at, evidence_record_id",
+                (row["attempt_id"],),
+            ).fetchall()
+            attempts.append(
+                _execution_attempt_from_row(
+                    row, [str(item["evidence_record_id"]) for item in evidence]
+                )
+            )
+    return attempts
+
+
+def list_poc_execution_events(attempt_id: str) -> list[dict[str, object]]:
+    """Read immutable lifecycle events for one execution attempt."""
+    with _connect() as connection:
+        rows = connection.execute(
+            "SELECT event_id, attempt_id, event_type, from_status, to_status, actor, "
+            "payload_json, created_at FROM poc_execution_events "
+            "WHERE attempt_id = ? ORDER BY event_id",
+            (attempt_id,),
+        ).fetchall()
+    return [
+        {
+            **dict(row),
+            "payload": _json_load(row["payload_json"]),
+        }
+        for row in rows
+    ]
+
+
+def start_poc_execution_attempt(
+    poc_id: str,
+    *,
+    actor: str,
+    idempotency_key: str,
+    risk_acknowledged: bool,
+    acknowledgement_reason: str,
+    revision_number: int | None = None,
+) -> PoCExecutionAttemptRecord:
+    """Start an explicitly acknowledged attempt against a validated immutable revision."""
+    normalized_actor = actor.strip()
+    normalized_key = idempotency_key.strip()
+    normalized_reason = acknowledgement_reason.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("PoC execution actor must contain 1 to 256 characters.")
+    if not normalized_key or len(normalized_key) > 128:
+        raise ValueError("PoC execution idempotency key must contain 1 to 128 characters.")
+    if risk_acknowledged is not True:
+        raise ValueError("PoC execution requires explicit risk acknowledgement.")
+    if not normalized_reason or len(normalized_reason) > 2000:
+        raise ValueError("PoC execution acknowledgement requires a reason of 1 to 2000 characters.")
+
+    poc = get_poc(poc_id)
+    if poc is None:
+        raise ValueError("PoC not found.")
+    if poc.poc_type == "written":
+        raise ValueError("Written PoCs are documentation-only and cannot be executed.")
+    if poc.engagement_id is None:
+        raise ValueError("PoC execution requires an Engagement-bound PoC.")
+    engagement = get_engagement(poc.engagement_id)
+    if engagement is None or engagement.status != "active":
+        raise ValueError("PoC execution requires an active Engagement.")
+    selected_revision = revision_number or poc.current_revision
+    revision = get_poc_revision(poc_id, selected_revision)
+    if revision is None:
+        raise ValueError("PoC revision not found.")
+    validation = next(
+        (
+            item for item in list_poc_validations(poc_id)
+            if item.revision_number == selected_revision
+            and item.source_sha256 == revision.source_sha256
+        ),
+        None,
+    )
+    if validation is None:
+        raise ValueError("PoC revision must pass static validation before execution.")
+    if validation.status == "failed":
+        raise ValueError("PoC revision failed static validation and cannot be executed.")
+
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        locked_engagement = connection.execute(
+            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
+            (poc.engagement_id,),
+        ).fetchone()
+        if locked_engagement is None or locked_engagement["status"] != "active":
+            raise ValueError("PoC execution requires an active Engagement.")
+        existing = connection.execute(
+            "SELECT * FROM poc_execution_attempts "
+            "WHERE engagement_id = ? AND idempotency_key = ?",
+            (poc.engagement_id, normalized_key),
+        ).fetchone()
+        if existing is not None:
+            if (
+                existing["poc_id"] != poc_id
+                or existing["revision_number"] != selected_revision
+                or existing["validation_id"] != validation.validation_id
+                or existing["acknowledgement_reason"] != normalized_reason
+            ):
+                raise ValueError("PoC execution idempotency key is bound to another request.")
+            return _execution_attempt_from_row(existing)
+        attempt_id = str(uuid4())
+        connection.execute(
+            "INSERT INTO poc_execution_attempts ("
+            "attempt_id, poc_id, revision_number, engagement_id, finding_id, "
+            "validation_id, task_id, idempotency_key, status, actor, "
+            "risk_acknowledged, acknowledgement_reason, source_sha256, result_json, "
+            "created_at, updated_at, finished_at"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                attempt_id, poc_id, selected_revision, poc.engagement_id,
+                poc.finding_id, validation.validation_id, None, normalized_key,
+                "running", normalized_actor, True, normalized_reason,
+                revision.source_sha256, None, now.isoformat(), now.isoformat(), None,
+            ),
+        )
+        connection.execute(
+            "INSERT INTO poc_execution_events ("
+            "attempt_id, event_type, from_status, to_status, actor, payload_json, created_at"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                attempt_id, "execution_started", None, "running", normalized_actor,
+                json.dumps(
+                    {
+                        "poc_type": poc.poc_type,
+                        "revision_number": selected_revision,
+                        "source_sha256": revision.source_sha256,
+                        "validation_id": validation.validation_id,
+                        "validation_status": validation.status,
+                        "risk_acknowledged": True,
+                        "acknowledgement_reason": normalized_reason,
+                    },
+                    ensure_ascii=False,
+                ),
+                now.isoformat(),
+            ),
+        )
+    result = get_poc_execution_attempt(attempt_id)
+    if result is None:
+        raise RuntimeError("PoC execution attempt could not be loaded.")
+    return result
+
+
+def record_poc_execution_result(
+    attempt_id: str,
+    *,
+    outcome: str,
+    summary: str,
+    actor: str,
+    evidence_record_ids: list[str] | None = None,
+    task_id: str | None = None,
+) -> PoCExecutionAttemptRecord:
+    """Finalize an acknowledged attempt and bind only same-Engagement evidence."""
+    if outcome not in {"succeeded", "failed", "inconclusive", "cancelled"}:
+        raise ValueError("PoC execution outcome is invalid.")
+    normalized_actor = actor.strip()
+    normalized_summary = summary.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("PoC execution actor must contain 1 to 256 characters.")
+    if not normalized_summary or len(normalized_summary) > 4000:
+        raise ValueError("PoC execution result summary must contain 1 to 4000 characters.")
+    raw_evidence = evidence_record_ids or []
+    if isinstance(raw_evidence, (str, bytes)) or len(raw_evidence) > 100:
+        raise ValueError("PoC execution evidence must contain at most 100 record IDs.")
+    if any(not isinstance(item, str) or not item.strip() for item in raw_evidence):
+        raise ValueError("PoC execution evidence IDs must be non-empty strings.")
+    evidence_ids = list(dict.fromkeys(item.strip() for item in raw_evidence))
+    if len(evidence_ids) != len(raw_evidence):
+        raise ValueError("Duplicate PoC execution evidence IDs are not allowed.")
+
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        attempt = connection.execute(
+            "SELECT * FROM poc_execution_attempts WHERE attempt_id = ? FOR UPDATE",
+            (attempt_id,),
+        ).fetchone()
+        if attempt is None:
+            raise ValueError("PoC execution attempt not found.")
+        if attempt["status"] != "running":
+            existing_result = (
+                _json_load(attempt["result_json"])
+                if attempt["result_json"] is not None else None
+            )
+            if (
+                attempt["status"] == outcome
+                and existing_result == {"summary": normalized_summary}
+            ):
+                return _execution_attempt_from_row(
+                    attempt,
+                    [
+                        str(row["evidence_record_id"])
+                        for row in connection.execute(
+                            "SELECT evidence_record_id FROM poc_execution_evidence "
+                            "WHERE attempt_id = ? ORDER BY created_at, evidence_record_id",
+                            (attempt_id,),
+                        ).fetchall()
+                    ],
+                )
+            raise ValueError("PoC execution attempt is already finalized.")
+        selected_task_id = task_id or attempt["task_id"]
+        if task_id is not None:
+            task = connection.execute(
+                "SELECT engagement_id, status FROM tasks WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+            if task is None or task["engagement_id"] != attempt["engagement_id"]:
+                raise ValueError("PoC execution Task must belong to the same Engagement.")
+            if task["status"] not in {"succeeded", "failed", "blocked", "cancelled"}:
+                raise ValueError("PoC execution Task must be in a terminal state before result recording.")
+        if attempt["task_id"] and selected_task_id != attempt["task_id"]:
+            raise ValueError("PoC execution attempt is already bound to another Task.")
+        for evidence_id in evidence_ids:
+            evidence = connection.execute(
+                "SELECT task_id FROM evidence_records "
+                "WHERE engagement_id = ? AND record_id = ?",
+                (attempt["engagement_id"], evidence_id),
+            ).fetchone()
+            if evidence is None:
+                raise ValueError(
+                    f"Evidence record is missing from this Engagement: {evidence_id}"
+                )
+            if selected_task_id is not None and evidence["task_id"] != selected_task_id:
+                raise ValueError(
+                    "PoC execution evidence must reference the selected execution Task."
+                )
+            connection.execute(
+                "INSERT INTO poc_execution_evidence "
+                "(attempt_id, engagement_id, evidence_record_id, created_at) "
+                "VALUES (?, ?, ?, ?)",
+                (
+                    attempt_id, attempt["engagement_id"], evidence_id, now.isoformat()
+                ),
+            )
+        result_payload = {"summary": normalized_summary}
+        connection.execute(
+            "UPDATE poc_execution_attempts SET status = ?, task_id = ?, "
+            "result_json = ?, updated_at = ?, finished_at = ? WHERE attempt_id = ?",
+            (
+                outcome, selected_task_id,
+                json.dumps(result_payload, ensure_ascii=False),
+                now.isoformat(), now.isoformat(), attempt_id,
+            ),
+        )
+        connection.execute(
+            "INSERT INTO poc_execution_events ("
+            "attempt_id, event_type, from_status, to_status, actor, payload_json, created_at"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                attempt_id, "execution_result_recorded", "running", outcome,
+                normalized_actor,
+                json.dumps(
+                    {
+                        "summary": normalized_summary,
+                        "task_id": selected_task_id,
+                        "evidence_record_ids": evidence_ids,
+                    },
+                    ensure_ascii=False,
+                ),
+                now.isoformat(),
+            ),
+        )
+    result = get_poc_execution_attempt(attempt_id)
+    if result is None:
+        raise RuntimeError("Finalized PoC execution attempt could not be loaded.")
+    return result
