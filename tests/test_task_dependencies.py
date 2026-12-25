@@ -194,7 +194,9 @@ def test_failed_prerequisite_retry_keeps_dependents_queued_until_success() -> No
         TaskAction.RETRY,
         actor="operator",
         retry_acknowledged=True,
-        retry_reason="Retry after reviewing the previous attempt for possible external side effects.",
+        retry_reason=(
+            "Retry after reviewing the previous attempt for possible external side effects."
+        ),
     )
     retry_attempt = claim_next_task(
         worker_id="retry-worker",
