@@ -5939,10 +5939,12 @@ def test_interrupted_core_operation_dag_batch_remains_unclaimable(
 ) -> None:
     from vre.core.scope import ScopeAction
     from vre.storage import (
+        add_task_dependencies as persist_task_dependencies,
         claim_next_task,
         create_engagement,
         create_project,
         create_task,
+        list_task_dependencies,
         list_tasks,
     )
 
@@ -6051,3 +6053,36 @@ def test_interrupted_core_operation_dag_batch_remains_unclaimable(
         actor="interrupted-worker",
         engagement_id=engagement_id,
     ) is None
+
+    monkeypatch.setattr("vre.api.app.add_task_dependencies", persist_task_dependencies)
+    retried = client.post(
+        f"/v1/engagements/{engagement_id}/operation-plan-dag/tasks",
+        json={
+            "created_by": "batch-operator",
+            "tasks": [
+                {
+                    "plan_id": "provider-plan",
+                    "target": "source-sbom",
+                    "tool_id": "operator-import",
+                    "idempotency_key": "interrupted-provider",
+                },
+                {
+                    "plan_id": "consumer-plan",
+                    "target": "source-review",
+                    "tool_id": "operator-review",
+                    "idempotency_key": "interrupted-consumer",
+                },
+            ],
+        },
+    )
+    assert retried.status_code == 200
+    retried_body = retried.json()
+    assert retried_body["dag"]["summary"]["batch_handoff_performed"] is True
+    assert retried_body["dag"]["summary"]["task_creation_performed"] is True
+    retried_tasks = {
+        item["operation_id"]: item["task_id"] for item in retried_body["published"]
+    }
+    assert len(list_tasks(engagement_id)) == 2
+    assert list_task_dependencies(
+        retried_tasks["source.dependency_review"]
+    )[0]["task_id"] == retried_tasks["source.sbom_import"]
