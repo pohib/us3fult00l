@@ -198,6 +198,13 @@ class TaskCreateRequest(BaseModel):
     priority: int = Field(default=50, ge=0, le=100)
 
 
+class TaskDependencyRequest(BaseModel):
+    """Attach prerequisite Tasks to a not-yet-dispatched Task."""
+
+    depends_on_task_ids: list[str] = Field(min_length=1, max_length=100)
+    actor: str = Field(min_length=1, max_length=256)
+
+
 class TaskTransitionRequest(BaseModel):
     """Request one task state transition."""
 

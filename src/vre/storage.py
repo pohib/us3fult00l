@@ -4298,6 +4298,133 @@ def list_tasks(
 
 
 
+
+def add_task_dependencies(
+    task_id: str, depends_on_task_ids: Sequence[str], *, actor: str
+) -> list[dict[str, object]]:
+    """Attach same-engagement prerequisites before a task has been dispatched.
+
+    Edges are immutable once execution begins. The recursive check rejects cycles
+    before any edge is written, and all edges are committed atomically.
+    """
+    normalized_actor = actor.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("Dependency actor must contain 1 to 256 characters.")
+    if isinstance(depends_on_task_ids, (str, bytes)):
+        raise ValueError("Task prerequisites must be a sequence of task IDs.")
+    raw_ids = list(depends_on_task_ids)
+    if not 1 <= len(raw_ids) <= 100:
+        raise ValueError("Specify between 1 and 100 prerequisite task IDs.")
+    if any(not isinstance(item, str) or not item.strip() for item in raw_ids):
+        raise ValueError("Every prerequisite must be a non-empty task ID.")
+    normalized_ids = list(dict.fromkeys(item.strip() for item in raw_ids))
+    if len(normalized_ids) != len(raw_ids):
+        raise ValueError("Duplicate prerequisite task IDs are not allowed.")
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        task = connection.execute(
+            "SELECT engagement_id, status FROM tasks WHERE task_id = ? FOR UPDATE",
+            (task_id,),
+        ).fetchone()
+        if task is None:
+            raise ValueError(f"Unknown task: {task_id}")
+        if task["status"] not in {
+            TaskStatus.AWAITING_OPERATOR.value,
+            TaskStatus.AWAITING_APPROVAL.value,
+            TaskStatus.QUEUED.value,
+        }:
+            raise ValueError("Dependencies can only be changed before task dispatch.")
+        existing = connection.execute(
+            "SELECT depends_on_task_id FROM task_dependencies WHERE task_id = ?",
+            (task_id,),
+        ).fetchall()
+        existing_ids = {str(row["depends_on_task_id"]) for row in existing}
+        for prerequisite_id in normalized_ids:
+            if prerequisite_id == task_id:
+                raise ValueError("A task cannot depend on itself.")
+            prerequisite = connection.execute(
+                "SELECT engagement_id FROM tasks WHERE task_id = ?",
+                (prerequisite_id,),
+            ).fetchone()
+            if prerequisite is None:
+                raise ValueError(f"Unknown prerequisite task: {prerequisite_id}")
+            if prerequisite["engagement_id"] != task["engagement_id"]:
+                raise ValueError("Task dependencies must belong to the same engagement.")
+            if prerequisite_id in existing_ids:
+                raise ValueError(f"Dependency already exists: {prerequisite_id}")
+            cycle = connection.execute(
+                """
+                WITH RECURSIVE ancestors(task_id) AS (
+                    SELECT depends_on_task_id FROM task_dependencies WHERE task_id = ?
+                    UNION
+                    SELECT td.depends_on_task_id
+                    FROM task_dependencies td
+                    JOIN ancestors a ON td.task_id = a.task_id
+                )
+                SELECT 1 FROM ancestors WHERE task_id = ? LIMIT 1
+                """,
+                (prerequisite_id, task_id),
+            ).fetchone()
+            if cycle is not None:
+                raise ValueError("Task dependency would create a cycle.")
+        for prerequisite_id in normalized_ids:
+            connection.execute(
+                "INSERT INTO task_dependencies (task_id, depends_on_task_id, created_by, created_at) "
+                "VALUES (?, ?, ?, ?)",
+                (task_id, prerequisite_id, normalized_actor, now.isoformat()),
+            )
+        connection.execute(
+            """
+            INSERT INTO task_events (
+                task_id, event_type, from_status, to_status, actor, payload_json, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                task_id, "dependencies_added", task["status"], task["status"],
+                normalized_actor,
+                json.dumps({"depends_on_task_ids": normalized_ids}, ensure_ascii=False),
+                now.isoformat(),
+            ),
+        )
+    return list_task_dependencies(task_id)
+
+
+def list_task_dependencies(task_id: str) -> list[dict[str, object]]:
+    """Return prerequisite lineage and current readiness for one task."""
+    with _connect() as connection:
+        exists = connection.execute(
+            "SELECT 1 FROM tasks WHERE task_id = ?", (task_id,)
+        ).fetchone()
+        if exists is None:
+            raise ValueError(f"Unknown task: {task_id}")
+        rows = connection.execute(
+            """
+            SELECT td.depends_on_task_id, td.created_by, td.created_at,
+                   prerequisite.status, prerequisite.task_type, prerequisite.tool_id
+            FROM task_dependencies td
+            JOIN tasks prerequisite ON prerequisite.task_id = td.depends_on_task_id
+            WHERE td.task_id = ?
+            ORDER BY td.created_at, td.depends_on_task_id
+            """,
+            (task_id,),
+        ).fetchall()
+    return [
+        {
+            "task_id": row["depends_on_task_id"],
+            "status": row["status"],
+            "task_type": row["task_type"],
+            "tool_id": row["tool_id"],
+            "created_by": row["created_by"],
+            "created_at": row["created_at"],
+            "satisfied": row["status"] == TaskStatus.SUCCEEDED.value,
+            "terminal_failure": row["status"] in {
+                TaskStatus.FAILED.value, TaskStatus.BLOCKED.value, TaskStatus.CANCELLED.value
+            },
+        }
+        for row in rows
+    ]
+
+
 def get_task_queue_overview(engagement_id: str) -> dict[str, object]:
     """Return exact PostgreSQL task queue counts and lease health for one engagement."""
     if not isinstance(engagement_id, str) or not engagement_id.strip():
@@ -4657,8 +4784,13 @@ def claim_next_task(
     query = (
         "SELECT task_id FROM tasks WHERE "
         + " AND ".join(filters)
-        + " ORDER BY priority DESC, created_at, task_id LIMIT 1"
+        + " AND NOT EXISTS ("
+        "SELECT 1 FROM task_dependencies td "
+        "JOIN tasks prerequisite ON prerequisite.task_id = td.depends_on_task_id "
+        "WHERE td.task_id = tasks.task_id AND prerequisite.status <> ?"
+        ") ORDER BY priority DESC, created_at, task_id LIMIT 1"
     )
+    parameters.append(TaskStatus.SUCCEEDED.value)
     # A dispatch-time policy/profile change can invalidate the oldest queued
     # candidate. Block it and continue so one stale task cannot stall every
     # otherwise eligible adapter in this Worker poll. Bound the work per poll.

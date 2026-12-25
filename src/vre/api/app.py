@@ -42,6 +42,7 @@ from vre.api.schemas import (
     ScopeEvaluationRequest,
     ScopePolicyCreateRequest,
     TaskCreateRequest,
+    TaskDependencyRequest,
     TaskTransitionRequest,
     ToolPresetSaveRequest,
     ToolProfileUpdateRequest,
@@ -94,6 +95,7 @@ from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,
     add_asset_relationship,
+    add_task_dependencies,
     append_evidence_record,
     attach_task_artifact_to_evidence_gap,
     count_engagement_attack_path_claims,
@@ -154,6 +156,7 @@ from vre.storage import (
     list_scope_decisions,
     list_scope_policy_history,
     list_task_artifacts,
+    list_task_dependencies,
     list_task_events,
     list_tasks,
     recommendation_exists,
@@ -2345,6 +2348,38 @@ def task_endpoint(task_id: str) -> dict[str, object]:
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     return task.model_dump(mode="json")
+
+
+
+@app.get("/v1/tasks/{task_id}/dependencies")
+def task_dependencies_endpoint(task_id: str) -> dict[str, object]:
+    """Return prerequisite states and whether each dependency is satisfied."""
+    try:
+        dependencies = list_task_dependencies(task_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {
+        "task_id": task_id,
+        "dependencies": dependencies,
+        "ready": all(item["satisfied"] for item in dependencies),
+        "failed_prerequisites": [
+            item["task_id"] for item in dependencies if item["terminal_failure"]
+        ],
+    }
+
+
+@app.post("/v1/tasks/{task_id}/dependencies")
+def add_task_dependencies_endpoint(
+    task_id: str, request: TaskDependencyRequest
+) -> dict[str, object]:
+    """Atomically attach same-engagement prerequisites before dispatch."""
+    try:
+        dependencies = add_task_dependencies(
+            task_id, request.depends_on_task_ids, actor=request.actor
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"task_id": task_id, "dependencies": dependencies}
 
 
 @app.post("/v1/tasks/{task_id}/transition")

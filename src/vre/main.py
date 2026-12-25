@@ -73,6 +73,8 @@ from vre.storage import (
     get_task,
     get_task_artifact,
     get_task_queue_overview,
+    add_task_dependencies,
+    list_task_dependencies,
     import_docker_image_inventory,
     import_docker_inventory,
     import_kubernetes_inventory,
@@ -922,6 +924,15 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Require an additional approval beyond the operating-mode workflow.",
     )
     task_create.add_argument("--third-party", choices=("yes", "no", "unknown"), default="unknown")
+    task_dependencies = task_sub.add_parser(
+        "dependencies", help="Inspect or attach Task prerequisites."
+    )
+    task_dependencies.add_argument("task_id")
+    task_dependencies.add_argument(
+        "--depends-on", action="append", dest="depends_on_task_ids",
+        help="Prerequisite Task ID; repeat to attach multiple prerequisites."
+    )
+    task_dependencies.add_argument("--actor", default=getpass.getuser())
     task_queue = task_sub.add_parser(
         "queue", help="Show exact task queue depth and Worker lease health."
     )
@@ -3983,6 +3994,20 @@ def run(argv: Sequence[str] | None = None) -> None:
                     ),
                 )
                 print(json.dumps(task.model_dump(mode="json"), ensure_ascii=False, indent=2))
+            elif args.task_action == "dependencies":
+                if args.depends_on_task_ids:
+                    dependencies = add_task_dependencies(
+                        args.task_id, args.depends_on_task_ids, actor=args.actor
+                    )
+                else:
+                    dependencies = list_task_dependencies(args.task_id)
+                print(json.dumps(
+                    {"task_id": args.task_id, "dependencies": dependencies,
+                     "ready": all(item["satisfied"] for item in dependencies),
+                     "failed_prerequisites": [item["task_id"] for item in dependencies
+                                              if item["terminal_failure"]]},
+                    ensure_ascii=False, indent=2, default=str
+                ))
             elif args.task_action == "queue":
                 if get_engagement(args.engagement_id) is None:
                     raise ValueError(f"Unknown engagement: {args.engagement_id}")

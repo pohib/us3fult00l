@@ -176,3 +176,13 @@ When a Worker successfully completes a Task created from a persisted Core operat
 The event types are `core_operation_candidates_refreshed` and `core_operation_candidates_refresh_failed`. A refresh failure does not roll back or fail the already-succeeded Worker Task. The latest result is visible from the stage `activity` command; the full payload is available in Task Events in CLI/TUI.
 
 This refresh is advisory: it does not create, queue, approve, or execute a follow-up Task, and it cannot expand Scope. Operator-selected Task handoff continues through the normal Task Manager lifecycle. The broader roadmap item for policy-aware, deduplicated follow-up Task enqueueing remains open.
+
+## Task prerequisites and dependency-aware scheduling
+
+A Task can wait for one or more prerequisite Tasks in the same Engagement. Attach prerequisites before dispatch:
+
+```bash
+aptt tasks dependencies <TASK_ID> --depends-on <PREREQUISITE_TASK_ID>
+```
+
+Repeat `--depends-on` to attach multiple prerequisites. Inspect the current states with `aptt tasks dependencies <TASK_ID>`. Dependencies are persisted atomically, cannot cross Engagement boundaries, and cycles are rejected. The Worker does not claim a queued Task until every prerequisite has succeeded. If a prerequisite fails, is blocked, or is cancelled, the dependent Task remains unclaimed and the dependency view reports the terminal failure; resolve the prerequisite explicitly before retrying or cancelling dependent work.
