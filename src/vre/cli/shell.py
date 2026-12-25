@@ -4682,9 +4682,17 @@ def run_shell(
             else:
                 previous_stage = active_stage_id
                 try:
-                    # Stage selection is shared by CLI, TUI and the next Shell
-                    # process. Clear only the stage, never the Project/Engagement.
-                    workspace_context_service.select_stage(None)
+                    # Persist the cleared stage when this Shell is attached to
+                    # an active Engagement. Lightweight/isolated Shell sessions
+                    # may have a stage prompt without a persisted workspace; in
+                    # that case leaving the local stage must still work.
+                    restored = workspace_context_service.restore()
+                    engagement = restored.engagement
+                    if (
+                        engagement is not None
+                        and getattr(engagement, "status", "active") == "active"
+                    ):
+                        workspace_context_service.select_stage(None)
                 except (OSError, RuntimeError, ValueError) as exc:
                     print(f"Could not leave stage '{previous_stage}': {exc}")
                     continue
