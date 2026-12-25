@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ast
+
 import pytest
 
 from vre.poc_generation import build_diagnostic_poc_source
@@ -9,6 +11,7 @@ def test_http_status_generator_is_deterministic_and_does_not_contact_target() ->
     first = build_diagnostic_poc_source(template="http_status", expected_status=204)
     second = build_diagnostic_poc_source(template="http_status", expected_status=204)
     assert first["source_code"] == second["source_code"]
+    ast.parse(first["source_code"])
     assert first["generator_version"] == "1.0.0"
     assert first["validation_contract"]["max_impact"] == "low_impact"
     assert first["usage_guide"]["invocation"].startswith("python generated_poc.py")

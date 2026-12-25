@@ -145,6 +145,40 @@ if __name__ == "__main__":
         "timeout_seconds": timeout_seconds,
         "cleanup": "No target state is changed; close the process after the single request.",
     }
+    usage_guide = {
+        "prerequisites": [
+            "An explicitly authorized, in-scope HTTP(S) URL.",
+            "Confirm that issuing one GET to this endpoint is appropriate for the assessment.",
+            "Python 3.10 or newer.",
+        ],
+        "dependencies": ["Python standard library only; no package installation required."],
+        "configuration": [
+            f"Request timeout: {timeout_seconds} seconds.",
+            "TLS certificate verification uses Python's default verified HTTPS context.",
+            "Redirects are not followed; URL credentials are rejected.",
+        ],
+        "parameters": [
+            "Required runtime parameter: --url with the authorized HTTP(S) endpoint.",
+            f"Template: {template}.",
+        ],
+        "invocation": "python generated_poc.py --url https://<authorized-target>/<path>",
+        "expected_output": (
+            "JSON with signal=matched, signal=not_matched, or signal=error; "
+            "exit codes are 0, 1, and 2 respectively."
+        ),
+        "troubleshooting": [
+            "signal=error: check DNS, connectivity, TLS trust and the configured timeout.",
+            "signal=not_matched: inspect the observed status/response and verify the selected marker.",
+            "HTTP 3xx is reported without following the redirect.",
+        ],
+        "limitations": [
+            "One unauthenticated GET only; no cookies, credentials, request body or custom headers.",
+            "At most 65536 response bytes are inspected.",
+            "A matching response is a diagnostic signal, not proof of vulnerability or exploitability.",
+            "GET is not guaranteed to be side-effect-free on every application.",
+        ],
+        "cleanup": "No cleanup operation is implemented; terminate the process after the single request.",
+    }
     return {
         "source_code": source,
         "usage_guide": usage_guide,

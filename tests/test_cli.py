@@ -2343,3 +2343,45 @@ def test_cli_poc_context_keeps_cve_and_cwe_inputs_independent(
     cwe_context = json.loads(capsys.readouterr().out)
     assert cwe_context["cve"]["ids"] == []
     assert cwe_context["cwe"]["ids"] == ["CWE-639"]
+
+
+def test_cli_generates_and_persists_diagnostic_poc_source(capsys, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from vre.main import run
+
+    captured = {}
+    record = SimpleNamespace(
+        poc_id="00000000-0000-0000-0000-000000000001",
+        current_revision=1,
+        model_dump=lambda **_kwargs: {"poc_id": "00000000-0000-0000-0000-000000000001"},
+    )
+    revision = SimpleNamespace(
+        revision_number=1,
+        model_dump=lambda **_kwargs: {
+            "revision_number": 1,
+            "source_code": "generated",
+        },
+    )
+
+    def create_poc(**kwargs):
+        captured.update(kwargs)
+        return record
+
+    monkeypatch.setattr("vre.poc_engine.create_poc", create_poc)
+    monkeypatch.setattr("vre.poc_engine.list_poc_revisions", lambda _poc_id: [revision])
+    run([
+        "poc", "generate-diagnostic",
+        "--template", "http_status",
+        "--title", "CLI HTTP status check",
+        "--purpose", "Check a known response status.",
+        "--author", "cli-test",
+        "--expected-status", "204",
+    ])
+    payload = json.loads(capsys.readouterr().out)
+    assert captured["origin"] == "generated_diagnostic"
+    assert captured["poc_type"] == "diagnostic"
+    assert "opener.open" in captured["source_code"]
+    assert captured["source_reference"]["generator"] == "aptt-diagnostic-http"
+    assert payload["execution_performed"] is False
+    assert payload["network_requests_performed"] == 0
