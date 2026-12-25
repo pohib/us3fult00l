@@ -2221,6 +2221,7 @@ def test_engagement_setup_stage_task_list_includes_all_assessment_tasks(
         lambda _self: SimpleNamespace(engagement=engagement),
     )
     monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [task])
+    monkeypatch.setattr("vre.storage.list_task_dependencies", lambda _task_id: [])
 
     _guided_task_action(
         "list", None, lambda _args: None, stage_id="engagement_setup"
@@ -2479,6 +2480,7 @@ def test_task_open_shows_details_attempt_history_and_partial_artifacts(
             )
         ],
     )
+    monkeypatch.setattr("vre.storage.list_task_dependencies", lambda _task_id: [])
     monkeypatch.setattr(
         "vre.storage.list_task_artifacts",
         lambda *_args, **_kwargs: [
