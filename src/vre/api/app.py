@@ -129,6 +129,7 @@ from vre.storage import (
     get_task,
     get_task_artifact,
     get_task_queue_overview,
+    get_engagement_task_dependency_graph,
     import_docker_image_inventory,
     import_docker_inventory,
     import_kubernetes_inventory,
@@ -2349,6 +2350,18 @@ def task_endpoint(task_id: str) -> dict[str, object]:
         raise HTTPException(status_code=404, detail="Task not found")
     return task.model_dump(mode="json")
 
+
+
+@app.get("/v1/engagements/{engagement_id}/task-graph")
+def engagement_task_dependency_graph_endpoint(
+    engagement_id: str, limit: int = 1000
+) -> dict[str, object]:
+    """Return the bounded task dependency graph for one Engagement."""
+    try:
+        return get_engagement_task_dependency_graph(engagement_id, limit=limit)
+    except ValueError as exc:
+        status_code = 404 if str(exc).startswith("Unknown engagement:") else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
 
 
 @app.get("/v1/tasks/{task_id}/dependencies")

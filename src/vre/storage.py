@@ -4429,6 +4429,101 @@ def list_task_dependencies(task_id: str) -> list[dict[str, object]]:
     ]
 
 
+def get_engagement_task_dependency_graph(
+    engagement_id: str, *, limit: int = 1000
+) -> dict[str, object]:
+    """Return a bounded, engagement-isolated task dependency graph and readiness summary."""
+    if not isinstance(engagement_id, str) or not engagement_id.strip():
+        raise ValueError("Task dependency graph requires an engagement ID.")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 5000:
+        raise ValueError("Task dependency graph limit must be between 1 and 5000.")
+    with _connect() as connection:
+        engagement = connection.execute(
+            "SELECT 1 FROM engagements WHERE engagement_id = ?", (engagement_id,)
+        ).fetchone()
+        if engagement is None:
+            raise ValueError(f"Unknown engagement: {engagement_id}")
+        task_rows = connection.execute(
+            "SELECT task_id, task_type, target, tool_id, status, priority, created_at "
+            "FROM tasks WHERE engagement_id = ? ORDER BY created_at, task_id LIMIT ?",
+            (engagement_id, limit + 1),
+        ).fetchall()
+        if len(task_rows) > limit:
+            raise ValueError(
+                f"Task dependency graph exceeds the {limit}-task safety limit; "
+                "narrow the Engagement or request a larger supported limit."
+            )
+        edge_rows = connection.execute(
+            "SELECT td.task_id, td.depends_on_task_id, prerequisite.status AS prerequisite_status "
+            "FROM task_dependencies td "
+            "JOIN tasks dependent ON dependent.task_id = td.task_id "
+            "JOIN tasks prerequisite ON prerequisite.task_id = td.depends_on_task_id "
+            "WHERE dependent.engagement_id = ? "
+            "ORDER BY td.task_id, td.created_at, td.depends_on_task_id",
+            (engagement_id,),
+        ).fetchall()
+    incoming: dict[str, list[dict[str, object]]] = {}
+    edges: list[dict[str, object]] = []
+    for row in edge_rows:
+        prerequisite_status = str(row["prerequisite_status"])
+        edge = {
+            "task_id": str(row["task_id"]),
+            "depends_on_task_id": str(row["depends_on_task_id"]),
+            "prerequisite_status": prerequisite_status,
+            "satisfied": prerequisite_status == TaskStatus.SUCCEEDED.value,
+            "terminal_failure": prerequisite_status in {
+                TaskStatus.FAILED.value, TaskStatus.BLOCKED.value,
+                TaskStatus.CANCELLED.value,
+            },
+        }
+        edges.append(edge)
+        incoming.setdefault(str(row["task_id"]), []).append(edge)
+    nodes: list[dict[str, object]] = []
+    ready_queued = waiting_queued = failed_queued = 0
+    for row in task_rows:
+        task_id = str(row["task_id"])
+        status = str(row["status"])
+        prerequisites = incoming.get(task_id, [])
+        satisfied = all(bool(item["satisfied"]) for item in prerequisites)
+        failed = any(bool(item["terminal_failure"]) for item in prerequisites)
+        dispatchable = status == TaskStatus.QUEUED.value and satisfied
+        if status == TaskStatus.QUEUED.value:
+            if dispatchable:
+                ready_queued += 1
+            elif failed:
+                failed_queued += 1
+            else:
+                waiting_queued += 1
+        created_at = row["created_at"]
+        nodes.append({
+            "task_id": task_id,
+            "task_type": str(row["task_type"]),
+            "target": str(row["target"]),
+            "tool_id": str(row["tool_id"]),
+            "status": status,
+            "priority": int(row["priority"]),
+            "created_at": created_at.isoformat()
+            if isinstance(created_at, datetime) else str(created_at),
+            "prerequisite_count": len(prerequisites),
+            "prerequisites_satisfied": satisfied,
+            "has_failed_prerequisite": failed,
+            "dispatchable": dispatchable,
+        })
+    return {
+        "engagement_id": engagement_id,
+        "nodes": nodes,
+        "edges": edges,
+        "summary": {
+            "task_count": len(nodes),
+            "dependency_count": len(edges),
+            "ready_queued": ready_queued,
+            "waiting_queued": waiting_queued,
+            "failed_prerequisite_queued": failed_queued,
+        },
+        "limit": limit,
+    }
+
+
 def get_task_queue_overview(engagement_id: str) -> dict[str, object]:
     """Return exact PostgreSQL task queue counts and lease health for one engagement."""
     if not isinstance(engagement_id, str) or not engagement_id.strip():
