@@ -96,3 +96,19 @@ def test_invalid_task_transitions_are_rejected(
 ) -> None:
     with pytest.raises(ValueError, match="invalid from status"):
         transition_task(status, action)
+
+
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [
+        (TaskAction.OPERATOR_COMPLETE, TaskStatus.SUCCEEDED),
+        (TaskAction.OPERATOR_FAIL, TaskStatus.FAILED),
+    ],
+)
+def test_operator_finalizes_only_waiting_operator_tasks(
+    action: TaskAction, expected: TaskStatus
+) -> None:
+    result = transition_task(TaskStatus.AWAITING_OPERATOR, action)
+    assert result.current is expected
+    with pytest.raises(ValueError, match="invalid from status"):
+        transition_task(TaskStatus.QUEUED, action)

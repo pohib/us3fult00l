@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import re
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
+from vre.core.scope import ScopeAction
+from vre.core.tasks import TaskAction
 from vre.core.poc import (
     MAX_POC_SOURCE_CHARS,
     PoCExecutionAttemptRecord,
@@ -26,6 +29,8 @@ from vre.storage import (
     get_engagement_findings,
     get_report,
     get_task,
+    create_task,
+    transition_task_record,
 )
 
 
@@ -621,6 +626,47 @@ def start_poc_execution_attempt(
     if validation.status == "failed":
         raise ValueError("PoC revision failed static validation and cannot be executed.")
 
+    operator_task = None
+    if poc.finding_id:
+        finding_record = next(
+            (
+                item for item in get_engagement_findings(poc.engagement_id)
+                if item.finding_id == poc.finding_id
+            ),
+            None,
+        )
+        target = (
+            str(finding_record.finding.host).strip()
+            if finding_record is not None and finding_record.finding.host
+            else ""
+        )
+        if target:
+            task_key = "poc-" + hashlib.sha256(
+                (poc_id + ":" + str(selected_revision) + ":" + normalized_key).encode("utf-8")
+            ).hexdigest()
+            operator_task = create_task(
+                engagement_id=poc.engagement_id,
+                task_type="poc_execution",
+                target=target,
+                action=(
+                    ScopeAction.EXPLOIT_EXECUTION
+                    if poc.poc_type == "exploit"
+                    else ScopeAction.DIAGNOSTIC_VALIDATION
+                ),
+                tool_id="poc_operator",
+                idempotency_key=task_key,
+                created_by=normalized_actor,
+                input_data={
+                    "finding_ids": [poc.finding_id],
+                    "poc_id": poc_id,
+                    "revision_number": selected_revision,
+                    "source_sha256": revision.source_sha256,
+                    "validation_id": validation.validation_id,
+                    "execution_mode": "operator_mediated",
+                },
+                defer_dispatch=True,
+            )
+
     now = datetime.now(UTC)
     with _connect() as connection:
         locked_engagement = connection.execute(
@@ -660,7 +706,8 @@ def start_poc_execution_attempt(
             ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 attempt_id, poc_id, selected_revision, poc.engagement_id,
-                poc.finding_id, validation.validation_id, None, normalized_key,
+                poc.finding_id, validation.validation_id,
+                operator_task.task_id if operator_task is not None else None, normalized_key,
                 "running", normalized_actor, True, normalized_reason,
                 revision.source_sha256, None, now.isoformat(), now.isoformat(), None,
             ),
@@ -678,6 +725,7 @@ def start_poc_execution_attempt(
                         "source_sha256": revision.source_sha256,
                         "validation_id": validation.validation_id,
                         "validation_status": validation.status,
+                        "task_id": operator_task.task_id if operator_task is not None else None,
                         "risk_acknowledged": True,
                         "acknowledgement_reason": normalized_reason,
                     },
@@ -690,6 +738,41 @@ def start_poc_execution_attempt(
     if result is None:
         raise RuntimeError("PoC execution attempt could not be loaded.")
     return result
+
+
+
+def _finalize_operator_poc_task(
+    task_id: str, *, attempt_id: str, poc_id: str, revision_number: int,
+    source_digest: str, validation_id: str, outcome: str, summary: str, actor: str,
+) -> None:
+    task = get_task(task_id)
+    if task is None or task.tool_id != "poc_operator" or task.task_type != "poc_execution":
+        raise ValueError("Linked PoC execution Task is missing or has an invalid type.")
+    expected_input = {
+        "poc_id": poc_id, "revision_number": revision_number,
+        "source_sha256": source_digest, "validation_id": validation_id,
+        "execution_mode": "operator_mediated",
+    }
+    if any(task.input.get(key) != value for key, value in expected_input.items()):
+        raise ValueError("Linked PoC execution Task lineage does not match this attempt.")
+    desired = (
+        "failed" if outcome == "failed"
+        else "cancelled" if outcome == "cancelled"
+        else "succeeded"
+    )
+    if task.status.value == "awaiting_operator":
+        action = (
+            TaskAction.CANCEL if outcome == "cancelled"
+            else TaskAction.OPERATOR_FAIL if outcome == "failed"
+            else TaskAction.OPERATOR_COMPLETE
+        )
+        transition_task_record(
+            task_id, action, actor=actor,
+            result={"poc_attempt_id": attempt_id, "outcome": outcome, "summary": summary},
+            error=summary if outcome == "failed" else None,
+        )
+    elif task.status.value != desired:
+        raise ValueError("Linked PoC execution Task has a conflicting final state.")
 
 
 def record_poc_execution_result(
@@ -747,18 +830,27 @@ def record_poc_execution_result(
                 and attempt["task_id"] == selected_task_id
                 and existing_evidence_ids == evidence_ids
             ):
+                if selected_task_id is not None:
+                    _finalize_operator_poc_task(
+                        selected_task_id, attempt_id=attempt_id,
+                        poc_id=str(attempt["poc_id"]),
+                        revision_number=int(attempt["revision_number"]),
+                        source_digest=str(attempt["source_sha256"]),
+                        validation_id=str(attempt["validation_id"]),
+                        outcome=outcome, summary=normalized_summary, actor=normalized_actor,
+                    )
                 return _execution_attempt_from_row(attempt, existing_evidence_ids)
             raise ValueError("PoC execution attempt is already finalized.")
-        if task_id is not None:
+        if selected_task_id is not None:
             task = connection.execute(
                 "SELECT engagement_id, status FROM tasks WHERE task_id = ?",
-                (task_id,),
+                (selected_task_id,),
             ).fetchone()
             if task is None or task["engagement_id"] != attempt["engagement_id"]:
                 raise ValueError("PoC execution Task must belong to the same Engagement.")
-            if task["status"] not in {"succeeded", "failed", "blocked", "cancelled"}:
+            if task["status"] not in {"awaiting_operator", "succeeded", "failed", "cancelled"}:
                 raise ValueError(
-                    "PoC execution Task must be in a terminal state before result recording."
+                    "PoC execution Task must await operator completion or be finalized."
                 )
         if attempt["task_id"] and selected_task_id != attempt["task_id"]:
             raise ValueError("PoC execution attempt is already bound to another Task.")
@@ -825,6 +917,15 @@ def record_poc_execution_result(
                 ),
                 now.isoformat(),
             ),
+        )
+    if selected_task_id is not None:
+        _finalize_operator_poc_task(
+            selected_task_id, attempt_id=attempt_id,
+            poc_id=str(attempt["poc_id"]),
+            revision_number=int(attempt["revision_number"]),
+            source_digest=str(attempt["source_sha256"]),
+            validation_id=str(attempt["validation_id"]),
+            outcome=outcome, summary=normalized_summary, actor=normalized_actor,
         )
     result = get_poc_execution_attempt(attempt_id)
     if result is None:

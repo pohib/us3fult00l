@@ -141,7 +141,11 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
         append_evidence_record,
         create_engagement,
         create_project,
+        get_engagement_findings,
+        get_task,
+        save_report,
     )
+    from vre.core.models import Finding, ResearchReport
 
     project = create_project("Typed PoC execution")
     engagement = create_engagement(
@@ -151,6 +155,23 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
         scope_mode="unscoped",
         execution_impact_profile="active",
     )
+    save_report(
+        ResearchReport(
+            parser="nuclei_jsonl",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            findings=[
+                Finding(
+                    source="nuclei",
+                    title="Diagnostic response condition",
+                    host="poc-target.example.test",
+                    matched_at="https://poc-target.example.test/health",
+                )
+            ],
+            vulnerabilities=[],
+        )
+    )
+    finding = get_engagement_findings(engagement.engagement_id)[0]
     poc = create_poc(
         title="Diagnostic response check",
         purpose="Verify a harmless response property in an approved test environment.",
@@ -160,6 +181,7 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
         source_code="def check(response):\n    return response.status_code == 200\n",
         author="poc-test",
         engagement_id=engagement.engagement_id,
+        finding_id=finding.finding_id,
     )
     assert poc.poc_type == "diagnostic"
     validation = validate_poc(poc.poc_id)
@@ -192,6 +214,13 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
     assert attempt.status == "running"
     assert attempt.validation_id == validation.validation_id
     assert attempt.source_sha256 == validation.source_sha256
+    assert attempt.task_id is not None
+    operator_task = get_task(attempt.task_id)
+    assert operator_task is not None
+    assert operator_task.status.value == "awaiting_operator"
+    assert operator_task.tool_id == "poc_operator"
+    assert operator_task.input["poc_id"] == poc.poc_id
+    assert operator_task.input["revision_number"] == 1
 
     asset, _observation = add_asset_observation(
         engagement.engagement_id,
@@ -207,6 +236,7 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
         outcome="observed",
         source="poc_execution",
         actor="poc-operator",
+        task_id=attempt.task_id,
         context={"attempt_id": attempt.attempt_id},
     )
     completed = record_poc_execution_result(
@@ -218,6 +248,7 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
     )
     assert completed.status == "succeeded"
     assert completed.evidence_record_ids == [evidence.record_id]
+    assert get_task(attempt.task_id).status.value == "succeeded"
 
     unrelated_evidence = append_evidence_record(
         engagement.engagement_id,

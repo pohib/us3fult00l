@@ -4804,6 +4804,14 @@ def transition_task_record(
             and action in {TaskAction.COMPLETE, TaskAction.FAIL, TaskAction.BLOCK}
         ):
             effective_action = TaskAction.CONFIRM_CANCEL
+        if action in {TaskAction.OPERATOR_COMPLETE, TaskAction.OPERATOR_FAIL} and (
+            row["tool_id"] != "poc_operator"
+            or row["task_type"] != "poc_execution"
+            or row["status"] != TaskStatus.AWAITING_OPERATOR.value
+        ):
+            raise ValueError(
+                "Operator finalization is reserved for awaiting PoC operator tasks."
+            )
         transition = transition_task(
             row["status"],
             effective_action,

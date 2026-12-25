@@ -26,6 +26,8 @@ class TaskStatus(StrEnum):
 
 class TaskAction(StrEnum):
     OPERATOR_START = "operator_start"
+    OPERATOR_COMPLETE = "operator_complete"
+    OPERATOR_FAIL = "operator_fail"
     APPROVE = "approve"
     DISPATCH = "dispatch"
     BLOCK = "block"
@@ -64,6 +66,12 @@ def transition_task(
             TaskStatus.AWAITING_APPROVAL if approval_required else TaskStatus.QUEUED
         )
         reason = "Operator explicitly started the task."
+    elif requested is TaskAction.OPERATOR_COMPLETE and current is TaskStatus.AWAITING_OPERATOR:
+        next_status = TaskStatus.SUCCEEDED
+        reason = "Operator recorded the PoC execution result."
+    elif requested is TaskAction.OPERATOR_FAIL and current is TaskStatus.AWAITING_OPERATOR:
+        next_status = TaskStatus.FAILED
+        reason = "Operator recorded a failed PoC execution result."
     elif requested is TaskAction.APPROVE and current is TaskStatus.AWAITING_APPROVAL:
         next_status = TaskStatus.QUEUED
         reason = "Required operator approval was recorded."
