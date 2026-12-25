@@ -312,7 +312,9 @@ _RU = {
     "Task dependency graph": "Граф зависимостей задач",
     "Task prerequisites": "Предшествующие задачи",
     "Attach prerequisites": "Добавить зависимости",
-    "Enter prerequisite Task IDs separated by commas or spaces": "Введите ID предшествующих задач через запятую или пробел",
+    "Enter prerequisite Task IDs separated by commas or spaces": (
+        "Введите ID предшествующих задач через запятую или пробел"
+    ),
     "Ready to dispatch": "Готова к запуску",
     "Waiting for prerequisites": "Ожидает выполнения зависимостей",
     "Blocked by failed prerequisites": "Заблокирована неуспешной зависимостью",
@@ -8219,7 +8221,8 @@ class OperatorWorkspaceApp(App[None]):
                 }
                 edge_lines = [
                     f"{node_labels.get(str(edge.get('task_id')), edge.get('task_id'))} "
-                    f"← {node_labels.get(str(edge.get('depends_on_task_id')), edge.get('depends_on_task_id'))}"
+                    f"← {node_labels.get(str(edge.get('depends_on_task_id')),
+                                          edge.get('depends_on_task_id'))}"
                     for edge in dependency_graph.get("edges", [])
                 ]
                 graph_lines.extend(
