@@ -1032,9 +1032,10 @@ def test_operation_plan_dag_rejects_unknown_provider_choice_keys_and_values():
 
 
 def test_operation_plan_dag_rejects_incompatible_stored_entry_point():
-    from vre.core.planner import build_core_operation_plan_dag
     import hashlib
     import json
+
+    from vre.core.planner import build_core_operation_plan_dag
 
     plan = _stored_operation_plan("plan-review", "source.dependency_review")
     plan["plan"]["entry_point"] = "unregistered_entry_point"
@@ -1050,9 +1051,10 @@ def test_operation_plan_dag_rejects_incompatible_stored_entry_point():
 
 
 def test_operation_plan_dag_does_not_require_a_provider_for_verified_evidence():
-    from vre.core.planner import build_core_operation_plan_dag
     import hashlib
     import json
+
+    from vre.core.planner import build_core_operation_plan_dag
 
     consumer = _stored_operation_plan(
         "plan-review",
