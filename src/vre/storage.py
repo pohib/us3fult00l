@@ -4322,6 +4322,9 @@ def add_task_dependencies(
         raise ValueError("Duplicate prerequisite task IDs are not allowed.")
     now = datetime.now(UTC)
     with _connect() as connection:
+        # Serialize graph mutations so concurrent A->B and B->A requests
+        # cannot both pass the recursive cycle check against stale snapshots.
+        connection.execute("SELECT pg_advisory_xact_lock(728194631)")
         task = connection.execute(
             "SELECT engagement_id, status FROM tasks WHERE task_id = ? FOR UPDATE",
             (task_id,),

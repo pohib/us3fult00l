@@ -55,6 +55,7 @@ from vre.input.kubernetes_rbac import summarize_kubernetes_privilege_analysis
 from vre.storage import (
     add_asset_observation,
     add_asset_relationship,
+    add_task_dependencies,
     create_engagement,
     create_project,
     create_task,
@@ -97,6 +98,7 @@ from vre.storage import (
     list_scope_decisions,
     list_scope_policy_history,
     list_task_artifacts,
+    list_task_dependencies,
     list_task_events,
     list_tasks,
     recommendation_exists,
