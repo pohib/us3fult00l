@@ -641,7 +641,14 @@ def start_poc_execution_attempt(
                 or existing["acknowledgement_reason"] != normalized_reason
             ):
                 raise ValueError("PoC execution idempotency key is bound to another request.")
-            return _execution_attempt_from_row(existing)
+            existing_evidence = connection.execute(
+                "SELECT evidence_record_id FROM poc_execution_evidence "
+                "WHERE attempt_id = ? ORDER BY created_at, evidence_record_id",
+                (existing["attempt_id"],),
+            ).fetchall()
+            return _execution_attempt_from_row(
+                existing, [str(item["evidence_record_id"]) for item in existing_evidence]
+            )
         attempt_id = str(uuid4())
         connection.execute(
             "INSERT INTO poc_execution_attempts ("
@@ -719,28 +726,28 @@ def record_poc_execution_result(
         ).fetchone()
         if attempt is None:
             raise ValueError("PoC execution attempt not found.")
+        selected_task_id = task_id or attempt["task_id"]
         if attempt["status"] != "running":
             existing_result = (
                 _json_load(attempt["result_json"])
                 if attempt["result_json"] is not None else None
             )
+            existing_evidence_ids = [
+                str(row["evidence_record_id"])
+                for row in connection.execute(
+                    "SELECT evidence_record_id FROM poc_execution_evidence "
+                    "WHERE attempt_id = ? ORDER BY created_at, evidence_record_id",
+                    (attempt_id,),
+                ).fetchall()
+            ]
             if (
                 attempt["status"] == outcome
                 and existing_result == {"summary": normalized_summary}
+                and attempt["task_id"] == selected_task_id
+                and existing_evidence_ids == evidence_ids
             ):
-                return _execution_attempt_from_row(
-                    attempt,
-                    [
-                        str(row["evidence_record_id"])
-                        for row in connection.execute(
-                            "SELECT evidence_record_id FROM poc_execution_evidence "
-                            "WHERE attempt_id = ? ORDER BY created_at, evidence_record_id",
-                            (attempt_id,),
-                        ).fetchall()
-                    ],
-                )
+                return _execution_attempt_from_row(attempt, existing_evidence_ids)
             raise ValueError("PoC execution attempt is already finalized.")
-        selected_task_id = task_id or attempt["task_id"]
         if task_id is not None:
             task = connection.execute(
                 "SELECT engagement_id, status FROM tasks WHERE task_id = ?",
