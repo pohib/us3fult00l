@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import threading
+import time
+
 import pytest
 
 from vre.core.tasks import TaskAction
@@ -12,6 +15,7 @@ from vre.storage import (
     get_engagement_task_dependency_graph,
     list_task_dependencies,
     transition_task_record,
+    _connect,
 )
 
 
@@ -262,3 +266,66 @@ def test_dependency_chain_unlocks_in_topological_order() -> None:
         for item in list_task_dependencies(task_id)
     )
 
+
+
+
+def test_worker_claim_waits_for_dependency_graph_mutation_commit() -> None:
+    engagement = _engagement("Dependency graph claim race")
+    dependent = _task(engagement.engagement_id, "claim-race-dependent")
+    prerequisite = _task(engagement.engagement_id, "claim-race-prerequisite")
+    started = threading.Event()
+    finished = threading.Event()
+    result = {}
+
+    def claim():
+        started.set()
+        result["task"] = claim_next_task(
+            worker_id="claim-race-worker",
+            actor="claim-race-worker",
+            engagement_id=engagement.engagement_id,
+        )
+        finished.set()
+
+    with _connect() as connection:
+        connection.execute("SELECT pg_advisory_xact_lock(?)", (728194631,))
+        thread = threading.Thread(target=claim, daemon=True)
+        thread.start()
+        assert started.wait(2)
+        time.sleep(0.1)
+        assert not finished.is_set()
+        connection.execute(
+            "INSERT INTO task_dependencies "
+            "(task_id, depends_on_task_id, created_by, created_at) "
+            "VALUES (?, ?, ?, NOW())",
+            (dependent.task_id, prerequisite.task_id, "claim-race-test"),
+        )
+
+    assert finished.wait(5)
+    thread.join(timeout=1)
+    claimed = result["task"]
+    assert claimed is not None
+    assert claimed.task_id == prerequisite.task_id
+    assert claimed.task_id != dependent.task_id
+    transition_task_record(
+        claimed.task_id,
+        TaskAction.COMPLETE,
+        actor="claim-race-worker",
+        worker_id="claim-race-worker",
+        expected_attempt=claimed.attempt,
+        result={"ok": True},
+    )
+    dependent_claim = claim_next_task(
+        worker_id="claim-race-worker",
+        actor="claim-race-worker",
+        engagement_id=engagement.engagement_id,
+    )
+    assert dependent_claim is not None
+    assert dependent_claim.task_id == dependent.task_id
+    transition_task_record(
+        dependent_claim.task_id,
+        TaskAction.COMPLETE,
+        actor="claim-race-worker",
+        worker_id="claim-race-worker",
+        expected_attempt=dependent_claim.attempt,
+        result={"ok": True},
+    )
