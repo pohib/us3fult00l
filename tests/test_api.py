@@ -5782,3 +5782,272 @@ def test_operation_plan_dag_api_is_engagement_scoped_and_uses_immutable_plans(
     )
     assert foreign.status_code == 404
 
+
+
+
+def test_core_operation_dag_batch_handoff_publishes_only_after_all_edges(
+    monkeypatch,
+) -> None:
+    from vre.core.scope import ScopeAction
+    from vre.storage import (
+        claim_next_task,
+        create_engagement,
+        create_project,
+        create_task,
+        get_task,
+        transition_task_record,
+    )
+    from vre.core.tasks import TaskAction
+
+    project = create_project("Atomic DAG batch handoff")
+    engagement = create_engagement(
+        project.project_id,
+        "Atomic DAG batch handoff",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+    )
+    engagement_id = engagement.engagement_id
+    stored = {
+        "provider-plan": {
+            "engagement_id": engagement_id,
+            "plan_id": "provider-plan",
+            "operation_id": "source.sbom_import",
+            "entry_point": "source_repository",
+            "plan": {"status": "ready_for_analysis"},
+        },
+        "consumer-plan": {
+            "engagement_id": engagement_id,
+            "plan_id": "consumer-plan",
+            "operation_id": "source.dependency_review",
+            "entry_point": "source_repository",
+            "plan": {"status": "needs_prerequisites"},
+        },
+    }
+    monkeypatch.setattr(
+        "vre.api.app.get_core_operation_plan",
+        lambda owner, plan_id: stored.get(plan_id) if owner == engagement_id else None,
+    )
+    monkeypatch.setattr(
+        "vre.api.app.build_core_operation_plan_dag",
+        lambda **_kwargs: {
+            "engagement_id": engagement_id,
+            "nodes": [
+                {
+                    "plan_id": "consumer-plan",
+                    "operation_id": "source.dependency_review",
+                    "external_prerequisites": [],
+                    "unresolved_provider_choices": [],
+                },
+                {
+                    "plan_id": "provider-plan",
+                    "operation_id": "source.sbom_import",
+                    "external_prerequisites": [],
+                    "unresolved_provider_choices": [],
+                },
+            ],
+            "edges": [{
+                "depends_on_operation_id": "source.sbom_import",
+                "operation_id": "source.dependency_review",
+                "evidence_key": "source.components",
+            }],
+            "topological_order": [
+                "source.sbom_import", "source.dependency_review"
+            ],
+            "summary": {"cycle_free": True},
+        },
+    )
+
+    def staged_handoff(**kwargs):
+        task = create_task(
+            engagement_id=engagement_id,
+            task_type="core_operation",
+            target=kwargs["target"],
+            action=ScopeAction.PASSIVE_COLLECTION,
+            tool_id=kwargs["tool_id"],
+            idempotency_key=kwargs["idempotency_key"],
+            created_by=kwargs["created_by"],
+            defer_dispatch=kwargs["defer_dispatch"],
+        )
+        return {
+            "task": task.model_dump(mode="json"),
+            "plan": {"plan_id": kwargs["stored_plan"]["plan_id"]},
+            "handoff": {"automatic_execution": False},
+        }
+
+    monkeypatch.setattr("vre.api.app.handoff_core_operation_plan", staged_handoff)
+    response = client.post(
+        f"/v1/engagements/{engagement_id}/operation-plan-dag/tasks",
+        json={
+            "created_by": "batch-operator",
+            "tasks": [
+                {
+                    "plan_id": "consumer-plan",
+                    "target": "source-review",
+                    "tool_id": "operator-review",
+                    "idempotency_key": "batch-consumer",
+                },
+                {
+                    "plan_id": "provider-plan",
+                    "target": "source-sbom",
+                    "tool_id": "operator-import",
+                    "idempotency_key": "batch-provider",
+                },
+            ],
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    by_operation = {item["operation_id"]: item for item in body["published"]}
+    provider_id = by_operation["source.sbom_import"]["task_id"]
+    consumer_id = by_operation["source.dependency_review"]["task_id"]
+    assert by_operation["source.sbom_import"]["status"] == "queued"
+    assert by_operation["source.dependency_review"]["status"] == "queued"
+    assert body["dependencies_persisted_before_publication"] is True
+
+    first = claim_next_task(
+        worker_id="batch-worker",
+        actor="batch-worker",
+        engagement_id=engagement_id,
+    )
+    assert first is not None and first.task_id == provider_id
+    assert claim_next_task(
+        worker_id="batch-worker",
+        actor="batch-worker",
+        engagement_id=engagement_id,
+    ) is None
+    completed = transition_task_record(
+        provider_id,
+        TaskAction.COMPLETE,
+        actor="batch-worker",
+        worker_id="batch-worker",
+        expected_attempt=first.attempt,
+        result={"components": 4},
+    )
+    assert completed.status.value == "succeeded"
+    second = claim_next_task(
+        worker_id="batch-worker",
+        actor="batch-worker",
+        engagement_id=engagement_id,
+    )
+    assert second is not None and second.task_id == consumer_id
+    assert get_task(consumer_id).status.value == "running"
+
+
+def test_interrupted_core_operation_dag_batch_remains_unclaimable(
+    monkeypatch,
+) -> None:
+    from vre.storage import (
+        claim_next_task,
+        create_engagement,
+        create_project,
+        create_task,
+        list_tasks,
+    )
+    from vre.core.scope import ScopeAction
+
+    project = create_project("Interrupted DAG batch handoff")
+    engagement = create_engagement(
+        project.project_id,
+        "Interrupted DAG batch handoff",
+        operating_mode="automated",
+        scope_mode="unscoped",
+        execution_impact_profile="passive",
+    )
+    engagement_id = engagement.engagement_id
+    stored = {
+        plan_id: {
+            "engagement_id": engagement_id,
+            "plan_id": plan_id,
+            "operation_id": operation_id,
+            "entry_point": "source_repository",
+            "plan": {"status": "ready_for_analysis"},
+        }
+        for plan_id, operation_id in (
+            ("provider-plan", "source.sbom_import"),
+            ("consumer-plan", "source.dependency_review"),
+        )
+    }
+    monkeypatch.setattr(
+        "vre.api.app.get_core_operation_plan",
+        lambda owner, plan_id: stored.get(plan_id) if owner == engagement_id else None,
+    )
+    monkeypatch.setattr(
+        "vre.api.app.build_core_operation_plan_dag",
+        lambda **_kwargs: {
+            "engagement_id": engagement_id,
+            "nodes": [
+                {
+                    "plan_id": "provider-plan",
+                    "operation_id": "source.sbom_import",
+                    "external_prerequisites": [],
+                    "unresolved_provider_choices": [],
+                },
+                {
+                    "plan_id": "consumer-plan",
+                    "operation_id": "source.dependency_review",
+                    "external_prerequisites": [],
+                    "unresolved_provider_choices": [],
+                },
+            ],
+            "edges": [{
+                "depends_on_operation_id": "source.sbom_import",
+                "operation_id": "source.dependency_review",
+                "evidence_key": "source.components",
+            }],
+            "topological_order": [
+                "source.sbom_import", "source.dependency_review"
+            ],
+            "summary": {"cycle_free": True},
+        },
+    )
+
+    def staged_handoff(**kwargs):
+        task = create_task(
+            engagement_id=engagement_id,
+            task_type="core_operation",
+            target=kwargs["target"],
+            action=ScopeAction.PASSIVE_COLLECTION,
+            tool_id=kwargs["tool_id"],
+            idempotency_key=kwargs["idempotency_key"],
+            created_by=kwargs["created_by"],
+            defer_dispatch=kwargs["defer_dispatch"],
+        )
+        return {"task": task.model_dump(mode="json")}
+
+    monkeypatch.setattr("vre.api.app.handoff_core_operation_plan", staged_handoff)
+    monkeypatch.setattr(
+        "vre.api.app.add_task_dependencies",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            ValueError("simulated dependency persistence failure")
+        ),
+    )
+    response = client.post(
+        f"/v1/engagements/{engagement_id}/operation-plan-dag/tasks",
+        json={
+            "created_by": "batch-operator",
+            "tasks": [
+                {
+                    "plan_id": "provider-plan",
+                    "target": "source-sbom",
+                    "tool_id": "operator-import",
+                    "idempotency_key": "interrupted-provider",
+                },
+                {
+                    "plan_id": "consumer-plan",
+                    "target": "source-review",
+                    "tool_id": "operator-review",
+                    "idempotency_key": "interrupted-consumer",
+                },
+            ],
+        },
+    )
+    assert response.status_code == 409
+    staged = list_tasks(engagement_id)
+    assert len(staged) == 2
+    assert {task.status.value for task in staged} == {"awaiting_operator"}
+    assert claim_next_task(
+        worker_id="interrupted-worker",
+        actor="interrupted-worker",
+        engagement_id=engagement_id,
+    ) is None
