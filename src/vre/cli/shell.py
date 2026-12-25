@@ -3467,7 +3467,7 @@ def _guided_task_action(
     if action == "watch":
         _watch_operation_status(stage_id)
         return
-    if not tasks:
+    if not tasks and action not in {"graph", "queue"}:
         print("No Tasks exist in the active assessment.")
         return
 
