@@ -2018,6 +2018,10 @@ class OperatorWorkspaceApp(App[None]):
         poc_revision_getter: Callable[[str, int], Any] | None = None,
         poc_revision_adder: Callable[..., Any] | None = None,
         poc_validator: Callable[..., Any] | None = None,
+        poc_execution_starter: Callable[..., Any] | None = None,
+        poc_execution_recorder: Callable[..., Any] | None = None,
+        poc_execution_attempt_loader: Callable[[str], Sequence[Any]] | None = None,
+        poc_execution_events_loader: Callable[[str], Sequence[Any]] | None = None,
         finding_status_updater: Callable[..., Any] | None = None,
         finding_events_loader: Callable[[str, str], Sequence[Any]] | None = None,
         recommendation_loader: Callable[[str], Sequence[Any]] | None = None,
@@ -2105,6 +2109,10 @@ class OperatorWorkspaceApp(App[None]):
             get_poc_revision,
             list_poc_revisions,
             list_pocs,
+            list_poc_execution_attempts,
+            list_poc_execution_events,
+            record_poc_execution_result,
+            start_poc_execution_attempt,
             validate_poc,
         )
         from vre.storage import (
@@ -2241,6 +2249,15 @@ class OperatorWorkspaceApp(App[None]):
         self.poc_revision_getter = poc_revision_getter or get_poc_revision
         self.poc_revision_adder = poc_revision_adder or add_poc_revision
         self.poc_validator = poc_validator or validate_poc
+        self.poc_execution_starter = poc_execution_starter or start_poc_execution_attempt
+        self.poc_execution_recorder = poc_execution_recorder or record_poc_execution_result
+        self.poc_execution_attempt_loader = (
+            poc_execution_attempt_loader or list_poc_execution_attempts
+        )
+        self.poc_execution_events_loader = (
+            poc_execution_events_loader or list_poc_execution_events
+        )
+        self.selected_poc_execution_attempt_id: str | None = None
         self.selected_poc_id: str | None = None
         self.selected_poc_revision_number: int | None = None
         self._poc_context_preview: dict[str, Any] | None = None
@@ -2995,6 +3012,40 @@ class OperatorWorkspaceApp(App[None]):
                         yield Button(self._tr("Save new revision"), id="poc-revise")
                         yield Button(self._tr("Validate selected revision"), id="poc-validate")
                     yield Static("", id="poc-validation-result", classes="view-panel")
+                    yield Label(self._tr("Operator execution acknowledgement"), classes="field-label")
+                    yield Checkbox(
+                        self._tr("I confirm this execution is authorized and in scope."),
+                        id="poc-risk-ack",
+                    )
+                    yield Input(
+                        placeholder=self._tr("Reason for approving this execution"),
+                        id="poc-risk-reason",
+                    )
+                    yield Button(
+                        self._tr("Start acknowledged attempt"), id="poc-execution-start"
+                    )
+                    yield Label(self._tr("Operator-reported execution result"), classes="field-label")
+                    yield Select(
+                        [("Succeeded", "succeeded"), ("Failed", "failed"),
+                         ("Inconclusive", "inconclusive"), ("Cancelled", "cancelled")],
+                        value="inconclusive", allow_blank=False, id="poc-execution-outcome",
+                    )
+                    yield Input(
+                        placeholder=self._tr("Execution result summary"),
+                        id="poc-execution-summary",
+                    )
+                    yield Input(
+                        placeholder=self._tr("Evidence record IDs (comma-separated)"),
+                        id="poc-execution-evidence",
+                    )
+                    yield Input(
+                        placeholder=self._tr("Completed Task ID (optional)"),
+                        id="poc-execution-task",
+                    )
+                    yield Button(
+                        self._tr("Record operator result"), id="poc-execution-result"
+                    )
+                    yield Static("", id="poc-execution-history", classes="view-panel")
                 with Vertical(id="analyze-view", classes="hidden"):
                     yield Label(
                         self._tr("Analyze scanner output"),
@@ -9482,6 +9533,10 @@ class OperatorWorkspaceApp(App[None]):
             self._save_poc_revision()
         elif button_id == "poc-validate":
             self._validate_selected_poc()
+        elif button_id == "poc-execution-start":
+            self._start_selected_poc_execution()
+        elif button_id == "poc-execution-result":
+            self._record_selected_poc_execution_result()
         elif button_id == "dashboard-projects":
             self.action_show_projects()
         elif button_id == "dashboard-engagements":
@@ -12820,6 +12875,7 @@ class OperatorWorkspaceApp(App[None]):
             f"CWE: {', '.join(record.cwe_ids) or '—'}\n"
             f"SHA-256: {current.source_sha256 if current else 'unavailable'}"
         )
+        self._refresh_poc_execution_history(poc_id)
         self._poc_context_preview = context
         self.query_one("#poc-context-preview-details", Static).update(
             json.dumps(context, ensure_ascii=False, indent=2) if context else ""
@@ -12984,6 +13040,88 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice(self._tr("PoC validation recorded; source was not executed."))
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('PoC validation failed')}: {exc}")
+
+    def _refresh_poc_execution_history(self, poc_id: str) -> None:
+        try:
+            attempts = self.poc_execution_attempt_loader(poc_id)
+            rendered: list[str] = []
+            for attempt in attempts:
+                rendered.append(
+                    f"{attempt.status.upper()} · {attempt.attempt_id} · "
+                    f"revision {attempt.revision_number} · {attempt.created_at}"
+                )
+                for event in self.poc_execution_events_loader(attempt.attempt_id):
+                    rendered.append(
+                        f"  {event.get('created_at', '')} · {event.get('event_type', 'event')} "
+                        f"· {event.get('from_status') or '—'} → {event.get('to_status') or '—'}"
+                    )
+            self.query_one("#poc-execution-history", Static).update(
+                "\\n".join(rendered) if rendered else self._tr("No execution attempts recorded.")
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.query_one("#poc-execution-history", Static).update(
+                f"{self._tr('Execution history unavailable')}: {exc}"
+            )
+
+    def _start_selected_poc_execution(self) -> None:
+        if self.selected_poc_id is None:
+            self._set_notice(self._tr("Select a PoC before starting an execution attempt."))
+            return
+        if not self.query_one("#poc-risk-ack", Checkbox).value:
+            self._set_notice(self._tr("Explicit risk acknowledgement is required."))
+            return
+        reason = self.query_one("#poc-risk-reason", Input).value.strip()
+        if not reason:
+            self._set_notice(self._tr("Enter the reason for approving this execution."))
+            return
+        try:
+            attempt = self.poc_execution_starter(
+                self.selected_poc_id,
+                actor="operator",
+                idempotency_key=str(uuid4()),
+                risk_acknowledged=True,
+                acknowledgement_reason=reason,
+                revision_number=self.selected_poc_revision_number,
+            )
+            self.selected_poc_execution_attempt_id = attempt.attempt_id
+            self._refresh_poc_execution_history(self.selected_poc_id)
+            self._set_notice(
+                f"{self._tr('Acknowledged attempt created; source was not executed')}: "
+                f"{attempt.attempt_id}"
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('PoC execution start failed')}: {exc}")
+
+    def _record_selected_poc_execution_result(self) -> None:
+        attempt_id = self.selected_poc_execution_attempt_id
+        if not attempt_id:
+            self._set_notice(self._tr("Start or select an execution attempt first."))
+            return
+        summary = self.query_one("#poc-execution-summary", Input).value.strip()
+        if not summary:
+            self._set_notice(self._tr("Enter an execution result summary."))
+            return
+        evidence_ids = [
+            item.strip()
+            for item in self.query_one("#poc-execution-evidence", Input).value.split(",")
+            if item.strip()
+        ]
+        task_id = self.query_one("#poc-execution-task", Input).value.strip() or None
+        try:
+            attempt = self.poc_execution_recorder(
+                attempt_id,
+                outcome=self.query_one("#poc-execution-outcome", Select).value,
+                summary=summary,
+                actor="operator",
+                evidence_record_ids=evidence_ids,
+                task_id=task_id,
+            )
+            self._refresh_poc_execution_history(self.selected_poc_id or attempt.poc_id)
+            self._set_notice(
+                f"{self._tr('Operator-reported result recorded')}: {attempt.status}"
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('PoC execution result failed')}: {exc}")
 
     def _refresh_findings(self) -> None:
         table = self.query_one("#finding-table", DataTable)

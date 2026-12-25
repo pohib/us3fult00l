@@ -6092,6 +6092,82 @@ def test_tui_poc_create_preserves_generated_validation_contract(tmp_path) -> Non
     )
 
 
+def test_tui_poc_execution_requires_acknowledgement_and_records_operator_result(
+    tmp_path,
+) -> None:
+    from types import SimpleNamespace
+
+    from textual.widgets import Checkbox, Input, Select, Static
+
+    from vre.cli.tui import APTTApp
+
+    record = SimpleNamespace(
+        poc_id="00000000-0000-0000-0000-000000000099",
+        title="Diagnostic", purpose="Check ownership", language="python",
+        origin="user_authored", current_revision=1, cve_ids=[], cwe_ids=[],
+        finding_id=None, created_by="operator",
+    )
+    revision = SimpleNamespace(
+        revision_number=1, source_sha256="a" * 64, author="operator",
+        created_at="2026-12-25T10:00:00Z", source_code="def check(): return True",
+        source_reference={},
+    )
+    attempts = []
+    events = []
+
+    def start(*args, **kwargs):
+        attempts.append((args, kwargs))
+        return SimpleNamespace(
+            attempt_id="attempt-000000000001", status="running", revision_number=1,
+            created_at="2026-12-25T10:00:00Z", poc_id=record.poc_id,
+        )
+
+    def finish(attempt_id, **kwargs):
+        events.append((attempt_id, kwargs))
+        return SimpleNamespace(status=kwargs["outcome"], poc_id=record.poc_id)
+
+    app = APTTApp(
+        state_dir=tmp_path,
+        poc_loader=lambda: [record],
+        poc_getter=lambda _id: record,
+        poc_revision_loader=lambda _id: [revision],
+        poc_revision_getter=lambda _id, _revision: revision,
+        poc_execution_starter=start,
+        poc_execution_recorder=finish,
+        poc_execution_attempt_loader=lambda _id: [
+            SimpleNamespace(
+                attempt_id="attempt-000000000001", status="running",
+                revision_number=1, created_at="2026-12-25T10:00:00Z",
+            )
+        ],
+        poc_execution_events_loader=lambda _id: [],
+    )
+
+    async def exercise():
+        async with app.run_test(size=(160, 80)) as pilot:
+            app.action_show_poc()
+            app._select_poc(record.poc_id)
+            app._start_selected_poc_execution()
+            assert not attempts
+            app.query_one("#poc-risk-ack", Checkbox).value = True
+            app.query_one("#poc-risk-reason", Input).value = "Approved in-scope diagnostic"
+            app._start_selected_poc_execution()
+            assert attempts[0][1]["risk_acknowledged"] is True
+            assert attempts[0][1]["acknowledgement_reason"] == "Approved in-scope diagnostic"
+            assert "source was not executed" in app._notice_text
+            app.query_one("#poc-execution-summary", Input).value = "Expected state observed"
+            app.query_one("#poc-execution-outcome", Select).value = "succeeded"
+            app.query_one("#poc-execution-evidence", Input).value = "evidence-000000000001"
+            app._record_selected_poc_execution_result()
+            assert events[0][0] == "attempt-000000000001"
+            assert events[0][1]["evidence_record_ids"] == ["evidence-000000000001"]
+            assert "Operator-reported result recorded" in app._notice_text
+            assert app.query_one("#poc-execution-history", Static).renderable
+
+    import asyncio
+    asyncio.run(exercise())
+
+
 def test_tui_poc_context_preview_keeps_explicit_cve_and_cwe_independent(
     tmp_path,
 ) -> None:
