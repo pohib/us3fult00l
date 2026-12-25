@@ -770,6 +770,7 @@ def _finalize_operator_poc_task(
             task_id, action, actor=actor,
             result={"poc_attempt_id": attempt_id, "outcome": outcome, "summary": summary},
             error=summary if outcome == "failed" else None,
+            poc_attempt_id=attempt_id,
         )
     elif task.status.value != desired:
         raise ValueError("Linked PoC execution Task has a conflicting final state.")

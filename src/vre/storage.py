@@ -4752,6 +4752,7 @@ def transition_task_record(
     lease_seconds: int = 60,
     retry_acknowledged: bool = False,
     retry_reason: str | None = None,
+    poc_attempt_id: str | None = None,
 ) -> TaskRecord:
     """Apply one locked task transition and append an immutable event."""
     normalized_actor = actor.strip()
@@ -4842,16 +4843,40 @@ def transition_task_record(
             and action in {TaskAction.COMPLETE, TaskAction.FAIL, TaskAction.BLOCK}
         ):
             effective_action = TaskAction.CONFIRM_CANCEL
-        if action in {
+        operator_actions = {
             TaskAction.OPERATOR_COMPLETE, TaskAction.OPERATOR_FAIL, TaskAction.OPERATOR_CANCEL
-        } and (
-            row["tool_id"] != "poc_operator"
-            or row["task_type"] != "poc_execution"
-            or row["status"] != TaskStatus.AWAITING_OPERATOR.value
-        ):
-            raise ValueError(
-                "Operator finalization is reserved for awaiting PoC operator tasks."
-            )
+        }
+        if action in operator_actions:
+            if (
+                row["tool_id"] != "poc_operator"
+                or row["task_type"] != "poc_execution"
+                or row["status"] != TaskStatus.AWAITING_OPERATOR.value
+                or not poc_attempt_id
+            ):
+                raise ValueError(
+                    "Operator finalization requires a linked PoC attempt and an awaiting "
+                    "operator Task."
+                )
+            attempt = connection.execute(
+                "SELECT task_id, status FROM poc_execution_attempts "
+                "WHERE attempt_id = ? AND engagement_id = ?",
+                (poc_attempt_id, row["engagement_id"]),
+            ).fetchone()
+            expected_attempt_status = {
+                TaskAction.OPERATOR_COMPLETE: "succeeded",
+                TaskAction.OPERATOR_FAIL: "failed",
+                TaskAction.OPERATOR_CANCEL: "cancelled",
+            }[action]
+            if (
+                attempt is None
+                or attempt["task_id"] != task_id
+                or attempt["status"] != expected_attempt_status
+            ):
+                raise ValueError(
+                    "Operator Task transition must match its finalized PoC execution attempt."
+                )
+        elif poc_attempt_id is not None:
+            raise ValueError("PoC attempt binding is only valid for operator Task transitions.")
         if (
             action is TaskAction.CANCEL
             and row["tool_id"] == "poc_operator"

@@ -137,6 +137,7 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
     import pytest
 
     from vre.core.models import Finding, ResearchReport
+    from vre.core.tasks import TaskAction
     from vre.storage import (
         add_asset_observation,
         append_evidence_record,
@@ -146,6 +147,7 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
         get_engagement_timeline,
         get_task,
         save_report,
+        transition_task_record,
     )
 
     project = create_project("Typed PoC execution")
@@ -222,6 +224,10 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
     assert operator_task.tool_id == "poc_operator"
     assert operator_task.input["poc_id"] == poc.poc_id
     assert operator_task.input["revision_number"] == 1
+    with pytest.raises(ValueError, match="requires a linked PoC attempt"):
+        transition_task_record(
+            attempt.task_id, TaskAction.OPERATOR_COMPLETE, actor="poc-operator"
+        )
 
     asset, _observation = add_asset_observation(
         engagement.engagement_id,
