@@ -4658,6 +4658,65 @@ def get_task_queue_overview(engagement_id: str) -> dict[str, object]:
     }
 
 
+def _record_dependency_prerequisite_change(
+    connection: _ConnectionAdapter,
+    *,
+    prerequisite_task_id: str,
+    prerequisite_status: str,
+    actor: str,
+    occurred_at: datetime,
+) -> None:
+    """Append readiness audit events to every Task depending on this prerequisite."""
+    dependents = connection.execute(
+        "SELECT DISTINCT dependent.task_id, dependent.status "
+        "FROM task_dependencies td JOIN tasks dependent ON dependent.task_id = td.task_id "
+        "WHERE td.depends_on_task_id = ? ORDER BY dependent.task_id",
+        (prerequisite_task_id,),
+    ).fetchall()
+    for dependent in dependents:
+        readiness = connection.execute(
+            "SELECT COUNT(*) AS total, "
+            "COUNT(*) FILTER (WHERE prerequisite.status <> ?) AS unsatisfied, "
+            "COUNT(*) FILTER (WHERE prerequisite.status IN (?, ?, ?)) AS terminal_failures "
+            "FROM task_dependencies td "
+            "JOIN tasks prerequisite ON prerequisite.task_id = td.depends_on_task_id "
+            "WHERE td.task_id = ?",
+            (
+                TaskStatus.SUCCEEDED.value,
+                TaskStatus.FAILED.value,
+                TaskStatus.BLOCKED.value,
+                TaskStatus.CANCELLED.value,
+                dependent["task_id"],
+            ),
+        ).fetchone()
+        unsatisfied = int(readiness["unsatisfied"] or 0)
+        total = int(readiness["total"] or 0)
+        connection.execute(
+            "INSERT INTO task_events ("
+            "task_id, event_type, from_status, to_status, actor, payload_json, created_at"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                dependent["task_id"],
+                "dependency_prerequisite_changed",
+                dependent["status"],
+                dependent["status"],
+                actor,
+                json.dumps(
+                    {
+                        "prerequisite_task_id": prerequisite_task_id,
+                        "prerequisite_status": prerequisite_status,
+                        "dependency_count": total,
+                        "unsatisfied_prerequisite_count": unsatisfied,
+                        "terminal_failure_count": int(readiness["terminal_failures"] or 0),
+                        "readiness": "ready" if unsatisfied == 0 else "waiting",
+                    },
+                    ensure_ascii=False,
+                ),
+                occurred_at.isoformat(),
+            ),
+        )
+
+
 def transition_task_record(
     task_id: str,
     action: TaskAction,
@@ -4867,6 +4926,14 @@ def transition_task_record(
                 now.isoformat(),
             ),
         )
+        if transition.current.value != row["status"]:
+            _record_dependency_prerequisite_change(
+                connection,
+                prerequisite_task_id=task_id,
+                prerequisite_status=transition.current.value,
+                actor=normalized_actor,
+                occurred_at=now,
+            )
     updated = get_task(task_id)
     if updated is None:
         raise RuntimeError("Updated task could not be loaded.")
@@ -5072,6 +5139,13 @@ def recover_expired_task_leases(*, actor: str, limit: int = 100) -> list[str]:
                     ),
                     now.isoformat(),
                 ),
+            )
+            _record_dependency_prerequisite_change(
+                connection,
+                prerequisite_task_id=task_id,
+                prerequisite_status=TaskStatus.FAILED.value,
+                actor=normalized_actor,
+                occurred_at=now,
             )
             recovered.append(task_id)
     return recovered
