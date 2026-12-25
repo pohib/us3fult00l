@@ -232,6 +232,29 @@ def _build_parser() -> argparse.ArgumentParser:
     poc_validate.add_argument("poc_id")
     poc_validate.add_argument("--revision", type=int)
     poc_validate.add_argument("--json", action="store_true")
+    poc_start = poc_sub.add_parser(
+        "start",
+        help="Create an acknowledged execution attempt; source code is not executed by the CLI.",
+    )
+    poc_start.add_argument("poc_id")
+    poc_start.add_argument("--actor", default=getpass.getuser())
+    poc_start.add_argument("--idempotency-key", required=True)
+    poc_start.add_argument("--acknowledge-risk", action="store_true", required=True)
+    poc_start.add_argument("--reason", required=True)
+    poc_start.add_argument("--revision", type=int)
+    poc_start.add_argument("--json", action="store_true")
+    poc_result = poc_sub.add_parser(
+        "result", help="Record an operator-reported result and linked Evidence."
+    )
+    poc_result.add_argument("attempt_id")
+    poc_result.add_argument("--outcome", choices=(
+        "succeeded", "failed", "inconclusive", "cancelled"
+    ), required=True)
+    poc_result.add_argument("--summary", required=True)
+    poc_result.add_argument("--actor", default=getpass.getuser())
+    poc_result.add_argument("--task-id")
+    poc_result.add_argument("--evidence-id", action="append", default=[])
+    poc_result.add_argument("--json", action="store_true")
 
     analyze = subparsers.add_parser(
         "analyze",
@@ -1460,8 +1483,12 @@ def run(argv: Sequence[str] | None = None) -> None:
             get_poc,
             list_poc_revisions,
             list_poc_validations,
+            list_poc_execution_attempts,
+            list_poc_execution_events,
             list_pocs,
+            record_poc_execution_result,
             resolve_poc_context,
+            start_poc_execution_attempt,
             validate_poc,
         )
 
@@ -1522,6 +1549,17 @@ def run(argv: Sequence[str] | None = None) -> None:
                                   for item in list_poc_revisions(args.poc_id)],
                     "validations": [item.model_dump(mode="json")
                                     for item in list_poc_validations(args.poc_id)],
+                    "execution_attempts": [
+                        item.model_dump(mode="json")
+                        for item in list_poc_execution_attempts(args.poc_id)
+                    ],
+                    "execution_history": [
+                        {
+                            "attempt_id": item.attempt_id,
+                            "events": list_poc_execution_events(item.attempt_id),
+                        }
+                        for item in list_poc_execution_attempts(args.poc_id)
+                    ],
                 }, args.json)
             elif args.poc_action == "revise":
                 source = Path(args.source).read_text(encoding="utf-8")
@@ -1544,6 +1582,33 @@ def run(argv: Sequence[str] | None = None) -> None:
                 emit_poc(result.model_dump(mode="json"), args.json)
                 if result.status == "failed":
                     raise SystemExit(1)
+            elif args.poc_action == "start":
+                attempt = start_poc_execution_attempt(
+                    args.poc_id,
+                    actor=args.actor,
+                    idempotency_key=args.idempotency_key,
+                    risk_acknowledged=args.acknowledge_risk,
+                    acknowledgement_reason=args.reason,
+                    revision_number=args.revision,
+                )
+                emit_poc({
+                    "attempt": attempt.model_dump(mode="json"),
+                    "source_execution_performed": False,
+                    "operator_execution_required": True,
+                }, args.json)
+            elif args.poc_action == "result":
+                attempt = record_poc_execution_result(
+                    args.attempt_id,
+                    outcome=args.outcome,
+                    summary=args.summary,
+                    actor=args.actor,
+                    task_id=args.task_id,
+                    evidence_record_ids=args.evidence_id,
+                )
+                emit_poc({
+                    "attempt": attempt.model_dump(mode="json"),
+                    "events": list_poc_execution_events(args.attempt_id),
+                }, args.json)
         except (OSError, UnicodeError, ValueError) as exc:
             print(f"aptt poc: {exc}", file=sys.stderr)
             raise SystemExit(2) from exc

@@ -188,3 +188,76 @@ def test_cli_stage_start_records_explicit_operator_transition(monkeypatch, capsy
     assert payload["status"] == "in_progress"
     assert calls[0][0] == (engagement.engagement_id, "external_reconnaissance", "start")
     assert calls[0][1]["actor"] == "analyst"
+
+
+
+def test_cli_exposes_operator_acknowledged_poc_execution_lifecycle():
+    parser = _build_parser()
+    start = parser.parse_args([
+        "poc", "start", "00000000-0000-0000-0000-000000000001",
+        "--idempotency-key", "assessment-check-01",
+        "--acknowledge-risk", "--reason", "Approved diagnostic check",
+    ])
+    result = parser.parse_args([
+        "poc", "result", "00000000-0000-0000-0000-000000000002",
+        "--outcome", "succeeded", "--summary", "Expected state observed",
+        "--evidence-id", "evidence-000000000001",
+    ])
+    assert start.poc_action == "start"
+    assert start.acknowledge_risk is True
+    assert start.revision is None
+    assert result.poc_action == "result"
+    assert result.evidence_id == ["evidence-000000000001"]
+
+
+def test_cli_poc_start_creates_attempt_without_executing_source(monkeypatch, capsys):
+    from types import SimpleNamespace
+    from vre import poc_engine
+    from vre.main import run
+
+    calls = []
+    attempt = SimpleNamespace(model_dump=lambda mode="json": {
+        "attempt_id": "attempt-000000000001", "status": "running",
+    })
+
+    def start(*args, **kwargs):
+        calls.append((args, kwargs))
+        return attempt
+
+    monkeypatch.setattr(poc_engine, "start_poc_execution_attempt", start)
+    run([
+        "poc", "start", "00000000-0000-0000-0000-000000000001",
+        "--idempotency-key", "diagnostic-01", "--acknowledge-risk",
+        "--reason", "Approved in-scope diagnostic", "--actor", "analyst",
+    ])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["source_execution_performed"] is False
+    assert payload["operator_execution_required"] is True
+    assert payload["attempt"]["status"] == "running"
+    assert calls[0][1]["risk_acknowledged"] is True
+    assert calls[0][1]["acknowledgement_reason"] == "Approved in-scope diagnostic"
+
+
+def test_cli_poc_result_records_operator_reported_outcome(monkeypatch, capsys):
+    from types import SimpleNamespace
+    from vre import poc_engine
+    from vre.main import run
+
+    calls = []
+    attempt = SimpleNamespace(model_dump=lambda mode="json": {
+        "attempt_id": "attempt-000000000001", "status": "succeeded",
+    })
+    monkeypatch.setattr(
+        poc_engine, "record_poc_execution_result",
+        lambda attempt_id, **kwargs: (calls.append((attempt_id, kwargs)) or attempt),
+    )
+    monkeypatch.setattr(poc_engine, "list_poc_execution_events", lambda _id: [])
+    run([
+        "poc", "result", "attempt-000000000001", "--outcome", "succeeded",
+        "--summary", "Expected state observed", "--actor", "analyst",
+        "--evidence-id", "evidence-000000000001",
+    ])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["attempt"]["status"] == "succeeded"
+    assert calls[0][0] == "attempt-000000000001"
+    assert calls[0][1]["evidence_record_ids"] == ["evidence-000000000001"]
