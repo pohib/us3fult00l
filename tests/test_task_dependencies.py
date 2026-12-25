@@ -15,6 +15,8 @@ from vre.storage import (
     create_task,
     get_engagement_task_dependency_graph,
     list_task_dependencies,
+    list_task_events,
+    recover_expired_task_leases,
     transition_task_record,
 )
 
@@ -184,6 +186,10 @@ def test_failed_prerequisite_retry_keeps_dependents_queued_until_success() -> No
         expected_attempt=first_attempt.attempt,
         error="transient tool failure",
     )
+    failure_event = list_task_events(dependent.task_id)[-1]
+    assert failure_event.event_type == "dependency_prerequisite_changed"
+    assert failure_event.payload["prerequisite_status"] == "failed"
+    assert failure_event.payload["readiness"] == "waiting"
 
     assert claim_next_task(
         worker_id="retry-worker",
@@ -217,6 +223,10 @@ def test_failed_prerequisite_retry_keeps_dependents_queued_until_success() -> No
         expected_attempt=retry_attempt.attempt,
         result={"ok": True},
     )
+    success_event = list_task_events(dependent.task_id)[-1]
+    assert success_event.event_type == "dependency_prerequisite_changed"
+    assert success_event.payload["prerequisite_status"] == "succeeded"
+    assert success_event.payload["readiness"] == "ready"
 
     assert list_task_dependencies(dependent.task_id)[0]["satisfied"] is True
     dependent_attempt = claim_next_task(
@@ -329,3 +339,38 @@ def test_worker_claim_waits_for_dependency_graph_mutation_commit() -> None:
         expected_attempt=dependent_claim.attempt,
         result={"ok": True},
     )
+
+
+
+def test_expired_prerequisite_lease_audits_and_keeps_downstream_blocked() -> None:
+    engagement = _engagement("Expired dependency lease")
+    prerequisite = _task(engagement.engagement_id, "expired-prerequisite")
+    dependent = _task(engagement.engagement_id, "expired-dependent")
+    add_task_dependencies(dependent.task_id, [prerequisite.task_id], actor="operator")
+    claimed = claim_next_task(
+        worker_id="expired-dependency-worker",
+        actor="expired-dependency-worker",
+        engagement_id=engagement.engagement_id,
+    )
+    assert claimed is not None and claimed.task_id == prerequisite.task_id
+
+    with _connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET lease_expires_at = ? WHERE task_id = ?",
+            (
+                "2000-01-01T00:00:00+00:00",
+                prerequisite.task_id,
+            ),
+        )
+    assert recover_expired_task_leases(actor="lease-recovery") == [
+        prerequisite.task_id
+    ]
+    event = list_task_events(dependent.task_id)[-1]
+    assert event.event_type == "dependency_prerequisite_changed"
+    assert event.payload["prerequisite_status"] == "failed"
+    assert event.payload["terminal_failure_count"] == 1
+    assert claim_next_task(
+        worker_id="expired-dependency-worker",
+        actor="expired-dependency-worker",
+        engagement_id=engagement.engagement_id,
+    ) is None
