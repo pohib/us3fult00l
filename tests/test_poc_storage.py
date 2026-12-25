@@ -136,6 +136,7 @@ def test_finding_linked_poc_persists_independent_cve_cwe_context() -> None:
 def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> None:
     import pytest
 
+    from vre.core.models import Finding, ResearchReport
     from vre.storage import (
         add_asset_observation,
         append_evidence_record,
@@ -145,7 +146,6 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
         get_task,
         save_report,
     )
-    from vre.core.models import Finding, ResearchReport
 
     project = create_project("Typed PoC execution")
     engagement = create_engagement(
@@ -365,3 +365,72 @@ def test_written_poc_is_not_executable_and_generated_type_is_inferred() -> None:
         },
     )
     assert validate_poc(bounded_diagnostic.poc_id).status == "passed"
+
+
+def test_linked_operator_poc_task_records_failure_and_replays_idempotently() -> None:
+    from vre.core.models import Finding, ResearchReport
+    from vre.storage import (
+        create_engagement,
+        create_project,
+        get_engagement_findings,
+        get_task,
+        save_report,
+    )
+
+    project = create_project("PoC operator failure lifecycle")
+    engagement = create_engagement(
+        project.project_id, "PoC operator failure lifecycle", scope_mode="unscoped"
+    )
+    save_report(
+        ResearchReport(
+            parser="nuclei_jsonl",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            findings=[
+                Finding(
+                    source="nuclei",
+                    title="Diagnostic failure path",
+                    host="failure-target.example.test",
+                    matched_at="https://failure-target.example.test/check",
+                )
+            ],
+            vulnerabilities=[],
+        )
+    )
+    finding = get_engagement_findings(engagement.engagement_id)[0]
+    poc = create_poc(
+        title="Diagnostic failure path",
+        purpose="Exercise the operator-reported failure lifecycle.",
+        origin="user_authored",
+        poc_type="diagnostic",
+        language="python",
+        source_code="def check():\\n    return False\\n",
+        author="poc-test",
+        engagement_id=engagement.engagement_id,
+        finding_id=finding.finding_id,
+    )
+    validate_poc(poc.poc_id)
+    attempt = start_poc_execution_attempt(
+        poc.poc_id,
+        actor="poc-operator",
+        idempotency_key="poc-operator-failure",
+        risk_acknowledged=True,
+        acknowledgement_reason="Approved failure-path lifecycle test.",
+    )
+    assert attempt.task_id is not None
+    failed = record_poc_execution_result(
+        attempt.attempt_id,
+        outcome="failed",
+        summary="The expected diagnostic condition was not observed.",
+        actor="poc-operator",
+    )
+    assert failed.status == "failed"
+    assert get_task(attempt.task_id).status.value == "failed"
+    replay = record_poc_execution_result(
+        attempt.attempt_id,
+        outcome="failed",
+        summary="The expected diagnostic condition was not observed.",
+        actor="poc-operator",
+    )
+    assert replay == failed
+    assert get_task(attempt.task_id).status.value == "failed"

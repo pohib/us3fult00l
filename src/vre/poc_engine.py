@@ -1,15 +1,13 @@
 """Persistent PoC Engine operations backed by PostgreSQL."""
 from __future__ import annotations
 
-import json
 import hashlib
+import json
 import re
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from vre.core.scope import ScopeAction
-from vre.core.tasks import TaskAction
 from vre.core.poc import (
     MAX_POC_SOURCE_CHARS,
     PoCExecutionAttemptRecord,
@@ -21,15 +19,17 @@ from vre.core.poc import (
     source_sha256,
     validate_poc_source,
 )
+from vre.core.scope import ScopeAction
+from vre.core.tasks import TaskAction
 from vre.storage import (
     _connect,
     _json_load,
     get_engagement,
     get_engagement_cwe_hypotheses,
     get_engagement_findings,
+    create_task,
     get_report,
     get_task,
-    create_task,
     transition_task_record,
 )
 
@@ -810,7 +810,9 @@ def record_poc_execution_result(
         ).fetchone()
         if attempt is None:
             raise ValueError("PoC execution attempt not found.")
-        selected_task_id = task_id or attempt["task_id"]
+        selected_task_id = attempt["task_id"]
+        if task_id is not None and task_id != selected_task_id:
+            raise ValueError("PoC execution result cannot attach an unrelated Task.")
         if attempt["status"] != "running":
             existing_result = (
                 _json_load(attempt["result_json"])
@@ -843,11 +845,23 @@ def record_poc_execution_result(
             raise ValueError("PoC execution attempt is already finalized.")
         if selected_task_id is not None:
             task = connection.execute(
-                "SELECT engagement_id, status FROM tasks WHERE task_id = ?",
+                "SELECT engagement_id, status, tool_id, task_type, input_json "
+                "FROM tasks WHERE task_id = ?",
                 (selected_task_id,),
             ).fetchone()
             if task is None or task["engagement_id"] != attempt["engagement_id"]:
                 raise ValueError("PoC execution Task must belong to the same Engagement.")
+            task_input = _json_load(task["input_json"])
+            if (
+                task["tool_id"] != "poc_operator"
+                or task["task_type"] != "poc_execution"
+                or not isinstance(task_input, dict)
+                or task_input.get("poc_id") != attempt["poc_id"]
+                or task_input.get("revision_number") != attempt["revision_number"]
+                or task_input.get("source_sha256") != attempt["source_sha256"]
+                or task_input.get("validation_id") != attempt["validation_id"]
+            ):
+                raise ValueError("PoC execution Task lineage does not match this attempt.")
             if task["status"] not in {"awaiting_operator", "succeeded", "failed", "cancelled"}:
                 raise ValueError(
                     "PoC execution Task must await operator completion or be finalized."
