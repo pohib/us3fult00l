@@ -1576,7 +1576,15 @@ def engagement_operation_plan_dag_handoff_endpoint(
                 raise ValueError(
                     f"Persisted dependency set for {operation_id} differs from the selected DAG."
                 )
+            current = get_task(task_id)
+            if current is None:
+                raise RuntimeError("Staged batch handoff Task disappeared.")
             if expected and not existing:
+                if current.status is not TaskStatus.AWAITING_OPERATOR:
+                    raise ValueError(
+                        f"Cannot attach missing DAG dependencies after {operation_id} "
+                        "has become runnable."
+                    )
                 add_task_dependencies(task_id, sorted(expected), actor=request.created_by)
         # Every dependency edge is committed before the first task becomes queued.
         published = []
