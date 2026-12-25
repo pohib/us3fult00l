@@ -2715,6 +2715,7 @@ def test_shell_task_list_displays_short_ids(monkeypatch, capsys):
         ),
     )
     monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [task])
+    monkeypatch.setattr("vre.storage.list_task_dependencies", lambda _task_id: [])
     _guided_task_action("list", None, lambda _args: None)
     output = capsys.readouterr().out
     assert "2b044ce0" in output
