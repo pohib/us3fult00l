@@ -32,3 +32,79 @@ def test_poc_api_creates_revision_and_persists_non_executing_validation() -> Non
     assert details.status_code == 200
     assert len(details.json()["revisions"]) == 1
     assert len(details.json()["validations"]) == 1
+
+
+
+def test_poc_api_requires_risk_acknowledgement_and_exposes_attempt_history() -> None:
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("PoC execution API")
+    engagement = create_engagement(
+        project.project_id,
+        "PoC execution API",
+        operating_mode="manual",
+        scope_mode="unscoped",
+        execution_impact_profile="active",
+    )
+    created = client.post(
+        "/v1/pocs",
+        json={
+            "title": "Diagnostic API check",
+            "purpose": "Record an acknowledged diagnostic test lifecycle.",
+            "origin": "user_authored",
+            "poc_type": "diagnostic",
+            "language": "python",
+            "source_code": "def check():\n    return True\n",
+            "author": "api-test",
+            "engagement_id": engagement.engagement_id,
+        },
+    )
+    assert created.status_code == 200
+    poc_id = created.json()["poc"]["poc_id"]
+    assert created.json()["poc"]["poc_type"] == "diagnostic"
+
+    validation = client.post(f"/v1/pocs/{poc_id}/validate")
+    assert validation.status_code == 200
+    rejected = client.post(
+        f"/v1/pocs/{poc_id}/execution-attempts",
+        json={
+            "actor": "api-operator",
+            "idempotency_key": "poc-api-no-ack",
+            "risk_acknowledged": False,
+            "acknowledgement_reason": "No approval.",
+        },
+    )
+    assert rejected.status_code == 409
+
+    started = client.post(
+        f"/v1/pocs/{poc_id}/execution-attempts",
+        json={
+            "actor": "api-operator",
+            "idempotency_key": "poc-api-acknowledged",
+            "risk_acknowledged": True,
+            "acknowledgement_reason": "Approved for the isolated assessment target.",
+        },
+    )
+    assert started.status_code == 200
+    attempt = started.json()["attempt"]
+    assert attempt["status"] == "running"
+    assert started.json()["source_execution_performed"] is False
+    assert started.json()["operator_execution_required"] is True
+
+    result = client.post(
+        f"/v1/pocs/{poc_id}/execution-attempts/{attempt['attempt_id']}/result",
+        json={
+            "outcome": "succeeded",
+            "summary": "The expected diagnostic condition was observed.",
+            "actor": "api-operator",
+        },
+    )
+    assert result.status_code == 200
+    assert result.json()["attempt"]["status"] == "succeeded"
+    assert [item["event_type"] for item in result.json()["events"]] == [
+        "execution_started",
+        "execution_result_recorded",
+    ]
+    detail = client.get(f"/v1/pocs/{poc_id}")
+    assert detail.status_code == 200
+    assert detail.json()["execution_attempts"][0]["attempt_id"] == attempt["attempt_id"]

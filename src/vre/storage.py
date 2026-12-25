@@ -291,6 +291,9 @@ def verify_database_connection() -> None:
             "poc_definitions",
             "poc_revisions",
             "poc_validation_runs",
+            "poc_execution_attempts",
+            "poc_execution_events",
+            "poc_execution_evidence",
             "alembic_version",
         }
         missing = sorted(table for table in required_tables if not inspector.has_table(table))
