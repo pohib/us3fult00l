@@ -112,3 +112,12 @@ def test_operator_finalizes_only_waiting_operator_tasks(
     assert result.current is expected
     with pytest.raises(ValueError, match="invalid from status"):
         transition_task(TaskStatus.QUEUED, action)
+
+
+def test_operator_can_cancel_only_an_awaiting_poc_task() -> None:
+    cancelled = transition_task(
+        TaskStatus.AWAITING_OPERATOR, TaskAction.OPERATOR_CANCEL
+    )
+    assert cancelled.current is TaskStatus.CANCELLED
+    with pytest.raises(ValueError, match="invalid from status"):
+        transition_task(TaskStatus.QUEUED, TaskAction.OPERATOR_CANCEL)

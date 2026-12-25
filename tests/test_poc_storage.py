@@ -368,13 +368,17 @@ def test_written_poc_is_not_executable_and_generated_type_is_inferred() -> None:
 
 
 def test_linked_operator_poc_task_records_failure_and_replays_idempotently() -> None:
+    import pytest
+
     from vre.core.models import Finding, ResearchReport
+    from vre.core.tasks import TaskAction
     from vre.storage import (
         create_engagement,
         create_project,
         get_engagement_findings,
         get_task,
         save_report,
+        transition_task_record,
     )
 
     project = create_project("PoC operator failure lifecycle")
@@ -404,7 +408,7 @@ def test_linked_operator_poc_task_records_failure_and_replays_idempotently() -> 
         origin="user_authored",
         poc_type="diagnostic",
         language="python",
-        source_code="def check():\\n    return False\\n",
+        source_code="def check():\n    return False\n",
         author="poc-test",
         engagement_id=engagement.engagement_id,
         finding_id=finding.finding_id,
@@ -418,6 +422,8 @@ def test_linked_operator_poc_task_records_failure_and_replays_idempotently() -> 
         acknowledgement_reason="Approved failure-path lifecycle test.",
     )
     assert attempt.task_id is not None
+    with pytest.raises(ValueError, match="Cancel this linked PoC execution"):
+        transition_task_record(attempt.task_id, TaskAction.CANCEL, actor="poc-operator")
     failed = record_poc_execution_result(
         attempt.attempt_id,
         outcome="failed",
@@ -434,3 +440,20 @@ def test_linked_operator_poc_task_records_failure_and_replays_idempotently() -> 
     )
     assert replay == failed
     assert get_task(attempt.task_id).status.value == "failed"
+
+    cancelled_attempt = start_poc_execution_attempt(
+        poc.poc_id,
+        actor="poc-operator",
+        idempotency_key="poc-operator-cancel",
+        risk_acknowledged=True,
+        acknowledgement_reason="Approved cancellation-path lifecycle test.",
+    )
+    assert cancelled_attempt.task_id is not None
+    cancelled = record_poc_execution_result(
+        cancelled_attempt.attempt_id,
+        outcome="cancelled",
+        summary="The operator cancelled the manual validation.",
+        actor="poc-operator",
+    )
+    assert cancelled.status == "cancelled"
+    assert get_task(cancelled_attempt.task_id).status.value == "cancelled"

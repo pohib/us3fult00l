@@ -762,7 +762,7 @@ def _finalize_operator_poc_task(
     )
     if task.status.value == "awaiting_operator":
         action = (
-            TaskAction.CANCEL if outcome == "cancelled"
+            TaskAction.OPERATOR_CANCEL if outcome == "cancelled"
             else TaskAction.OPERATOR_FAIL if outcome == "failed"
             else TaskAction.OPERATOR_COMPLETE
         )

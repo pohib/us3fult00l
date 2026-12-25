@@ -3044,10 +3044,6 @@ class OperatorWorkspaceApp(App[None]):
                         placeholder=self._tr("Evidence record IDs (comma-separated)"),
                         id="poc-execution-evidence",
                     )
-                    yield Input(
-                        placeholder=self._tr("Completed Task ID (optional)"),
-                        id="poc-execution-task",
-                    )
                     yield Button(
                         self._tr("Record operator result"), id="poc-execution-result"
                     )
@@ -13067,7 +13063,8 @@ class OperatorWorkspaceApp(App[None]):
                 )
                 rendered.append(
                     f"{attempt.status.upper()} · {attempt.attempt_id} · "
-                    f"revision {attempt.revision_number} · {attempt.created_at}"
+                    f"revision {attempt.revision_number} · {attempt.created_at} · "
+                    f"Task {task_label}"
                 )
                 for event in self.poc_execution_events_loader(attempt.attempt_id):
                     rendered.append(
@@ -13120,9 +13117,11 @@ class OperatorWorkspaceApp(App[None]):
             )
             self.selected_poc_execution_attempt_id = attempt.attempt_id
             self._refresh_poc_execution_history(self.selected_poc_id)
+            linked_task_id = getattr(attempt, "task_id", None)
+            task_label = linked_task_id[:12] if linked_task_id else self._tr("standalone")
             self._set_notice(
                 f"{self._tr('Acknowledged attempt created; source was not executed')}: "
-                f"{attempt.attempt_id}"
+                f"{attempt.attempt_id} · Task {task_label}"
             )
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('PoC execution start failed')}: {exc}")
@@ -13141,7 +13140,6 @@ class OperatorWorkspaceApp(App[None]):
             for item in self.query_one("#poc-execution-evidence", Input).value.split(",")
             if item.strip()
         ]
-        task_id = self.query_one("#poc-execution-task", Input).value.strip() or None
         try:
             attempt = self.poc_execution_recorder(
                 attempt_id,
@@ -13149,7 +13147,6 @@ class OperatorWorkspaceApp(App[None]):
                 summary=summary,
                 actor="operator",
                 evidence_record_ids=evidence_ids,
-                task_id=task_id,
             )
             self._refresh_poc_execution_history(self.selected_poc_id or attempt.poc_id)
             self._set_notice(
