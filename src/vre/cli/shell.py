@@ -198,8 +198,8 @@ class _TaskAwareCompleter(Completer):
     """Combine CLI grammar with live, context-aware workspace ID suggestions."""
 
     _TASK_ACTIONS = {
-        "show", "open", "results", "events", "artifacts", "export",
-        "start", "approve", "cancel", "retry", "review", "refresh",
+        "show", "open", "results", "events", "artifacts", "export", "dependencies",
+        "start", "approve", "cancel", "retry", "review", "refresh", "graph", "queue",
     }
     _FLAG_ENTITIES = {
         "--project-id": "project",
@@ -3141,6 +3141,9 @@ def _print_task_help_plain(topic: str | None = None) -> None:
         ),
         "refresh": "Retry Planner feedback for a completed Task; does not create or execute Tasks.",
         "watch": "Poll operation and Task states until Ctrl+C.",
+        "graph": "Show dependency edges and readiness for all Tasks in the active Engagement.",
+        "queue": "Show queue depth, Task counts and Worker lease health.",
+        "dependencies": "Inspect prerequisites for one Task selected by number or ID prefix.",
     }
     if topic is not None and topic not in commands:
         print(f"Unknown Task command: {topic}")
@@ -3155,6 +3158,9 @@ def _print_task_help_plain(topic: str | None = None) -> None:
     if topic is None:
         print("\nExamples:")
         print("  task list")
+        print("  task graph")
+        print("  task queue")
+        print("  task dependencies 1")
         print("  task open")
         print("  task show 1")
         print("  task results 1")
@@ -3427,7 +3433,10 @@ def _guided_task_action(
     from vre.core.tasks import TaskAction
     from vre.storage import (
         get_task_artifact,
+        get_engagement_task_dependency_graph,
+        get_task_queue_overview,
         list_task_artifacts,
+        list_task_dependencies,
         list_task_events,
         list_tasks,
         transition_task_record,
@@ -3499,11 +3508,89 @@ def _guided_task_action(
             + (f" · {operation_id}" if operation_id else "")
         )
 
+    def dependency_readiness(task_id: str) -> tuple[list[dict[str, object]], str]:
+        dependencies = list_task_dependencies(task_id)
+        unsatisfied = [item for item in dependencies if not item.get("satisfied")]
+        if not unsatisfied:
+            return dependencies, "ready"
+        if any(item.get("terminal_failure") for item in unsatisfied):
+            return dependencies, "blocked by failed prerequisite"
+        return dependencies, "waiting for prerequisites"
+
+    if action == "graph":
+        graph = get_engagement_task_dependency_graph(engagement_id)
+        summary = graph.get("summary", {})
+        print("TASK DEPENDENCY GRAPH // ENGAGEMENT")
+        print(
+            f"Tasks: {summary.get('task_count', 0)} · "
+            f"Dependencies: {summary.get('dependency_count', 0)} · "
+            f"Ready: {summary.get('ready_queued', 0)} · "
+            f"Waiting: {summary.get('waiting_queued', 0)} · "
+            f"Blocked by failed prerequisites: {summary.get('failed_prerequisite_queued', 0)}"
+        )
+        for node in graph.get("nodes", [])[:100]:
+            if not isinstance(node, dict):
+                continue
+            readiness = (
+                "blocked" if node.get("has_failed_prerequisite")
+                else "waiting" if not node.get("prerequisites_satisfied")
+                else "ready"
+            )
+            print(
+                f"  {str(node.get('task_id', ''))[:8]} · {node.get('tool_id')} · "
+                f"{node.get('target')} · {node.get('status')} · {readiness}"
+            )
+        for edge in graph.get("edges", [])[:200]:
+            if isinstance(edge, dict):
+                print(
+                    f"    {str(edge.get('task_id', ''))[:8]} depends on "
+                    f"{str(edge.get('depends_on_task_id', ''))[:8]} "
+                    f"[{edge.get('prerequisite_status')}]"
+                )
+        if len(graph.get("nodes", [])) > 100 or len(graph.get("edges", [])) > 200:
+            print("Graph preview truncated; use 'tasks graph' for the full JSON projection.")
+        return
+    if action == "queue":
+        overview = get_task_queue_overview(engagement_id)
+        print("TASK QUEUE // ENGAGEMENT")
+        for status, count in overview.get("counts", {}).items():
+            if count:
+                print(f"  {status}: {count}")
+        print(
+            f"Queue depth: {overview.get('queue_depth', 0)} · "
+            f"Running: {overview.get('running', 0)} · "
+            f"Active leases: {overview.get('active_leases', 0)} · "
+            f"Expired leases: {overview.get('expired_leases', 0)}"
+        )
+        if overview.get("oldest_queued_age_seconds") is not None:
+            print(f"Oldest queued Task age: {overview['oldest_queued_age_seconds']} seconds")
+        return
+    if action == "dependencies":
+        task = _select_task(tasks, selector, session, label_of)
+        if task is None:
+            return
+        dependencies, readiness = dependency_readiness(str(task.task_id))
+        print(f"TASK PREREQUISITES // {str(task.task_id)[:8]}")
+        print(f"Readiness: {readiness}")
+        if not dependencies:
+            print("No prerequisites.")
+        for item in dependencies:
+            state = "satisfied" if item.get("satisfied") else (
+                "terminal failure" if item.get("terminal_failure") else "waiting"
+            )
+            print(
+                f"  {str(item.get('task_id', ''))[:8]} · "
+                f"{item.get('tool_id')} · {item.get('status')} · {state}"
+            )
+        return
     if action == "list":
         _print_styled_text("TASK MANAGER // ACTIVE WORKSPACE\n")
-        print("Use 'task show <id-prefix>' or Tab completion to inspect a Task.")
+        print("Use 'task show <id-prefix>', 'task graph' or Tab completion to inspect Tasks.")
         for index, task in enumerate(tasks, start=1):
             print(f"  {index}. {str(task.task_id)[:8]} · {label_of(task)}")
+            dependencies, readiness = dependency_readiness(str(task.task_id))
+            if dependencies:
+                print(f"     Prerequisites: {len(dependencies)} · {readiness}")
         return
     if action == "review":
         from vre.core.operations import list_core_operations
@@ -3718,6 +3805,16 @@ def _guided_task_action(
             print(f"  Target: {task.target}")
             print(f"  Tool: {task.tool_id}")
             print(f"  Status: {status_of(task)}")
+            dependencies, readiness = dependency_readiness(task_id)
+            print(f"  Dependency readiness: {readiness}")
+            for dependency in dependencies:
+                dependency_state = "satisfied" if dependency.get("satisfied") else (
+                    "terminal failure" if dependency.get("terminal_failure") else "waiting"
+                )
+                print(
+                    f"    Prerequisite {str(dependency.get('task_id', ''))[:8]} · "
+                    f"{dependency.get('status')} · {dependency_state}"
+                )
             print(f"  Attempt: {task.attempt}")
             print(f"  Created: {task.created_at}")
             if task.started_at:
@@ -4264,7 +4361,8 @@ def run_shell(
         "list": None, "open": None, "show": None, "results": None, "events": None,
         "artifacts": None, "export": None, "start": None, "approve": None,
         "cancel": None, "retry": None, "review": None, "refresh": None,
-        "watch": None, "help": None,
+        "watch": None, "help": None, "graph": None, "queue": None,
+        "dependencies": None,
     })
     tree.setdefault("settings", {})
     tree.setdefault("config", None)
@@ -4452,8 +4550,12 @@ def run_shell(
             if len(task_arguments) > 2:
                 print("Usage: task <command> [task_number|target|id_prefix]")
                 continue
+            if action in {"graph", "queue"} and selector is not None:
+                print(f"Usage: task {action}")
+                continue
             if action == "list" or action in {
-                "open", "show", "results", "events", "artifacts", "refresh"
+                "open", "show", "results", "events", "artifacts", "refresh",
+                "graph", "queue", "dependencies",
             }:
                 task_output = StringIO()
                 with redirect_stdout(task_output):

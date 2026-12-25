@@ -62,6 +62,11 @@ def test_shell_stage_shortcut_exposes_all_twelve_stage_entry_points() -> None:
     assert expected_task_commands <= set(tree["task"])
 
 
+def test_shell_task_completion_includes_dependency_and_queue_views():
+    tree = _command_tree(_build_parser())
+    assert {"graph", "queue", "dependencies"} <= set(tree["task"])
+
+
 def test_shell_highlights_only_recognized_command_tokens() -> None:
     tree = _command_tree(_build_parser())
     lexer = _CommandLexer(tree)
@@ -2714,6 +2719,86 @@ def test_shell_task_list_displays_short_ids(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "2b044ce0" in output
     assert "task show <id-prefix>" in output
+
+
+def test_shell_task_list_exposes_dependency_readiness(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    from vre.cli.shell import _guided_task_action
+
+    task = SimpleNamespace(
+        task_id="2b044ce0-0738-44eb-8469-13c39a1ebdc2",
+        target="192.0.2.10", tool_id="nmap", task_type="core_operation",
+        status=SimpleNamespace(value="queued"), input={},
+    )
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(
+            engagement=SimpleNamespace(engagement_id="engagement-1")
+        ),
+    )
+    monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [task])
+    monkeypatch.setattr(
+        "vre.storage.list_task_dependencies",
+        lambda _task_id: [{
+            "task_id": "prereq-12345678", "tool_id": "subfinder",
+            "status": "failed", "satisfied": False, "terminal_failure": True,
+        }],
+    )
+
+    _guided_task_action("list", None, lambda _args: None)
+
+    assert "Prerequisites: 1 · blocked by failed prerequisite" in capsys.readouterr().out
+
+
+def test_shell_task_graph_and_queue_are_guided_without_engagement_ids(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    from vre.cli.shell import _guided_task_action
+
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService.restore",
+        lambda _self: SimpleNamespace(
+            engagement=SimpleNamespace(engagement_id="engagement-1")
+        ),
+    )
+    monkeypatch.setattr("vre.storage.list_tasks", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(
+        "vre.storage.get_engagement_task_dependency_graph",
+        lambda _engagement_id: {
+            "nodes": [{
+                "task_id": "task-12345678", "tool_id": "nmap", "target": "192.0.2.10",
+                "status": "queued", "prerequisites_satisfied": False,
+                "has_failed_prerequisite": True,
+            }],
+            "edges": [{
+                "task_id": "task-12345678", "depends_on_task_id": "prereq-12345678",
+                "prerequisite_status": "failed",
+            }],
+            "summary": {
+                "task_count": 1, "dependency_count": 1, "ready_queued": 0,
+                "waiting_queued": 0, "failed_prerequisite_queued": 1,
+            },
+        },
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_task_queue_overview",
+        lambda _engagement_id: {
+            "counts": {"queued": 1, "running": 0}, "queue_depth": 1,
+            "running": 0, "active_leases": 0, "expired_leases": 0,
+            "oldest_queued_age_seconds": 12,
+        },
+    )
+
+    _guided_task_action("graph", None, lambda _args: None)
+    graph_output = capsys.readouterr().out
+    assert "Blocked by failed prerequisites: 1" in graph_output
+    assert "depends on" in graph_output
+
+    _guided_task_action("queue", None, lambda _args: None)
+    queue_output = capsys.readouterr().out
+    assert "Queue depth: 1" in queue_output
+    assert "Oldest queued Task age: 12 seconds" in queue_output
 
 
 def test_shell_manual_entry_selects_stage_and_enters_read_only_guidance(
