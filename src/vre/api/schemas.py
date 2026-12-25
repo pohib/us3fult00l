@@ -9,7 +9,7 @@ from vre.core.assets import AssetConfidence, AssetType
 from vre.core.findings import FindingStatus
 from vre.core.models import ResearchReport, ScanInput
 from vre.core.operating import StealthStrategy
-from vre.core.poc import MAX_POC_SOURCE_CHARS, PoCOrigin
+from vre.core.poc import MAX_POC_SOURCE_CHARS, PoCOrigin, PoCType
 from vre.core.scope import ScopeAction, ScopeMode, ScopeRule
 from vre.core.tasks import TaskAction
 
@@ -40,6 +40,7 @@ class PoCCreateRequest(BaseModel):
     title: str = Field(min_length=1, max_length=256)
     purpose: str = Field(min_length=1, max_length=4000)
     origin: PoCOrigin = "user_authored"
+    poc_type: PoCType | None = None
     language: str = Field(min_length=1, max_length=64)
     runtime: str | None = Field(default=None, max_length=128)
     source_code: str = Field(min_length=1, max_length=MAX_POC_SOURCE_CHARS)
@@ -49,6 +50,34 @@ class PoCCreateRequest(BaseModel):
     cve_ids: list[str] = Field(default_factory=list, max_length=100)
     cwe_ids: list[str] = Field(default_factory=list, max_length=100)
     source_reference: dict[str, object] = Field(default_factory=dict)
+
+
+class PoCExecutionStartRequest(BaseModel):
+    """Explicitly acknowledge risk before starting one validated PoC revision."""
+
+    actor: str = Field(min_length=1, max_length=256)
+    idempotency_key: str = Field(min_length=1, max_length=128)
+    risk_acknowledged: bool
+    acknowledgement_reason: str = Field(min_length=1, max_length=2000)
+    revision_number: int | None = Field(default=None, ge=1)
+
+
+class PoCExecutionResultRequest(BaseModel):
+    """Record the outcome and engagement-scoped evidence from an execution attempt."""
+
+    outcome: Literal["succeeded", "failed", "inconclusive", "cancelled"]
+    summary: str = Field(min_length=1, max_length=4000)
+    actor: str = Field(min_length=1, max_length=256)
+    task_id: str | None = Field(default=None, min_length=36, max_length=36)
+    evidence_record_ids: list[str] = Field(default_factory=list, max_length=100)
+
+    @field_validator("evidence_record_ids")
+    @classmethod
+    def validate_unique_evidence_ids(cls, value: list[str]) -> list[str]:
+        normalized = [item.strip() for item in value]
+        if any(not item for item in normalized) or len(set(normalized)) != len(normalized):
+            raise ValueError("PoC execution evidence IDs must be non-empty and unique.")
+        return normalized
 
 
 class PoCRevisionCreateRequest(BaseModel):

@@ -37,6 +37,8 @@ from vre.api.schemas import (
     KubernetesAssessmentAnalysisRequest,
     KubernetesInventoryImportRequest,
     PoCCreateRequest,
+    PoCExecutionResultRequest,
+    PoCExecutionStartRequest,
     PoCRevisionCreateRequest,
     ProjectCreateRequest,
     ProjectStatusUpdate,
@@ -89,9 +91,14 @@ from vre.poc_engine import (
     add_poc_revision,
     create_poc,
     get_poc,
+    get_poc_execution_attempt,
+    list_poc_execution_attempts,
+    list_poc_execution_events,
     list_poc_revisions,
     list_poc_validations,
     list_pocs,
+    record_poc_execution_result,
+    start_poc_execution_attempt,
     validate_poc,
 )
 from vre.research import research_components, research_cves, research_services
@@ -2672,6 +2679,9 @@ def get_poc_endpoint(poc_id: str) -> dict[str, object]:
         "validations": [
             item.model_dump(mode="json") for item in list_poc_validations(poc_id)
         ],
+        "execution_attempts": [
+            item.model_dump(mode="json") for item in list_poc_execution_attempts(poc_id)
+        ],
     }
 
 
@@ -2699,6 +2709,41 @@ def validate_poc_endpoint(
         status = 404 if "not found" in str(exc).lower() else 409
         raise HTTPException(status_code=status, detail=str(exc)) from exc
     return result.model_dump(mode="json")
+
+
+@app.post("/v1/pocs/{poc_id}/execution-attempts")
+def start_poc_execution_attempt_endpoint(
+    poc_id: str, request: PoCExecutionStartRequest
+) -> dict[str, object]:
+    """Start an explicitly acknowledged attempt against a validated PoC revision."""
+    try:
+        attempt = start_poc_execution_attempt(poc_id, **request.model_dump())
+    except ValueError as exc:
+        status = 404 if str(exc) in {"PoC not found.", "PoC revision not found."} else 409
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
+    return {
+        "attempt": attempt.model_dump(mode="json"),
+        "source_execution_performed": False,
+        "operator_execution_required": True,
+    }
+
+
+@app.post("/v1/pocs/{poc_id}/execution-attempts/{attempt_id}/result")
+def record_poc_execution_result_endpoint(
+    poc_id: str, attempt_id: str, request: PoCExecutionResultRequest
+) -> dict[str, object]:
+    """Record an externally performed result and exact evidence references."""
+    attempt = get_poc_execution_attempt(attempt_id)
+    if attempt is None or attempt.poc_id != poc_id:
+        raise HTTPException(status_code=404, detail="PoC execution attempt not found")
+    try:
+        result = record_poc_execution_result(attempt_id, **request.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {
+        "attempt": result.model_dump(mode="json"),
+        "events": list_poc_execution_events(attempt_id),
+    }
 
 
 @app.get("/v1/tools/capabilities")
