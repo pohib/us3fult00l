@@ -12,8 +12,8 @@ from vre.core.poc import (
     PoCExecutionAttemptRecord,
     PoCOrigin,
     PoCRecord,
-    PoCType,
     PoCRevisionRecord,
+    PoCType,
     PoCValidationRecord,
     source_sha256,
     validate_poc_source,
@@ -355,7 +355,8 @@ def create_poc(
             """,
             (
                 record.poc_id, record.title, record.purpose, record.origin,
-                record.poc_type, record.language, record.runtime, record.engagement_id, record.finding_id,
+                record.poc_type, record.language, record.runtime,
+                record.engagement_id, record.finding_id,
                 json.dumps(record.cve_ids), json.dumps(record.cwe_ids),
                 record.current_revision, record.created_by, now.isoformat(), now.isoformat(),
             ),
@@ -756,7 +757,9 @@ def record_poc_execution_result(
             if task is None or task["engagement_id"] != attempt["engagement_id"]:
                 raise ValueError("PoC execution Task must belong to the same Engagement.")
             if task["status"] not in {"succeeded", "failed", "blocked", "cancelled"}:
-                raise ValueError("PoC execution Task must be in a terminal state before result recording.")
+                raise ValueError(
+                    "PoC execution Task must be in a terminal state before result recording."
+                )
         if attempt["task_id"] and selected_task_id != attempt["task_id"]:
             raise ValueError("PoC execution attempt is already bound to another Task.")
         for evidence_id in evidence_ids:
