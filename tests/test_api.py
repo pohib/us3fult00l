@@ -5938,8 +5938,8 @@ def test_interrupted_core_operation_dag_batch_remains_unclaimable(
     monkeypatch,
 ) -> None:
     from vre.core.scope import ScopeAction
+    from vre.storage import add_task_dependencies as persist_task_dependencies
     from vre.storage import (
-        add_task_dependencies as persist_task_dependencies,
         claim_next_task,
         create_engagement,
         create_project,
