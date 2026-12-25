@@ -241,6 +241,7 @@ def test_cli_poc_start_creates_attempt_without_executing_source(monkeypatch, cap
 
 def test_cli_poc_result_records_operator_reported_outcome(monkeypatch, capsys):
     from types import SimpleNamespace
+
     from vre import poc_engine
     from vre.main import run
 
