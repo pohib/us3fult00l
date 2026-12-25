@@ -60,11 +60,14 @@ def test_context_service_persists_stage_and_preserves_it_for_same_engagement(tmp
         "engagement-2": other_engagement,
     }
     store = WorkspaceContextStore(tmp_path / "workspace-context.json")
+    stage_updates: list[tuple[str, str | None]] = []
     service = WorkspaceContextService(
         store=store,
         get_project=projects.get,
         get_engagement=engagements.get,
-        set_engagement_active_stage=lambda _engagement_id, _stage_id: None,
+        set_engagement_active_stage=lambda engagement_id, stage_id: (
+            stage_updates.append((engagement_id, stage_id))
+        ),
     )
 
     service.select("project-1", "engagement-1")
@@ -77,6 +80,7 @@ def test_context_service_persists_stage_and_preserves_it_for_same_engagement(tmp
     left = service.select_stage(None)
     assert left.context == WorkspaceContext("project-1", "engagement-1")
     assert store.load() == WorkspaceContext("project-1", "engagement-1")
+    assert stage_updates[-1] == ("engagement-1", None)
     assert service.restore().context.stage_id is None
 
     selected = service.select_stage("vulnerability_research")
