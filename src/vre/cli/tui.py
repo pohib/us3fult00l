@@ -2108,6 +2108,7 @@ class OperatorWorkspaceApp(App[None]):
         from vre.storage import (
             add_asset_observation,
             add_asset_relationship,
+            add_task_dependencies,
             append_evidence_record,
             count_engagement_attack_path_claims,
             count_engagement_reports,
@@ -2125,14 +2126,13 @@ class OperatorWorkspaceApp(App[None]):
             get_engagement_report_source,
             get_engagement_sbom_document,
             get_engagement_timeline,
+            get_engagement_task_dependency_graph,
             get_kubernetes_assessment_analysis,
             get_report,
             get_scope_policy,
             get_task,
             get_task_artifact,
             get_task_queue_overview,
-            get_engagement_task_dependency_graph,
-            add_task_dependencies,
             list_task_dependencies,
             import_docker_image_inventory,
             import_docker_inventory,
@@ -2162,6 +2162,7 @@ class OperatorWorkspaceApp(App[None]):
             list_scope_decisions,
             list_scope_policy_history,
             list_task_artifacts,
+            list_task_dependencies,
             list_task_events,
             list_tasks,
             record_scope_decision,
@@ -8154,6 +8155,7 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#tasks-artifact-select", Select).set_options([])
             self.query_one("#tasks-artifact-export-button", Button).disabled = True
             self.query_one("#tasks-apply", Button).disabled = True
+            self.query_one("#tasks-dependencies-add", Button).disabled = True
             self.query_one("#tasks-worker-run-once", Button).disabled = True
             return
         try:

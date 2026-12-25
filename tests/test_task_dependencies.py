@@ -151,9 +151,10 @@ def test_task_dependency_graph_is_engagement_isolated_and_bounded() -> None:
     first = _engagement("Dependency graph first")
     second = _engagement("Dependency graph second")
     first_task = _task(first.engagement_id, "graph-first-task")
-    _task(second.engagement_id, "graph-second-task")
+    second_task = _task(second.engagement_id, "graph-second-task")
     graph = get_engagement_task_dependency_graph(first.engagement_id)
     assert [item["task_id"] for item in graph["nodes"]] == [first_task.task_id]
     with pytest.raises(ValueError, match="between 1 and 5000"):
         get_engagement_task_dependency_graph(first.engagement_id, limit=0)
     transition_task_record(first_task.task_id, TaskAction.CANCEL, actor="test-cleanup")
+    transition_task_record(second_task.task_id, TaskAction.CANCEL, actor="test-cleanup")
