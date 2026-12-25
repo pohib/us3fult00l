@@ -256,7 +256,10 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
                 evidence_record_ids=[invalid_evidence.record_id],
             )
     attempts = list_poc_execution_attempts(poc.poc_id)
-    assert next(item for item in attempts if item.attempt_id == second_attempt.attempt_id).status == "running"
+    second_attempt_record = next(
+        item for item in attempts if item.attempt_id == second_attempt.attempt_id
+    )
+    assert second_attempt_record.status == "running"
     assert next(item for item in attempts if item.attempt_id == attempt.attempt_id) == completed
     events = list_poc_execution_events(attempt.attempt_id)
     assert [item["event_type"] for item in events] == [
