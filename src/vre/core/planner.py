@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import ipaddress
+import json
 from urllib.parse import urlsplit
 
 from vre.core.operations import (
@@ -637,4 +638,168 @@ def build_engagement_follow_up_plan(
             "lifecycle state is changed. Evidence gaps remain unconfirmed and do not "
             "create findings or Attack Graph edges."
         ),
+    }
+
+
+
+def build_core_operation_plan_dag(
+    *,
+    engagement_id: str,
+    stored_plans: list[dict[str, object]],
+    provider_choices: dict[str, str] | None = None,
+) -> dict[str, object]:
+    """Build a verified, deterministic dependency DAG from immutable Core plans.
+
+    A provider choice is keyed as <consumer_operation_id>:<evidence_key>.
+    This is required when multiple selected plans can produce the same evidence;
+    the planner never silently turns alternative providers into AND-dependencies.
+    The result is a planning artifact only and does not create or dispatch Tasks.
+    """
+    from vre.core.operations import list_core_operations
+
+    if not isinstance(engagement_id, str) or not engagement_id.strip():
+        raise ValueError("Operation DAG requires an engagement ID.")
+    if not isinstance(stored_plans, list) or not 1 <= len(stored_plans) <= 100:
+        raise ValueError("Operation DAG requires between 1 and 100 stored plans.")
+    choices = provider_choices or {}
+    if not isinstance(choices, dict):
+        raise ValueError("Operation DAG provider choices must be an object.")
+
+    operation_index = {
+        str(item["operation_id"]): item for item in list_core_operations()
+    }
+    nodes: dict[str, dict[str, object]] = {}
+    operation_to_plan: dict[str, str] = {}
+    for stored in stored_plans:
+        if not isinstance(stored, dict):
+            raise ValueError("Every stored operation plan must be an object.")
+        if str(stored.get("engagement_id") or "") != engagement_id:
+            raise ValueError("All operation plans must belong to the same engagement.")
+        plan_id = stored.get("plan_id")
+        operation_id = stored.get("operation_id")
+        plan = stored.get("plan")
+        digest = stored.get("plan_sha256")
+        if not isinstance(plan_id, str) or not plan_id.strip():
+            raise ValueError("Every stored operation plan requires an immutable plan ID.")
+        if not isinstance(operation_id, str) or operation_id not in operation_index:
+            raise ValueError(f"Unknown Core operation in DAG: {operation_id!r}.")
+        if operation_id in operation_to_plan:
+            raise ValueError(f"Only one plan per operation is allowed: {operation_id}.")
+        if not isinstance(plan, dict):
+            raise ValueError(f"Stored plan {plan_id} has no plan payload.")
+        payload = json.dumps(
+            plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        actual_digest = hashlib.sha256(payload).hexdigest()
+        if not isinstance(digest, str) or digest != actual_digest:
+            raise ValueError(f"Stored operation plan failed SHA-256 integrity: {plan_id}.")
+        if (
+            plan.get("engagement_id") != engagement_id
+            or plan.get("selected_operation") != operation_id
+            or not isinstance(plan.get("missing_prerequisites", []), list)
+        ):
+            raise ValueError(f"Stored operation plan metadata is inconsistent: {plan_id}.")
+        operation_to_plan[operation_id] = plan_id
+        nodes[operation_id] = {
+            "plan_id": plan_id,
+            "operation_id": operation_id,
+            "plan_sha256": actual_digest,
+            "status": str(plan.get("status") or "unknown"),
+            "dependencies": [],
+            "unresolved_provider_choices": [],
+            "external_prerequisites": [],
+        }
+
+    edges: list[dict[str, str]] = []
+    for operation_id, node in nodes.items():
+        operation = operation_index[operation_id]
+        for requirement in operation.get("prerequisites", []):
+            if requirement.get("kind") != "evidence":
+                continue
+            provider_ids = [
+                str(value) for value in requirement.get("providers", [])
+                if str(value) in nodes
+            ]
+            if not provider_ids:
+                node["external_prerequisites"].append(str(requirement["key"]))
+                continue
+            choice_key = f"{operation_id}:{requirement['key']}"
+            selected = choices.get(choice_key)
+            if selected is None and len(provider_ids) == 1:
+                selected = provider_ids[0]
+            if selected is None:
+                node["unresolved_provider_choices"].append({
+                    "evidence_key": str(requirement["key"]),
+                    "provider_options": sorted(provider_ids),
+                    "choice_key": choice_key,
+                })
+                continue
+            if selected not in provider_ids:
+                raise ValueError(
+                    f"Invalid provider choice for {choice_key}: {selected!r}."
+                )
+            provider = operation_index[selected]
+            if requirement["key"] not in provider.get("expected_evidence", []):
+                raise ValueError(
+                    f"Selected provider {selected} does not produce {requirement['key']}."
+                )
+            edges.append({
+                "depends_on_operation_id": selected,
+                "operation_id": operation_id,
+                "evidence_key": str(requirement["key"]),
+            })
+            node["dependencies"].append(selected)
+
+    indegree = {operation_id: 0 for operation_id in nodes}
+    outgoing: dict[str, list[str]] = {operation_id: [] for operation_id in nodes}
+    for edge in edges:
+        provider = edge["depends_on_operation_id"]
+        consumer = edge["operation_id"]
+        if provider == consumer:
+            raise ValueError("Operation plan DAG cannot contain self-dependencies.")
+        indegree[consumer] += 1
+        outgoing[provider].append(consumer)
+    ready = sorted(key for key, value in indegree.items() if value == 0)
+    ordered: list[str] = []
+    while ready:
+        current = ready.pop(0)
+        ordered.append(current)
+        for consumer in sorted(outgoing[current]):
+            indegree[consumer] -= 1
+            if indegree[consumer] == 0:
+                ready.append(consumer)
+                ready.sort()
+    if len(ordered) != len(nodes):
+        raise ValueError("Selected Core operation plans contain a dependency cycle.")
+
+    for node in nodes.values():
+        node["dependencies"] = sorted(set(node["dependencies"]))
+        node["external_prerequisites"] = sorted(set(node["external_prerequisites"]))
+        node["unresolved_provider_choices"] = sorted(
+            node["unresolved_provider_choices"], key=lambda item: item["evidence_key"]
+        )
+    return {
+        "engagement_id": engagement_id,
+        "nodes": [nodes[key] for key in sorted(nodes)],
+        "edges": sorted(
+            edges,
+            key=lambda item: (
+                item["operation_id"], item["evidence_key"],
+                item["depends_on_operation_id"],
+            ),
+        ),
+        "topological_order": ordered,
+        "summary": {
+            "plan_count": len(nodes),
+            "dependency_count": len(edges),
+            "external_prerequisite_count": sum(
+                len(node["external_prerequisites"]) for node in nodes.values()
+            ),
+            "unresolved_provider_choice_count": sum(
+                len(node["unresolved_provider_choices"]) for node in nodes.values()
+            ),
+            "cycle_free": True,
+            "task_creation_performed": False,
+            "execution_performed": False,
+        },
     }

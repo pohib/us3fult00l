@@ -925,3 +925,85 @@ def test_cwe_follow_up_uses_domain_specific_evidence_workflows(
         item["automatic_task_creation"] is False
         for item in candidates.values()
     )
+
+
+
+def _stored_operation_plan(plan_id, operation_id, *, missing=None):
+    import hashlib
+    import json
+
+    plan = {
+        "engagement_id": "engagement-dag",
+        "selected_operation": operation_id,
+        "entry_point": "source_repository",
+        "status": "needs_prerequisites" if missing else "ready_for_analysis",
+        "missing_prerequisites": missing or [],
+    }
+    digest = hashlib.sha256(
+        json.dumps(plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        .encode("utf-8")
+    ).hexdigest()
+    return {
+        "engagement_id": "engagement-dag",
+        "plan_id": plan_id,
+        "operation_id": operation_id,
+        "plan": plan,
+        "plan_sha256": digest,
+    }
+
+
+def test_operation_plan_dag_links_selected_evidence_provider_in_topological_order():
+    from vre.core.planner import build_core_operation_plan_dag
+
+    provider = _stored_operation_plan("plan-sbom", "source.sbom_import")
+    consumer = _stored_operation_plan(
+        "plan-review",
+        "source.dependency_review",
+        missing=[{"kind": "evidence", "key": "source.components"}],
+    )
+    dag = build_core_operation_plan_dag(
+        engagement_id="engagement-dag", stored_plans=[consumer, provider]
+    )
+
+    assert dag["topological_order"] == [
+        "source.sbom_import", "source.dependency_review"
+    ]
+    assert dag["edges"] == [{
+        "depends_on_operation_id": "source.sbom_import",
+        "operation_id": "source.dependency_review",
+        "evidence_key": "source.components",
+    }]
+    assert dag["summary"]["task_creation_performed"] is False
+
+
+def test_operation_plan_dag_keeps_unselected_provider_as_external_prerequisite():
+    from vre.core.planner import build_core_operation_plan_dag
+
+    consumer = _stored_operation_plan(
+        "plan-review",
+        "source.dependency_review",
+        missing=[{"kind": "evidence", "key": "source.components"}],
+    )
+    dag = build_core_operation_plan_dag(
+        engagement_id="engagement-dag", stored_plans=[consumer]
+    )
+
+    assert dag["edges"] == []
+    assert dag["nodes"][0]["external_prerequisites"] == ["source.components"]
+
+
+def test_operation_plan_dag_rejects_tampered_and_cross_engagement_plans():
+    from vre.core.planner import build_core_operation_plan_dag
+
+    valid = _stored_operation_plan("plan-sbom", "source.sbom_import")
+    tampered = {**valid, "plan": {**valid["plan"], "status": "tampered"}}
+    with pytest.raises(ValueError, match="SHA-256"):
+        build_core_operation_plan_dag(
+            engagement_id="engagement-dag", stored_plans=[tampered]
+        )
+
+    foreign = {**valid, "engagement_id": "another-engagement"}
+    with pytest.raises(ValueError, match="same engagement"):
+        build_core_operation_plan_dag(
+            engagement_id="engagement-dag", stored_plans=[foreign]
+        )
