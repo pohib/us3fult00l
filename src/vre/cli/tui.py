@@ -8493,7 +8493,7 @@ class OperatorWorkspaceApp(App[None]):
             return
         import re
 
-        prerequisite_ids = [item for item in re.split(r"[,\\s]+", raw_ids) if item]
+        prerequisite_ids = [item for item in re.split(r"[,\s]+", raw_ids) if item]
         if not 1 <= len(prerequisite_ids) <= 100:
             self._set_notice(self._tr("Specify between 1 and 100 prerequisite Task IDs."))
             return
