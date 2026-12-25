@@ -37,6 +37,7 @@ from vre.api.schemas import (
     FindingStatusUpdate,
     KubernetesAssessmentAnalysisRequest,
     KubernetesInventoryImportRequest,
+    PoCContextRequest,
     PoCCreateRequest,
     PoCExecutionResultRequest,
     PoCExecutionStartRequest,
@@ -99,6 +100,7 @@ from vre.poc_engine import (
     list_poc_validations,
     list_pocs,
     record_poc_execution_result,
+    resolve_poc_context,
     start_poc_execution_attempt,
     validate_poc,
 )
@@ -2641,6 +2643,15 @@ def task_events_endpoint(task_id: str, limit: int = 200) -> dict[str, object]:
         ]
     }
 
+
+
+@app.post("/v1/pocs/context")
+def resolve_poc_context_endpoint(request: PoCContextRequest) -> dict[str, object]:
+    """Resolve CVE/CWE independently and describe evidence needed for generation."""
+    try:
+        return resolve_poc_context(**request.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.post("/v1/pocs/generate/diagnostic")

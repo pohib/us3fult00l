@@ -451,3 +451,28 @@ def test_poc_context_rejects_malformed_operator_identifiers() -> None:
         resolve_poc_context(cve_ids=["CVE-not-valid"])
     with pytest.raises(ValueError, match="Invalid CWE"):
         resolve_poc_context(cwe_ids=["CWE-abc"])
+
+
+def test_poc_generation_guidance_keeps_cve_and_cwe_tracks_independent() -> None:
+    from vre.poc_engine import build_poc_generation_guidance
+
+    guidance = build_poc_generation_guidance(
+        finding=None,
+        cve_ids=["CVE-2026-1234"],
+        cve_candidates=[],
+        cwe_ids=["CWE-639"],
+        active_hypotheses=[],
+        evidence_refs=[],
+        unresolved_cves=["CVE-2026-1234"],
+        unresolved_cwes=["CWE-639"],
+    )
+    assert guidance["status"] == "insufficient_context"
+    assert [item["track"] for item in guidance["tracks"]] == ["cve", "cwe"]
+    assert guidance["generation_capabilities"]["generic_diagnostic_templates"] is True
+    assert guidance["generation_capabilities"]["vulnerability_specific_diagnostic"] is False
+    assert guidance["generation_capabilities"]["exploit_generation"] is False
+    required = guidance["required_evidence_review"]
+    assert any("test principals" in item for item in required)
+    assert any("object ownership" in item for item in required)
+    assert any("exact product/version/build" in item for item in required)
+    assert len(guidance["non_inferred_facts"]) == 3

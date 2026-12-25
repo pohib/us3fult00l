@@ -32,6 +32,14 @@ class FindingStatusUpdate(BaseModel):
     status: FindingStatus
     actor: str = Field(default="operator", min_length=1, max_length=256)
     note: str | None = Field(default=None, max_length=2000)
+class PoCContextRequest(BaseModel):
+    """Resolve independent CVE/CWE context and generation evidence requirements."""
+
+    engagement_id: str | None = Field(default=None, min_length=36, max_length=36)
+    finding_id: str | None = Field(default=None, min_length=24, max_length=24)
+    cve_ids: list[str] = Field(default_factory=list, max_length=100)
+    cwe_ids: list[str] = Field(default_factory=list, max_length=100)
+
 
 class DiagnosticPoCGenerateRequest(BaseModel):
     """Generate a deterministic, non-executing HTTP diagnostic PoC."""

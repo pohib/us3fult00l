@@ -52,6 +52,100 @@ def _normalize_identifiers(
     return [value for value in normalized if value not in invalid]
 
 
+def build_poc_generation_guidance(
+    *,
+    finding: dict[str, object] | None,
+    cve_ids: list[str],
+    cve_candidates: list[dict[str, object]],
+    cwe_ids: list[str],
+    active_hypotheses: list[dict[str, object]],
+    evidence_refs: list[str],
+    unresolved_cves: list[str],
+    unresolved_cwes: list[str],
+) -> dict[str, object]:
+    """Describe generation context and evidence gaps without inventing target facts."""
+    access_control = {
+        "CWE-284", "CWE-285", "CWE-639", "CWE-862", "CWE-863", "CWE-269",
+    }
+    cwe_requirements: dict[str, list[str]] = {
+        "CWE-79": [
+            "Identify the controllable input source, output sink and encoding context.",
+        ],
+        "CWE-89": [
+            "Identify the input parameter, query sink and database engine/version.",
+        ],
+    }
+    required_evidence = [
+        "Confirm the affected component and exact product/version/build.",
+        "Confirm the target platform, architecture and runtime.",
+        "Attach a reproducible request/response, scanner artifact or source-level evidence.",
+        "Record preconditions and a repeatable reproduction sequence.",
+        "Define expected secure behavior and the observed behavior to compare.",
+    ]
+    if finding is None:
+        required_evidence.insert(
+            0, "Select an Engagement Finding or provide concrete, attributable test evidence."
+        )
+    for cwe_id in cwe_ids:
+        if cwe_id in access_control:
+            required_evidence.extend([
+                "For authorization weaknesses, identify test principals and their roles.",
+                "Describe object ownership, object identifiers and the expected access policy.",
+                "Record the relevant trust boundary and the action being authorized.",
+            ])
+        required_evidence.extend(cwe_requirements.get(cwe_id, []))
+
+    tracks = []
+    if cve_ids:
+        tracks.append({
+            "track": "cve",
+            "identifiers": cve_ids,
+            "resolved_candidates": [item.get("cve_id") for item in cve_candidates],
+            "unresolved_identifiers": unresolved_cves,
+        })
+    if cwe_ids:
+        tracks.append({
+            "track": "cwe",
+            "identifiers": cwe_ids,
+            "active_hypothesis_count": len(active_hypotheses),
+            "unresolved_identifiers": unresolved_cwes,
+        })
+    if not tracks:
+        tracks.append({
+            "track": "finding_only",
+            "identifiers": [],
+            "resolved_candidates": [],
+            "unresolved_identifiers": [],
+        })
+    has_research_context = bool(cve_candidates or active_hypotheses)
+    return {
+        "schema_version": 1,
+        "status": (
+            "context_available_review_required"
+            if has_research_context else "insufficient_context"
+        ),
+        "finding_bound": finding is not None,
+        "evidence_reference_count": len(evidence_refs),
+        "tracks": tracks,
+        "required_evidence_review": list(dict.fromkeys(required_evidence)),
+        "unresolved_context": {
+            "cve_ids": unresolved_cves,
+            "cwe_ids": unresolved_cwes,
+        },
+        "generation_capabilities": {
+            "generic_diagnostic_templates": True,
+            "vulnerability_specific_diagnostic": has_research_context and finding is not None,
+            "exploit_generation": False,
+        },
+        "non_inferred_facts": [
+            "A CWE identifier never implies a CVE identifier, or vice versa.",
+            "Product versions, platform, prerequisites and exploitability are never guessed.",
+            "A public reference or static check is not proof of vulnerability or exploitability.",
+        ],
+        "evidence_refs": evidence_refs,
+    }
+
+
 def resolve_poc_context(
     *,
     engagement_id: str | None = None,
@@ -243,6 +337,18 @@ def resolve_poc_context(
         "relationship": (
             "CVE and CWE context are independently sourced. No CVE is inferred from a CWE, "
             "and no CWE is inferred from a CVE."
+        ),
+        "generation_guidance": build_poc_generation_guidance(
+            finding=finding_context,
+            cve_ids=cve_values,
+            cve_candidates=cve_candidates,
+            cwe_ids=cwe_values,
+            active_hypotheses=[
+                item.model_dump(mode="json") for item in active_hypotheses
+            ],
+            evidence_refs=sorted(evidence_refs),
+            unresolved_cves=unresolved_cves,
+            unresolved_cwes=unresolved_cwes,
         ),
         "source_code_retrieved": False,
         "source_code_executed": False,

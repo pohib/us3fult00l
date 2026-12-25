@@ -241,3 +241,22 @@ def test_api_rejects_invalid_generated_diagnostic_contract_parameters() -> None:
         },
     )
     assert response.status_code == 409
+
+
+def test_poc_context_api_returns_independent_generation_evidence_requirements() -> None:
+    response = client.post(
+        "/v1/pocs/context",
+        json={
+            "cve_ids": ["CVE-2026-1234"],
+            "cwe_ids": ["CWE-639"],
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    guidance = payload["generation_guidance"]
+    assert guidance["status"] == "insufficient_context"
+    assert [item["track"] for item in guidance["tracks"]] == ["cve", "cwe"]
+    assert guidance["generation_capabilities"]["generic_diagnostic_templates"] is True
+    assert guidance["generation_capabilities"]["exploit_generation"] is False
+    assert "CVE-2026-1234" in guidance["unresolved_context"]["cve_ids"]
+    assert "CWE-639" in guidance["unresolved_context"]["cwe_ids"]
