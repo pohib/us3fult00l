@@ -27,7 +27,10 @@ def test_poc_api_creates_revision_and_persists_non_executing_validation() -> Non
     validation = client.post(f"/v1/pocs/{poc_id}/validate")
     assert validation.status_code == 200
     assert validation.json()["status"] == "warning"
-    assert any(check["check_id"] == "python_syntax" and check["status"] == "passed" for check in validation.json()["checks"])
+    assert any(
+        check["check_id"] == "python_syntax" and check["status"] == "passed"
+        for check in validation.json()["checks"]
+    )
 
     details = client.get(f"/v1/pocs/{poc_id}")
     assert details.status_code == 200

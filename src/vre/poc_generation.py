@@ -135,7 +135,9 @@ if __name__ == "__main__":
         "objective": {
             "http_status": "Check whether the target returns the selected HTTP status.",
             "http_header": "Check whether the selected response header has the expected value.",
-            "http_body_marker": "Check whether a bounded response body contains the selected marker.",
+            "http_body_marker": (
+                "Check whether a bounded response body contains the selected marker."
+            ),
         }[template],
         "success_criteria": ["The generated check reports signal=matched."],
         "failure_criteria": ["The generated check reports signal=not_matched or signal=error."],
