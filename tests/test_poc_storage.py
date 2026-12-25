@@ -218,6 +218,44 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
     )
     assert completed.status == "succeeded"
     assert completed.evidence_record_ids == [evidence.record_id]
+
+    unrelated_evidence = append_evidence_record(
+        engagement.engagement_id,
+        subject_kind="asset",
+        subject_id=asset.asset_id,
+        evidence_kind="observation",
+        outcome="observed",
+        source="operator_note",
+        actor="poc-operator",
+        context={"attempt_id": attempt.attempt_id},
+    )
+    other_attempt_evidence = append_evidence_record(
+        engagement.engagement_id,
+        subject_kind="asset",
+        subject_id=asset.asset_id,
+        evidence_kind="observation",
+        outcome="observed",
+        source="poc_execution",
+        actor="poc-operator",
+        context={"attempt_id": "00000000-0000-0000-0000-000000000000"},
+    )
+    second_attempt = start_poc_execution_attempt(
+        poc.poc_id,
+        actor="poc-operator",
+        idempotency_key="poc-exec-second-attempt",
+        risk_acknowledged=True,
+        acknowledgement_reason="Separate operator-approved diagnostic run.",
+    )
+    for invalid_evidence in (unrelated_evidence, other_attempt_evidence):
+        with pytest.raises(ValueError, match="Evidence must identify this attempt"):
+            record_poc_execution_result(
+                second_attempt.attempt_id,
+                outcome="inconclusive",
+                summary="Evidence provenance must be checked before linking.",
+                actor="poc-operator",
+                evidence_record_ids=[invalid_evidence.record_id],
+            )
+    assert list_poc_execution_attempts(poc.poc_id)[-1].status == "running"
     assert list_poc_execution_attempts(poc.poc_id)[0] == completed
     events = list_poc_execution_events(attempt.attempt_id)
     assert [item["event_type"] for item in events] == [

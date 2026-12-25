@@ -764,7 +764,7 @@ def record_poc_execution_result(
             raise ValueError("PoC execution attempt is already bound to another Task.")
         for evidence_id in evidence_ids:
             evidence = connection.execute(
-                "SELECT task_id FROM evidence_records "
+                "SELECT source, context_json, task_id FROM evidence_records "
                 "WHERE engagement_id = ? AND record_id = ?",
                 (attempt["engagement_id"], evidence_id),
             ).fetchone()
@@ -772,9 +772,23 @@ def record_poc_execution_result(
                 raise ValueError(
                     f"Evidence record is missing from this Engagement: {evidence_id}"
                 )
+            evidence_context = _json_load(evidence["context_json"])
+            if (
+                evidence["source"] != "poc_execution"
+                or not isinstance(evidence_context, dict)
+                or evidence_context.get("attempt_id") != attempt_id
+            ):
+                raise ValueError(
+                    "PoC execution Evidence must identify this attempt in its "
+                    "poc_execution source context."
+                )
             if selected_task_id is not None and evidence["task_id"] != selected_task_id:
                 raise ValueError(
                     "PoC execution evidence must reference the selected execution Task."
+                )
+            if selected_task_id is None and evidence["task_id"] is not None:
+                raise ValueError(
+                    "Task-backed PoC execution Evidence requires the matching Task ID."
                 )
             connection.execute(
                 "INSERT INTO poc_execution_evidence "

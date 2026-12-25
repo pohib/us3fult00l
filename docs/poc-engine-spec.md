@@ -1,6 +1,6 @@
 # PoC Engine specification
 
-**Status (2026-12-23):** PoC identity creation, immutable content-addressed source revisions, append-only revision-bound static validation records, independent CVE/CWE context resolution, generated-PoC contract checks, CLI/API operations, and the TUI workbench are implemented. Public-source retrieval/review and applicability analysis, diagnostic/exploit source generation, dependency/runtime validation, bounded repair, CVSS assessment, and Task/Worker execution/result verification are not yet implemented.
+**Status (2026-12-25):** PoC identity creation, immutable content-addressed source revisions, append-only revision-bound static validation records, independent CVE/CWE context resolution, generated-PoC contract checks, typed diagnostic/exploit/written definitions, acknowledged execution-attempt records, append-only result/event history, attempt-bound Evidence links, API operations, standalone CLI lifecycle commands, and TUI operator controls are implemented. Execution is still operator-performed: the CLI and TUI do not execute PoC source code, and automatic Task/Worker dispatch, sandboxed runtime execution, and runtime result verification remain unimplemented.
 
 ## Purpose
 
@@ -70,7 +70,7 @@ These checks validate that the contract is documented, not that the source follo
 - Source reference: URL, commit/release, retrieval time, license metadata, attribution and original hash.
 - Applicability assessment: target product/version/platform, prerequisites, unsupported conditions, evidence and confidence.
 - Validation run: validator versions, environment, dependencies, syntax/static/runtime results, output references and limitations.
-- Execution attempt: Engagement, target, revision, task, policy decision, impact, operator/mode context, timestamps and result references.
+- Execution attempt: Engagement, target, immutable revision, validation record, optional Task, explicit risk acknowledgement, operator context, timestamps and result references. An attempt can only link Evidence whose source is `poc_execution` and whose context identifies that exact attempt; Task-backed Evidence must match the attempt's selected Task.
 - Result assessment: diagnostic signal, vulnerability confirmation, execution, callback, access, impact, failure or unknown with evidence requirements.
 - Usage guide and repair record: prerequisites, setup, dependencies, parameters, execution, interpretation, limitations, cleanup; diagnosed failure, new revision, validation rerun and bounded repair count.
 
@@ -120,12 +120,12 @@ Each usable revision documents purpose, supported versions, prerequisites, privi
 
 ## Provenance and integration
 
-PoC revisions are immutable and content-addressed. Preserve source URL/commit/license, hashes, generation provider/model/version if used, operator edits, validator versions, execution attempts, task artifacts and report links. Redact secrets.
+PoC revisions are immutable and content-addressed. Preserve source URL/commit/license, hashes, generation provider/model/version if used, operator edits, validator versions, execution attempts, task artifacts and report links. Execution events and Evidence links are append-only. Evidence is not accepted merely because it belongs to the same Engagement: it must carry the exact attempt ID in its `poc_execution` source context. Redact secrets.
 
 Research supplies vulnerability context; Evidence Resolver supplies trusted target evidence; Planner identifies prerequisites; Task Manager/Worker owns execution, policy, cancellation and artifacts; Access Context Manager receives only verified transitions; Reporting consumes provenance and result states. CLI/TUI/GUI/API expose shared Core operations.
 
 ## Current implementation and acceptance
 
-The repository now contains a dedicated initial PoC identity/revision store and non-executing static validation slice. It does not yet provide the complete PoC lifecycle: source retrieval/review, applicability analysis, diagnostic or exploit generation, dependency/runtime validation, bounded repair, CVSS workflow, execution attempts, Task/Worker dispatch, or runtime result verification. The implemented static validator parses Python syntax and flags selected risky patterns; it does not prove safety, applicability, or exploitability.
+The repository contains a typed PoC identity/revision store, non-executing static validation, revision-bound validation records, acknowledged execution-attempt records, append-only result/event history, and attempt-bound Evidence linkage. The standalone CLI exposes `poc start` and `poc result`; the TUI provides equivalent operator controls and attempt history. These controls record operator-reported outcomes and never execute source code. Source retrieval/review, applicability analysis, diagnostic or exploit generation, dependency/runtime validation, bounded repair, CVSS workflow, automatic Task/Worker dispatch, sandboxed runtime execution, and runtime result verification remain future work. The static validator parses supported source syntax and flags selected risky patterns; it does not prove safety, applicability, or exploitability.
 
 Acceptance requires immutable revisions, provenance/license handling, CVE/CWE separation, direct exploit-generation requests, CIA warning acknowledgement, bounded repair, result-state separation, policy revalidation, secret redaction and report lineage.
