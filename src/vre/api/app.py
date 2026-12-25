@@ -1610,6 +1610,10 @@ def engagement_operation_plan_dag_handoff_endpoint(
                 "task_id": task_id,
                 "status": current.status.value,
             })
+        dag["summary"]["task_creation_performed"] = True
+        dag["summary"]["execution_performed"] = False
+        dag["summary"]["batch_handoff_performed"] = True
+        dag["summary"]["published_task_count"] = len(published)
         return {
             "engagement_id": engagement_id,
             "dag": dag,
@@ -2673,6 +2677,7 @@ def get_poc_endpoint(poc_id: str) -> dict[str, object]:
     record = get_poc(poc_id)
     if record is None:
         raise HTTPException(status_code=404, detail="PoC not found")
+    execution_attempts = list_poc_execution_attempts(poc_id)
     return {
         "poc": record.model_dump(mode="json"),
         "revisions": [item.model_dump(mode="json") for item in list_poc_revisions(poc_id)],
@@ -2680,7 +2685,14 @@ def get_poc_endpoint(poc_id: str) -> dict[str, object]:
             item.model_dump(mode="json") for item in list_poc_validations(poc_id)
         ],
         "execution_attempts": [
-            item.model_dump(mode="json") for item in list_poc_execution_attempts(poc_id)
+            item.model_dump(mode="json") for item in execution_attempts
+        ],
+        "execution_history": [
+            {
+                "attempt": item.model_dump(mode="json"),
+                "events": list_poc_execution_events(item.attempt_id),
+            }
+            for item in execution_attempts
         ],
     }
 

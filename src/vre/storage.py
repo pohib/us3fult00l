@@ -4670,6 +4670,12 @@ def _record_dependency_prerequisite_change(
         ).fetchone()
         unsatisfied = int(readiness["unsatisfied"] or 0)
         total = int(readiness["total"] or 0)
+        terminal_failures = int(readiness["terminal_failures"] or 0)
+        dependency_readiness = (
+            "ready" if unsatisfied == 0
+            else "blocked" if terminal_failures > 0
+            else "waiting"
+        )
         connection.execute(
             "INSERT INTO task_events ("
             "task_id, event_type, from_status, to_status, actor, payload_json, created_at"
@@ -4686,8 +4692,8 @@ def _record_dependency_prerequisite_change(
                         "prerequisite_status": prerequisite_status,
                         "dependency_count": total,
                         "unsatisfied_prerequisite_count": unsatisfied,
-                        "terminal_failure_count": int(readiness["terminal_failures"] or 0),
-                        "readiness": "ready" if unsatisfied == 0 else "waiting",
+                        "terminal_failure_count": terminal_failures,
+                        "readiness": dependency_readiness,
                     },
                     ensure_ascii=False,
                 ),

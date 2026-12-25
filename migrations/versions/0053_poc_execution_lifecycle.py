@@ -120,6 +120,12 @@ def upgrade() -> None:
         ),
     )
 
+    op.create_index(
+        "ix_poc_execution_events_attempt",
+        "poc_execution_events",
+        ["attempt_id", "event_id"],
+    )
+
     op.create_table(
         "poc_execution_evidence",
         sa.Column("attempt_id", sa.String(36), nullable=False),
@@ -161,6 +167,7 @@ def downgrade() -> None:
         op.execute(f"DROP TRIGGER IF EXISTS {table}_append_only ON {table}")
     op.execute("DROP FUNCTION IF EXISTS prevent_poc_execution_history_mutation()")
     op.drop_table("poc_execution_evidence")
+    op.drop_index("ix_poc_execution_events_attempt", table_name="poc_execution_events")
     op.drop_table("poc_execution_events")
     op.drop_index("ix_poc_execution_engagement_status", table_name="poc_execution_attempts")
     op.drop_index("ix_poc_execution_poc_created", table_name="poc_execution_attempts")

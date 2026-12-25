@@ -167,7 +167,7 @@ def validate_poc_source(
             impact_ceiling not in (None, "")
             and (
                 not isinstance(impact_ceiling, str)
-                or impact_ceiling not in {"passive", "low_impact", "active"}
+                or impact_ceiling not in {"passive", "low_impact", "active", "intrusive"}
             )
         ) or (
             timeout_seconds not in (None, "")
@@ -192,7 +192,7 @@ def validate_poc_source(
                 [f"Missing: {', '.join(missing)}"] if missing else []
             ) + (
                 [
-                    "max_impact must be passive, low_impact, or active; "
+                    "max_impact must be passive, low_impact, active, or intrusive; "
                     "timeout_seconds must be 1..300."
                 ]
                 if invalid_bounds else []
