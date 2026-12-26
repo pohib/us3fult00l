@@ -135,7 +135,8 @@ def build_poc_generation_guidance(
         "generation_capabilities": {
             "generic_diagnostic_templates": True,
             "vulnerability_specific_diagnostic": has_research_context and finding is not None,
-            "exploit_generation": False,
+            "exploit_generation": True,
+            "exploit_scaffold_only": True,
         },
         "non_inferred_facts": [
             "A CWE identifier never implies a CVE identifier, or vice versa.",
@@ -1218,4 +1219,87 @@ def generate_diagnostic_pocs_for_finding(
         "execution_performed": False,
         "network_requests_performed": 0,
         "source_code_executed": False,
+    }
+
+
+def generate_exploit_poc_scaffold_for_finding(
+    *,
+    engagement_id: str,
+    finding_id: str,
+    author: str,
+) -> dict[str, object]:
+    """Create an editable exploit-development scaffold linked to a Finding.
+
+    The scaffold does not infer a working exploit from a CVE/CWE, and it performs
+    no target requests or source execution. Operators implement the proof manually
+    in the normal revision editor after confirming the affected product and version.
+    """
+    from vre.poc_generation import build_exploit_poc_scaffold
+
+    context = resolve_poc_context(
+        engagement_id=engagement_id,
+        finding_id=finding_id,
+    )
+    finding = context.get("finding")
+    if not isinstance(finding, dict):
+        raise ValueError("The selected Finding has no resolvable context.")
+    cwe_context = context.get("cwe", {})
+    cve_context = context.get("cve", {})
+    cwe_ids = list(cwe_context.get("ids", [])) if isinstance(cwe_context, dict) else []
+    cve_ids = list(cve_context.get("ids", [])) if isinstance(cve_context, dict) else []
+    generated = build_exploit_poc_scaffold(cve_ids=cve_ids, cwe_ids=cwe_ids)
+    finding_title = str(finding.get("title") or "Finding")
+    title = f"{finding_title[:180]} — exploit development scaffold"
+    purpose = str(generated["validation_contract"]["objective"])
+    finding_context = {
+        "engagement_id": engagement_id,
+        "finding_id": finding_id,
+        "cve_ids": cve_ids,
+        "cwe_ids": cwe_ids,
+        "evidence_refs": list(context.get("evidence_refs", [])),
+        "missing_context": list(context.get("missing_context", [])),
+        "relationship": context.get("relationship"),
+    }
+    record = create_poc(
+        title=title[:256],
+        purpose=purpose,
+        origin="generated_exploit",
+        poc_type="exploit",
+        language="python",
+        source_code=str(generated["source_code"]),
+        author=author,
+        engagement_id=engagement_id,
+        finding_id=finding_id,
+        cve_ids=cve_ids,
+        cwe_ids=cwe_ids,
+        source_reference={
+            "generator": generated["generator"],
+            "generator_version": generated["generator_version"],
+            "template": generated["template"],
+            "parameters": generated["parameters"],
+            "execution_note": generated["execution_note"],
+            "usage_guide": generated["usage_guide"],
+            "validation_contract": generated["validation_contract"],
+            "finding_context": finding_context,
+        },
+    )
+    revision = next(
+        item for item in list_poc_revisions(record.poc_id)
+        if item.revision_number == record.current_revision
+    )
+    return {
+        "engagement_id": engagement_id,
+        "finding": finding,
+        "cve_context": cve_context,
+        "cwe_context": cwe_context,
+        "poc": record.model_dump(mode="json"),
+        "revision": revision.model_dump(mode="json"),
+        "generation": {
+            key: value for key, value in generated.items()
+            if key != "source_code"
+        },
+        "execution_performed": False,
+        "network_requests_performed": 0,
+        "source_code_executed": False,
+        "operator_editable": True,
     }

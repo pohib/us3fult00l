@@ -1188,6 +1188,32 @@ _RU = {
     ),
     "Generate diagnostic PoC": "Сгенерировать диагностический PoC",
     "Generate diagnostics from Finding": "Сгенерировать проверки из Finding",
+    "CWE-79 reflected input diagnostic": "Диагностика отражения ввода (CWE-79)",
+    "CWE-693 browser security header review": "Проверка заголовков безопасности (CWE-693)",
+    "CWE-614/1004 cookie attribute review": "Проверка атрибутов cookie (CWE-614/1004)",
+    "CWE-942 controlled CORS origin review": "Проверка CORS Origin (CWE-942)",
+    "Select an active Engagement before generating from a Finding.": (
+        "Выберите активную кампанию перед генерацией PoC из Finding."
+    ),
+    "Enter the Finding ID to generate diagnostic PoCs.": (
+        "Укажите ID Finding для генерации диагностических PoC."
+    ),
+    "Generated {count} diagnostic PoC(s) from Finding; no network requests "
+    "or source execution performed.": (
+        "Из Finding создано диагностических PoC: {count}; сетевые запросы "
+        "и выполнение не производились."
+    ),
+    "No supported diagnostic template could be generated; review skipped reasons.": (
+        "Не удалось подобрать поддерживаемый шаблон; проверьте причины пропуска."
+    ),
+    "Finding-based PoC generation failed": "Не удалось сгенерировать PoC из Finding",
+    "Generate exploit PoC from Finding": "Сгенерировать exploit PoC из Finding",
+    "Enter a Finding ID to generate an exploit PoC.": (
+        "Укажите ID Finding для генерации exploit PoC."
+    ),
+    "Editable exploit-development scaffold": "Редактируемый PoC для разработки exploit",
+    "Generate exploit PoC from Finding": "Сгенерировать exploit PoC из Finding",
+    "editable source": "исходный код можно менять вручную",
     "HTTP check template": "Шаблон HTTP-проверки",
     "HTTP status": "HTTP-статус",
     "HTTP header": "HTTP-заголовок",
@@ -3088,6 +3114,10 @@ class OperatorWorkspaceApp(App[None]):
                         soft_wrap=True,
                     )
                     yield TextArea(id="poc-source", soft_wrap=True)
+                    yield Input(
+                        placeholder=self._tr("Revision rationale (optional)"),
+                        id="poc-revision-rationale",
+                    )
                     yield Label(self._tr("HTTP check template"), classes="field-label")
                     yield Select(
                         [
@@ -3143,6 +3173,10 @@ class OperatorWorkspaceApp(App[None]):
                         yield Button(
                             self._tr("Generate diagnostics from Finding"),
                             id="poc-generate-from-finding",
+                        )
+                        yield Button(
+                            self._tr("Generate exploit PoC from Finding"),
+                            id="poc-generate-exploit-from-finding",
                         )
                         yield Button(self._tr("Create PoC"), id="poc-create", variant="primary")
                         yield Button(self._tr("Save new revision"), id="poc-revise")
@@ -8046,7 +8080,8 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#timeline-detail", Static).update(
                 f"{self._tr('Showing')} {len(visible_events)} {self._tr('of')} "
                 f"{len(events)} {self._tr('Timeline events')} · "
-                f"{self._tr('Engagement')}: {self.active_engagement.name}"
+                f"{self._tr('Engagement')}: "
+                f"{getattr(self.active_engagement, 'name', engagement_id)}"
             )
         except (OSError, RuntimeError, ValueError, SQLAlchemyError) as exc:
             self._set_notice(f"{self._tr('Could not load timeline')}: {exc}")
@@ -9677,6 +9712,8 @@ class OperatorWorkspaceApp(App[None]):
             self._generate_diagnostic_poc_from_form()
         elif button_id == "poc-generate-from-finding":
             self._generate_diagnostics_from_finding()
+        elif button_id == "poc-generate-exploit-from-finding":
+            self._generate_exploit_scaffold_from_finding()
         elif button_id == "poc-create":
             self._create_poc_from_form()
         elif button_id == "poc-revise":
@@ -13249,6 +13286,7 @@ class OperatorWorkspaceApp(App[None]):
                     "http_cookie_flags": "CWE-614/1004 cookie attribute review",
                     "http_cors_origin": "CWE-942 controlled CORS origin review",
                 }[template]
+                title.value = self._tr(title.value)
             if not purpose.value.strip():
                 purpose.value = str(generated["validation_contract"]["objective"])
             self.query_one("#poc-origin", Select).value = "generated_diagnostic"
@@ -13282,9 +13320,13 @@ class OperatorWorkspaceApp(App[None]):
             engagement_id = self._active_engagement_id()
             finding_id = self.query_one("#poc-finding", Input).value.strip()
             if not engagement_id:
-                raise ValueError("Select an active Engagement before generating from a Finding.")
+                raise ValueError(
+                    self._tr("Select an active Engagement before generating from a Finding.")
+                )
             if not finding_id:
-                raise ValueError("Enter the Finding ID to generate diagnostic PoCs.")
+                raise ValueError(
+                    self._tr("Enter the Finding ID to generate diagnostic PoCs.")
+                )
             result = generate_diagnostic_pocs_for_finding(
                 engagement_id=engagement_id,
                 finding_id=finding_id,
@@ -13334,13 +13376,71 @@ class OperatorWorkspaceApp(App[None]):
                     result, ensure_ascii=False, indent=2
                 )
             self._set_notice(
-                f"Generated {len(generated)} diagnostic PoC(s) from Finding; "
-                "no network requests or source execution performed."
+                self._tr(
+                    "Generated {count} diagnostic PoC(s) from Finding; no network requests "
+                    "or source execution performed."
+                ).format(count=len(generated))
                 if generated
-                else "No supported diagnostic template could be generated; review skipped reasons."
+                else self._tr(
+                    "No supported diagnostic template could be generated; review skipped reasons."
+                )
             )
         except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
-            self._set_notice(f"Finding-based PoC generation failed: {exc}")
+            self._set_notice(f"{self._tr('Finding-based PoC generation failed')}: {exc}")
+
+    def _generate_exploit_scaffold_from_finding(self) -> None:
+        """Create an editable exploit-development scaffold from Finding provenance."""
+        try:
+            from vre.poc_engine import generate_exploit_poc_scaffold_for_finding
+
+            engagement_id = self._active_engagement_id()
+            finding_id = self.query_one("#poc-finding", Input).value.strip()
+            if not engagement_id:
+                raise ValueError(
+                    self._tr("Select an active Engagement before generating from a Finding.")
+                )
+            if not finding_id:
+                raise ValueError(
+                    self._tr("Enter the Finding ID to generate diagnostic PoCs.")
+                )
+            result = generate_exploit_poc_scaffold_for_finding(
+                engagement_id=engagement_id,
+                finding_id=finding_id,
+                author=self.query_one("#poc-author", Input).value.strip() or "operator",
+            )
+            poc = result["poc"]
+            revision = result["revision"]
+            self.selected_poc_id = str(poc["poc_id"])
+            self.query_one("#poc-name", Input).value = str(poc["title"])
+            self.query_one("#poc-purpose", Input).value = str(poc["purpose"])
+            self.query_one("#poc-origin", Select).value = "generated_exploit"
+            self.query_one("#poc-type", Select).value = "exploit"
+            self.query_one("#poc-language", Select).value = "python"
+            self.query_one("#poc-source", TextArea).text = str(revision["source_code"])
+            self.query_one("#poc-cves", Input).value = ", ".join(
+                result["cve_context"].get("ids", [])
+            )
+            self.query_one("#poc-cwes", Input).value = ", ".join(
+                result["cwe_context"].get("ids", [])
+            )
+            self.query_one("#poc-validation-contract", TextArea).text = json.dumps(
+                {
+                    "generation": result["generation"],
+                    "operator_editable": True,
+                    "execution_performed": False,
+                    "network_requests_performed": 0,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+            self._refresh_pocs()
+            self._preview_poc_context()
+            self._set_notice(
+                f"{self._tr('PoC created')}: {poc['title']} · "
+                f"{self._tr('editable source')} · revision {revision['revision_number']}"
+            )
+        except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
+            self._set_notice(f"{self._tr('PoC generation failed')}: {exc}")
 
     def _create_poc_from_form(self) -> None:
         try:

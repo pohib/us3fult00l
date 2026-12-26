@@ -263,7 +263,8 @@ def test_poc_context_api_returns_independent_generation_evidence_requirements() 
     assert guidance["status"] == "insufficient_context"
     assert [item["track"] for item in guidance["tracks"]] == ["cve", "cwe"]
     assert guidance["generation_capabilities"]["generic_diagnostic_templates"] is True
-    assert guidance["generation_capabilities"]["exploit_generation"] is False
+    assert guidance["generation_capabilities"]["exploit_generation"] is True
+    assert guidance["generation_capabilities"]["exploit_scaffold_only"] is True
     assert "CVE-2026-1234" in guidance["unresolved_context"]["cve_ids"]
     assert "CWE-639" in guidance["unresolved_context"]["cwe_ids"]
 
@@ -271,7 +272,7 @@ def test_poc_context_api_returns_independent_generation_evidence_requirements() 
 def test_public_poc_source_inspect_and_import_api(monkeypatch) -> None:
     from vre import poc_sources
 
-    source = b"def check(value):\\n    return value == 200\\n"
+    source = b"def check(value):\n    return value == 200\n"
 
     def fetch(url: str, *, timeout_seconds: int, max_bytes: int) -> bytes:
         assert 1 <= timeout_seconds <= 20
@@ -431,3 +432,69 @@ def test_api_generates_diagnostics_from_finding_cwe_context(monkeypatch) -> None
         "reflection_marker": None,
     }
     assert response.json()["execution_performed"] is False
+
+
+def test_api_creates_editable_exploit_scaffold_from_finding(monkeypatch) -> None:
+    captured = {}
+
+    def generator(**kwargs):
+        captured.update(kwargs)
+        return {
+            "poc": {"poc_id": "poc-exploit", "poc_type": "exploit"},
+            "revision": {"revision_number": 1},
+            "operator_editable": True,
+            "execution_performed": False,
+            "network_requests_performed": 0,
+        }
+
+    monkeypatch.setattr(
+        "vre.api.app.generate_exploit_poc_scaffold_for_finding", generator
+    )
+    response = client.post(
+        "/v1/engagements/engagement-1/findings/finding-1/pocs/generate-exploit-scaffold",
+        json={"author": "api-test"},
+    )
+    assert response.status_code == 200
+    assert captured == {
+        "engagement_id": "engagement-1",
+        "finding_id": "finding-1",
+        "author": "api-test",
+    }
+    assert response.json()["operator_editable"] is True
+
+
+def test_poc_revision_api_accepts_operator_edited_source_and_preserves_history() -> None:
+    created = client.post(
+        "/v1/pocs",
+        json={
+            "title": "Editable diagnostic",
+            "purpose": "Operator edits the source after generation.",
+            "origin": "generated_diagnostic",
+            "poc_type": "diagnostic",
+            "language": "python",
+            "source_code": "def check():\n    return False\n",
+            "author": "api-test",
+        },
+    )
+    assert created.status_code == 200
+    poc_id = created.json()["poc"]["poc_id"]
+    revised = client.post(
+        f"/v1/pocs/{poc_id}/revisions",
+        json={
+            "source_code": "def check():\n    return True\n",
+            "author": "operator",
+            "rationale": "Adjusted the proof condition after manual review.",
+        },
+    )
+    assert revised.status_code == 200
+    assert revised.json()["revision_number"] == 2
+    details = client.get(f"/v1/pocs/{poc_id}")
+    assert details.status_code == 200
+    revisions = details.json()["revisions"]
+    assert {item["revision_number"] for item in revisions} == {1, 2}
+    assert next(item for item in revisions if item["revision_number"] == 1)[
+        "source_code"
+    ].endswith("return False\n")
+    assert next(item for item in revisions if item["revision_number"] == 2)[
+        "source_code"
+    ].endswith("return True\n")

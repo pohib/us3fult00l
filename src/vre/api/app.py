@@ -35,6 +35,7 @@ from vre.api.schemas import (
     EvidenceGapStatusUpdate,
     EvidenceRecordCreateRequest,
     FindingDiagnosticPoCGenerateRequest,
+    FindingExploitPoCGenerateRequest,
     FindingStatusUpdate,
     KubernetesAssessmentAnalysisRequest,
     KubernetesInventoryImportRequest,
@@ -97,6 +98,7 @@ from vre.poc_engine import (
     add_poc_revision,
     create_poc,
     generate_diagnostic_pocs_for_finding,
+    generate_exploit_poc_scaffold_for_finding,
     get_poc,
     get_poc_execution_attempt,
     list_poc_execution_attempts,
@@ -2681,6 +2683,25 @@ def generate_finding_diagnostic_pocs_endpoint(
             timeout_seconds=request.timeout_seconds,
             parameter_name=request.parameter_name,
             reflection_marker=request.reflection_marker,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post(
+    "/v1/engagements/{engagement_id}/findings/{finding_id}/pocs/generate-exploit-scaffold"
+)
+def generate_finding_exploit_poc_scaffold_endpoint(
+    engagement_id: str,
+    finding_id: str,
+    request: FindingExploitPoCGenerateRequest,
+) -> dict[str, object]:
+    """Create an editable exploit-development scaffold without inferring an exploit."""
+    try:
+        return generate_exploit_poc_scaffold_for_finding(
+            engagement_id=engagement_id,
+            finding_id=finding_id,
+            author=request.author,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

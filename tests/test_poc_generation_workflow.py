@@ -30,6 +30,8 @@ def _patch_poc_persistence(monkeypatch, captured: list[dict[str, object]]) -> No
                 "poc_id": poc_id,
                 "title": kwargs["title"],
                 "purpose": kwargs["purpose"],
+                "origin": kwargs["origin"],
+                "poc_type": kwargs["poc_type"],
             },
         )
 
@@ -124,3 +126,37 @@ def test_finding_generation_reports_missing_cwe_context_without_guessing(monkeyp
     assert result["generated"] == []
     assert result["skipped"][0]["reason"].startswith("The Finding has no")
     assert captured == []
+
+
+def test_finding_exploit_scaffold_is_editable_and_keeps_cve_cwe_evidence_separate(
+    monkeypatch,
+):
+    captured: list[dict[str, object]] = []
+    _patch_poc_persistence(monkeypatch, captured)
+    monkeypatch.setattr(
+        poc_engine,
+        "resolve_poc_context",
+        lambda **kwargs: _context(["CWE-639"]),
+    )
+
+    result = poc_engine.generate_exploit_poc_scaffold_for_finding(
+        engagement_id="engagement-1",
+        finding_id="finding-1",
+        author="operator",
+    )
+
+    assert result["poc"]["poc_id"] == "poc-1"
+    assert result["poc"]["origin"] == "generated_exploit"
+    assert result["poc"]["poc_type"] == "exploit"
+    assert result["operator_editable"] is True
+    assert result["execution_performed"] is False
+    assert captured[0]["origin"] == "generated_exploit"
+    assert captured[0]["poc_type"] == "exploit"
+    assert captured[0]["cve_ids"] == ["CVE-2025-1234"]
+    assert captured[0]["cwe_ids"] == ["CWE-639"]
+    assert captured[0]["source_reference"]["finding_context"]["evidence_refs"] == [
+        "report:7", "scanner:artifact-1"
+    ]
+    assert captured[0]["source_reference"]["template"] == "http_bola_read_only"
+    assert "method=\"GET\"" in captured[0]["source_code"]
+    assert "response.read(" not in captured[0]["source_code"]

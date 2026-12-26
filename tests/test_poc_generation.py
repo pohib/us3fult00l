@@ -117,3 +117,47 @@ def test_security_diagnostic_templates_reject_unrelated_cwe_context(
 ) -> None:
     with pytest.raises(ValueError, match="requires one of these CWE"):
         build_diagnostic_poc_source(template=template, cwe_ids=cwe_ids)
+
+
+def test_exploit_generator_creates_editable_scaffold_without_payload_or_target_activity() -> None:
+    from vre.poc_generation import build_exploit_poc_scaffold
+
+    generated = build_exploit_poc_scaffold(
+        cve_ids=["CVE-2025-1234"],
+        cwe_ids=["CWE-79"],
+    )
+    source = generated["source_code"]
+    ast.parse(source)
+    assert generated["generator"] == "aptt-exploit-scaffold"
+    assert generated["template"] == "operator_exploit_scaffold"
+    assert "class ExploitPoC" in source
+    assert "NotImplementedError" in source
+    assert "socket" not in source
+    assert "subprocess" not in source
+    assert "urllib.request" not in source
+    assert generated["validation_contract"]["weakness_context"] == {
+        "cve_ids": ["CVE-2025-1234"],
+        "cwe_ids": ["CWE-79"],
+    }
+    assert generated["execution_performed"] is False
+    assert generated["network_requests_performed"] == 0
+    assert "not a working exploit" in generated["execution_note"].lower()
+
+
+def test_cwe639_exploit_generator_is_read_only_and_requires_operator_credentials() -> None:
+    from vre.poc_generation import build_exploit_poc_scaffold
+
+    generated = build_exploit_poc_scaffold(cwe_ids=["CWE-639"])
+    source = generated["source_code"]
+    ast.parse(source)
+    assert generated["template"] == "http_bola_read_only"
+    assert "method=\"GET\"" in source
+    assert "response_body_read" in source
+    assert "response.read(" not in source
+    assert "HTTPRedirectHandler" in source
+    assert "--acknowledge-risk" in source
+    assert "APTT_TEST_AUTHORIZATION" in source
+    assert "subprocess" not in source
+    assert generated["validation_contract"]["max_impact"] == "active"
+    assert generated["execution_performed"] is False
+    assert generated["network_requests_performed"] == 0

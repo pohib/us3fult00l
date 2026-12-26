@@ -446,3 +446,341 @@ if __name__ == "__main__":
             )
         ),
     }
+
+
+def build_exploit_poc_scaffold(
+    *,
+    cve_ids: list[str] | None = None,
+    cwe_ids: list[str] | None = None,
+) -> dict[str, object]:
+    """Build an editable exploit PoC or a scaffold when no bounded template applies.
+
+    CWE-639 receives a narrowly scoped, read-only HTTP proof: one GET, no body read,
+    no redirects, no payload mutation, and an operator-supplied authorization token
+    loaded from the environment. Other weaknesses receive an editable scaffold.
+    """
+    normalized_cves = sorted({
+        item.strip().upper() for item in (cve_ids or []) if item.strip()
+    })
+    normalized_cwes = sorted({
+        item.strip().upper() for item in (cwe_ids or []) if item.strip()
+    })
+    if any(re.fullmatch(r"CVE-\d{4}-\d{4,}", item) is None for item in normalized_cves):
+        raise ValueError("Exploit scaffold CVE identifiers must use CVE-YYYY-NNNN format.")
+    if any(re.fullmatch(r"CWE-\d+", item) is None for item in normalized_cwes):
+        raise ValueError("Exploit scaffold CWE identifiers must use CWE-N format.")
+
+    if "CWE-639" in normalized_cwes:
+        source = '''"""APTT read-only CWE-639 object-authorization proof.
+
+One operator-invoked GET request; no response body is read, no redirects are followed,
+and no state-changing method or payload is used. Use a low-privilege test identity.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Read-only CWE-639 authorization proof")
+    parser.add_argument("--url", required=True, help="Explicitly authorized test-object URL")
+    parser.add_argument(
+        "--authorization-env",
+        default="APTT_TEST_AUTHORIZATION",
+        help="Environment variable containing a low-privilege Authorization header value",
+    )
+    parser.add_argument("--authorization-reference", required=True)
+    parser.add_argument("--acknowledge-risk", action="store_true")
+    parser.add_argument("--timeout", type=int, default=8, choices=range(1, 16))
+    args = parser.parse_args()
+    parsed = urlsplit(args.url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        parser.error("--url must be an HTTP(S) URL with a hostname")
+    if parsed.username is not None or parsed.password is not None:
+        parser.error("URL credentials are not accepted")
+    if not args.acknowledge_risk:
+        parser.error("explicit --acknowledge-risk is required")
+    if not args.authorization_reference.strip():
+        parser.error("an authorization reference is required")
+    authorization = os.environ.get(args.authorization_env, "")
+    if not authorization:
+        parser.error(
+            f"set {args.authorization_env} to a low-privilege test credential"
+        )
+
+    request = Request(
+        args.url,
+        headers={"Authorization": authorization, "Accept": "application/json"},
+        method="GET",
+    )
+    opener = build_opener(_NoRedirect)
+    try:
+        try:
+            with opener.open(request, timeout=args.timeout) as response:
+                status = int(response.status)
+        except HTTPError as exc:
+            status = int(exc.code)
+            exc.close()
+        except (URLError, TimeoutError, OSError) as exc:
+            print(json.dumps({
+                "status": "inconclusive",
+                "reason": type(exc).__name__,
+                "response_body_read": False,
+            }))
+            return 2
+    finally:
+        authorization = ""
+
+    if 200 <= status < 300:
+        outcome = "potential_unauthorized_object_access"
+    elif status in {401, 403}:
+        outcome = "access_denied"
+    else:
+        outcome = "inconclusive"
+    print(json.dumps({
+        "outcome": outcome,
+        "http_status": status,
+        "response_body_read": False,
+        "redirects_followed": False,
+        "request_method": "GET",
+        "authorization_reference": args.authorization_reference,
+        "limitations": [
+            "A 2xx response is not proof of CWE-639 without ownership and principal evidence.",
+            "Run only with an approved low-privilege test identity and a known test object.",
+        ],
+    }, ensure_ascii=False))
+    return 0 if outcome != "inconclusive" else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+'''
+        generator = "aptt-exploit-http"
+        template = "http_bola_read_only"
+        contract = {
+            "kind": "exploit",
+            "status": "operator_review_required",
+            "objective": (
+                "Check whether a low-privilege test identity can access a known "
+                "other-owner object using one read-only HTTP GET."
+            ),
+            "weakness_context": {
+                "cve_ids": normalized_cves,
+                "cwe_ids": ["CWE-639"],
+            },
+            "required_operator_work": [
+                "Use a dedicated low-privilege test identity.",
+                "Select a known test object owned by a different principal.",
+                "Provide the Authorization value through the named environment variable.",
+                "Correlate the status with principal, ownership and access-policy Evidence.",
+            ],
+            "execution_policy": {
+                "generated_source_executed": False,
+                "network_requests_performed": 0,
+                "runtime_requests": "one HTTP GET when explicitly invoked by the operator",
+                "response_body_read": False,
+                "redirects_followed": False,
+                "automatic_worker_dispatch": False,
+                "operator_risk_acknowledgement_required": True,
+            },
+            "max_impact": "active",
+        }
+        note = (
+            "Generation performs no network access. On explicit operator invocation, "
+            "the PoC sends one GET, reads only the HTTP status, follows no redirects, "
+            "and does not read the response body. A 2xx response is only a candidate signal."
+        )
+        usage = {
+            "language": "python",
+            "prerequisites": [
+                "Written authorization and an approved test environment.",
+                "A low-privilege test identity and a known object owned by another test principal.",
+                "Set APTT_TEST_AUTHORIZATION to the credential value; it is not stored in the PoC.",
+            ],
+            "invocation": (
+                "APTT_TEST_AUTHORIZATION='<test-token>' python exploit_poc.py "
+                "--url https://authorized.example/api/objects/other-user-test "
+                "--authorization-reference CHANGE-123 --acknowledge-risk"
+            ),
+            "expected_output": (
+                "2xx is reported as potential unauthorized object access; 401/403 as denied; "
+                "other outcomes are inconclusive. The response body is never read."
+            ),
+            "limitations": [
+                "A 2xx response does not prove CWE-639 without principal/ownership evidence.",
+                "The script performs one GET only and does not enumerate identifiers.",
+                "No response body, cookie, or credential is written to output or PoC metadata.",
+            ],
+            "cleanup": "No target state is changed by the generated request.",
+        }
+    else:
+        source = '''"""Editable APTT exploit-development scaffold.
+
+This file intentionally contains no exploit payload or target interaction.
+An operator must implement and review each vulnerability-specific method before use.
+"""
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+
+@dataclass(frozen=True)
+class ExploitContext:
+    target_url: str
+    authorization_reference: str
+    risk_acknowledged: bool
+
+
+class ExploitPoC:
+    """Operator-owned exploit implementation contract."""
+
+    name = "operator-exploit-scaffold"
+
+    def check_prerequisites(self, context: ExploitContext) -> list[str]:
+        parsed = urlsplit(context.target_url)
+        missing: list[str] = []
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            missing.append("A valid explicitly authorized HTTP(S) target is required.")
+        if not context.authorization_reference.strip():
+            missing.append("A change ticket or written authorization reference is required.")
+        if not context.risk_acknowledged:
+            missing.append("Explicit operator risk acknowledgement is required.")
+        missing.extend([
+            "Implement vulnerability-specific prerequisite checks.",
+            "Document the exact affected version and preconditions.",
+        ])
+        return missing
+
+    def build_payload(self, context: ExploitContext) -> object:
+        """Return a narrowly scoped, non-destructive proof payload."""
+        del context
+        raise NotImplementedError(
+            "Operator must implement and review the vulnerability-specific proof payload."
+        )
+
+    def execute(self, context: ExploitContext, payload: object) -> object:
+        """Perform only the explicitly reviewed proof action."""
+        del context, payload
+        raise NotImplementedError(
+            "Operator must implement the authorized proof action and its impact limits."
+        )
+
+    def verify(self, context: ExploitContext, result: object) -> dict[str, object]:
+        """Return evidence-backed proof criteria; never infer success from a request alone."""
+        del context, result
+        raise NotImplementedError(
+            "Operator must define positive, negative, and inconclusive verification criteria."
+        )
+
+    def cleanup(self, context: ExploitContext, result: object) -> dict[str, object]:
+        """Describe required cleanup; implement only if the proof creates target state."""
+        del context, result
+        return {"required": False, "performed": False, "notes": "No action is implemented."}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Editable APTT exploit-development scaffold")
+    parser.add_argument("--target", required=True, help="Explicitly authorized HTTP(S) target")
+    parser.add_argument("--authorization-reference", required=True)
+    parser.add_argument("--acknowledge-risk", action="store_true")
+    args = parser.parse_args()
+    context = ExploitContext(
+        target_url=args.target,
+        authorization_reference=args.authorization_reference,
+        risk_acknowledged=args.acknowledge_risk,
+    )
+    missing = ExploitPoC().check_prerequisites(context)
+    print("Exploit scaffold loaded; no payload was built or executed.")
+    print("Operator implementation required:")
+    for item in missing:
+        print(f"- {item}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+'''
+        generator = "aptt-exploit-scaffold"
+        template = "operator_exploit_scaffold"
+        contract = {
+            "kind": "exploit",
+            "status": "operator_implementation_required",
+            "objective": (
+                "Provide an editable, vulnerability-specific exploit-development contract "
+                "without inventing an exploit or contacting a target."
+            ),
+            "weakness_context": {
+                "cve_ids": normalized_cves,
+                "cwe_ids": normalized_cwes,
+            },
+            "required_operator_work": [
+                "Confirm affected product, exact version, and prerequisites "
+                "from authoritative evidence.",
+                "Implement a narrowly scoped, non-destructive proof payload.",
+                "Define positive, negative, and inconclusive verification criteria.",
+                "Document maximum impact, rollback, and cleanup before any execution.",
+            ],
+            "execution_policy": {
+                "generated_source_executed": False,
+                "network_requests_performed": 0,
+                "automatic_worker_dispatch": False,
+                "operator_risk_acknowledgement_required": True,
+            },
+            "max_impact": "active",
+        }
+        note = (
+            "This is an editable exploit-development scaffold, not a working exploit. "
+            "Generation performs no network requests and executes no source. "
+            "The operator must implement and review the vulnerability-specific proof."
+        )
+        usage = {
+            "language": "python",
+            "prerequisites": [
+                "Python 3.11 or newer.",
+                "Written authorization and a scoped test environment.",
+                "Operator implementation and static review of every NotImplementedError.",
+            ],
+            "invocation": (
+                "python exploit_poc.py --target https://authorized.example "
+                "--authorization-reference CHANGE-123 --acknowledge-risk"
+            ),
+            "expected_output": (
+                "The scaffold reports missing implementation steps and performs no target action."
+            ),
+            "limitations": [
+                "No vulnerability-specific exploit payload is inferred or generated.",
+                "No network request, process execution, or target mutation occurs.",
+                "The operator must implement, review, validate, and save the working "
+                "source as a new revision.",
+            ],
+            "cleanup": "No cleanup action is implemented by the scaffold.",
+        }
+
+    return {
+        "source_code": source,
+        "generator": generator,
+        "generator_version": "1.1.0",
+        "template": template,
+        "parameters": {
+            "cve_ids": normalized_cves,
+            "cwe_ids": normalized_cwes,
+        },
+        "validation_contract": contract,
+        "usage_guide": usage,
+        "execution_note": note,
+        "execution_performed": False,
+        "network_requests_performed": 0,
+        "source_code_executed": False,
+    }

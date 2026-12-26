@@ -50,6 +50,12 @@ class FindingDiagnosticPoCGenerateRequest(BaseModel):
     reflection_marker: str | None = Field(default=None, max_length=128)
 
 
+class FindingExploitPoCGenerateRequest(BaseModel):
+    """Create an editable exploit-development scaffold from Finding provenance."""
+
+    author: str = Field(default="operator", min_length=1, max_length=256)
+
+
 class DiagnosticPoCGenerateRequest(BaseModel):
     """Generate a deterministic, non-executing HTTP diagnostic PoC."""
 
