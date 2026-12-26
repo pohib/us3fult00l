@@ -520,3 +520,18 @@ def test_poc_generation_guidance_keeps_cve_and_cwe_tracks_independent() -> None:
     assert any("object ownership" in item for item in required)
     assert any("exact product/version/build" in item for item in required)
     assert len(guidance["non_inferred_facts"]) == 3
+
+def test_poc_execution_output_redacts_common_credentials() -> None:
+    from vre.poc_engine import _redact_poc_output
+
+    output = (
+        "Authorization: Bearer bearer-secret-value\\n"
+        "password=plain-secret-value\\n"
+        "Set-Cookie: session=session-secret-value; Path=/"
+    )
+    redacted = _redact_poc_output(output)
+    assert "bearer-secret-value" not in redacted
+    assert "plain-secret-value" not in redacted
+    assert "session-secret-value" not in redacted
+    assert redacted.count("[REDACTED]") == 3
+
