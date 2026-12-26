@@ -234,3 +234,17 @@ Generated and imported diagnostic/exploit source can be edited in the TUI, the c
 - Immutable provenance stores the exact reviewed source hash and license ID.
 - Added bounded non-executing behavior indicators for Python, PowerShell, Bash, JavaScript/TypeScript, PHP, Java, Go and C#. Results are line-level review prompts, capped at 100, and unsupported languages report not-run.
 - These checks do not prove source safety, exploitability or target compatibility. Runtime execution remains separate and unimplemented.
+
+
+## 2026-12-27 — Stage Hub PoC Workbench and unified execution
+
+**Source base:** `f6777222288cbc59ad2052a8d1540d4655efa8aa`.
+
+- Stage Hub opens the PoC Workbench with the active Engagement and selected lifecycle stage visible. A selected Finding is carried into the editor; its CVE/CWE identifiers are prefilled without overwriting operator-entered values.
+- The TUI exposes a return path to Stage Hub and an explicit action to apply the selected Finding context. The existing TUI localization map includes Russian labels for the new workbench controls and context.
+- CLI Shell `stage open poc_engineering` now opens the guided PoC workbench. `poc run` lets the operator select a revision, runtime, arguments, working directory and optional timeout without manually copying a PoC UUID.
+- Added API `POST /v1/pocs/{poc_id}/run`: it selects an exact revision, validates the requested runtime, creates an acknowledged attempt, atomically claims the process slot, executes the source and persists the outcome and process output. Repeated idempotency keys cannot execute the same attempt again.
+- CLI, CLI Shell, TUI and API persist captured process results through the shared PoC result path. Finding-linked runs create a `poc_execution` Evidence record bound to the exact attempt, revision digest and linked Task; output excerpts and full-output digests are retained. The source itself remains editable through new revisions.
+- Static validation findings remain advisory and do not gate execution. The `written` PoC type can create an execution attempt; the operator may supply a runtime suitable for its source language.
+- Remaining gaps: Worker-mediated execution and sandboxing; structured artifact export for large stdout/stderr; explicit output redaction before Evidence persistence; richer exploit generation from arbitrary Finding context; final end-to-end verification across every interface.
+- CI verification for this source base is pending; this entry records implementation state, not a successful CI claim.
