@@ -1967,7 +1967,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                 attempt = start_poc_execution_attempt(
                     args.poc_id,
                     actor=args.actor,
-                    idempotency_key=args.idempotency_key,
+                    idempotency_key=args.idempotency_key or str(uuid4()),
                     risk_acknowledged=args.acknowledge_risk,
                     acknowledgement_reason=args.reason,
                     revision_number=selected_revision,
@@ -1980,7 +1980,6 @@ def run(argv: Sequence[str] | None = None) -> None:
                     source_path.write_text(revision.source_code, encoding="utf-8")
                     command = [*runtime_argv, str(source_path), *args.arg]
                     try:
-                        execution_started = True
                         completed = subprocess.run(
                             command,
                             cwd=args.cwd,
@@ -1989,7 +1988,11 @@ def run(argv: Sequence[str] | None = None) -> None:
                             text=True,
                             check=False,
                         )
-                    except (OSError, subprocess.TimeoutExpired) as exc:
+                        execution_started = True
+                    except subprocess.TimeoutExpired as exc:
+                        execution_started = True
+                        execution_error = exc
+                    except OSError as exc:
                         execution_error = exc
                 stdout = (
                     completed.stdout if completed is not None

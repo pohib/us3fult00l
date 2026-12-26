@@ -2338,8 +2338,8 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
             task_status = linked_task.status.value if linked_task is not None else "unavailable"
             print(f"Operator Task: {attempt_task_id} · {task_status} · not worker-dispatched")
         print(
-            "APTT did not execute the source. Perform any authorized validation "
-            "manually in the appropriate environment, then use 'poc result'."
+            "Use 'poc run' to execute the selected revision with its runtime, "
+            "or record an externally performed result with 'poc result'."
         )
         return
 

@@ -65,9 +65,13 @@ def test_cli_poc_run_executes_selected_revision_and_records_result(
         "vre.poc_engine.get_poc_revision",
         lambda _poc_id, number: revision if number == 3 else None,
     )
+    def start_attempt(*args, **kwargs):
+        calls["start"] = kwargs
+        return attempt
+
     monkeypatch.setattr(
         "vre.poc_engine.start_poc_execution_attempt",
-        lambda *args, **kwargs: attempt,
+        start_attempt,
     )
     monkeypatch.setattr(
         "vre.poc_engine.record_poc_execution_result",
@@ -94,6 +98,7 @@ def test_cli_poc_run_executes_selected_revision_and_records_result(
 
     output = json.loads(capsys.readouterr().out)
     assert calls["source"] == source
+    assert calls["start"]["idempotency_key"]
     assert calls["command"][-1] == "--target=127.0.0.1"
     assert calls["kwargs"]["timeout"] is None
     assert calls["result"]["outcome"] == "succeeded"
