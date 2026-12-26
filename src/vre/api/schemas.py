@@ -150,6 +150,20 @@ class PoCExecutionStartRequest(BaseModel):
     revision_number: int | None = Field(default=None, ge=1)
 
 
+class PoCExecutionRunRequest(BaseModel):
+    """Run an exact PoC revision through the API and persist its outcome."""
+
+    actor: str = Field(default="operator", min_length=1, max_length=256)
+    idempotency_key: str = Field(min_length=1, max_length=128)
+    risk_acknowledged: bool
+    acknowledgement_reason: str = Field(min_length=1, max_length=2000)
+    revision_number: int | None = Field(default=None, ge=1)
+    runtime_command: str | None = Field(default=None, max_length=2048)
+    arguments: list[str] = Field(default_factory=list, max_length=256)
+    working_directory: str | None = Field(default=None, max_length=4096)
+    timeout_seconds: float | None = Field(default=None, gt=0)
+
+
 class PoCExecutionResultRequest(BaseModel):
     """Record the outcome and engagement-scoped evidence from an execution attempt."""
 

@@ -42,6 +42,7 @@ from vre.api.schemas import (
     PoCContextRequest,
     PoCCreateRequest,
     PoCExecutionResultRequest,
+    PoCExecutionRunRequest,
     PoCExecutionStartRequest,
     PoCPublicSourceImportRequest,
     PoCPublicSourceInspectRequest,
@@ -102,6 +103,7 @@ from vre.poc_engine import (
     generate_exploit_poc_scaffold_for_finding,
     get_poc,
     get_poc_execution_attempt,
+    get_poc_revision,
     list_poc_execution_attempts,
     list_poc_execution_events,
     list_poc_revisions,
@@ -112,6 +114,7 @@ from vre.poc_engine import (
     start_poc_execution_attempt,
     validate_poc,
 )
+from vre.poc_runtime import execute_poc_source, resolve_poc_runtime
 from vre.poc_generation import build_diagnostic_poc_source
 from vre.poc_sources import (
     assess_poc_source_applicability,
@@ -2917,6 +2920,70 @@ def start_poc_execution_attempt_endpoint(
         "attempt": attempt.model_dump(mode="json"),
         "source_execution_performed": False,
         "operator_execution_required": True,
+    }
+
+
+@app.post("/v1/pocs/{poc_id}/run")
+def run_poc_endpoint(
+    poc_id: str, request: PoCExecutionRunRequest
+) -> dict[str, object]:
+    """Execute the requested source revision and persist its operator-run result."""
+    poc = get_poc(poc_id)
+    if poc is None:
+        raise HTTPException(status_code=404, detail="PoC not found")
+    revision_number = request.revision_number or poc.current_revision
+    revision = get_poc_revision(poc_id, revision_number)
+    if revision is None:
+        raise HTTPException(status_code=404, detail="PoC revision not found")
+    runtime_command = request.runtime_command or poc.runtime
+    try:
+        resolve_poc_runtime(poc.language, runtime_command)
+        attempt = start_poc_execution_attempt(
+            poc_id,
+            actor=request.actor,
+            idempotency_key=request.idempotency_key,
+            risk_acknowledged=request.risk_acknowledged,
+            acknowledgement_reason=request.acknowledgement_reason,
+            revision_number=revision_number,
+        )
+    except ValueError as exc:
+        status = 404 if "not found" in str(exc).lower() else 409
+        raise HTTPException(status_code=status, detail=str(exc)) from exc
+
+    process = execute_poc_source(
+        source_code=revision.source_code,
+        language=poc.language,
+        runtime_command=runtime_command,
+        arguments=request.arguments,
+        cwd=request.working_directory,
+        timeout_seconds=request.timeout_seconds,
+        filename_stem=f"revision-{revision_number}",
+    )
+    if process["exit_code"] == 0:
+        outcome = "succeeded"
+        summary = "PoC process exited with code 0."
+    elif process["performed"]:
+        outcome = "failed"
+        summary = (
+            f"PoC process exited with code {process['exit_code']}; "
+            f"{process['error'] or 'see captured process output'}"
+        )
+    else:
+        outcome = "inconclusive"
+        summary = f"PoC runtime could not complete: {process['error'] or 'unknown error'}"
+    try:
+        finalized = record_poc_execution_result(
+            attempt.attempt_id,
+            outcome=outcome,
+            summary=summary[:4000],
+            actor=request.actor,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {
+        "attempt": finalized.model_dump(mode="json"),
+        "process": process,
+        "events": list_poc_execution_events(attempt.attempt_id),
     }
 
 

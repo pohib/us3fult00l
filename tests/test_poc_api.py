@@ -121,6 +121,77 @@ def test_poc_api_requires_risk_acknowledgement_and_exposes_attempt_history() -> 
     ] == ["execution_started", "execution_result_recorded"]
 
 
+def test_poc_api_runs_exact_revision_and_persists_process_result(monkeypatch) -> None:
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("PoC API direct execution")
+    engagement = create_engagement(
+        project.project_id, "PoC API direct execution", scope_mode="unscoped"
+    )
+    created = client.post(
+        "/v1/pocs",
+        json={
+            "title": "API runnable diagnostic",
+            "purpose": "Exercise the integrated API execution lifecycle.",
+            "origin": "user_authored",
+            "poc_type": "diagnostic",
+            "language": "python",
+            "source_code": "print('revision one')",
+            "author": "api-test",
+            "engagement_id": engagement.engagement_id,
+        },
+    )
+    assert created.status_code == 200
+    poc_id = created.json()["poc"]["poc_id"]
+    revision = client.post(
+        f"/v1/pocs/{poc_id}/revisions",
+        json={
+            "source_code": "print('revision two')",
+            "author": "api-test",
+            "rationale": "Verify exact-revision execution.",
+        },
+    )
+    assert revision.status_code == 200
+
+    captured = {}
+
+    def execute(**kwargs):
+        captured.update(kwargs)
+        return {
+            "performed": True,
+            "runtime_argv": ["python"],
+            "arguments": ["--mode", "test"],
+            "exit_code": 0,
+            "error": None,
+            "stdout": "revision two\\n",
+            "stderr": "",
+        }
+
+    monkeypatch.setattr("vre.api.app.execute_poc_source", execute)
+    response = client.post(
+        f"/v1/pocs/{poc_id}/run",
+        json={
+            "actor": "api-operator",
+            "idempotency_key": "poc-api-direct-run",
+            "risk_acknowledged": True,
+            "acknowledgement_reason": "Approved API execution lifecycle test.",
+            "revision_number": 2,
+            "arguments": ["--mode", "test"],
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["attempt"]["status"] == "succeeded"
+    assert payload["attempt"]["revision_number"] == 2
+    assert payload["process"]["stdout"] == "revision two\\n"
+    assert captured["source_code"] == "print('revision two')"
+    assert captured["arguments"] == ["--mode", "test"]
+    assert [item["event_type"] for item in payload["events"]] == [
+        "execution_started",
+        "execution_result_recorded",
+    ]
+
+
 def test_poc_execution_is_not_blocked_by_static_validation_or_written_label() -> None:
     from vre.storage import create_engagement, create_project
 
