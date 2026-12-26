@@ -13922,6 +13922,7 @@ class OperatorWorkspaceApp(App[None]):
                 outcome=outcome,
                 summary=summary,
                 actor="operator",
+                process_result=result,
             )
             self.selected_poc_execution_attempt_id = attempt.attempt_id
             self.query_one("#poc-execution-summary", Input).value = summary[:1000]

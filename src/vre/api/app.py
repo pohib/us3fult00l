@@ -2977,6 +2977,8 @@ def run_poc_endpoint(
             outcome=outcome,
             summary=summary[:4000],
             actor=request.actor,
+            task_id=attempt.task_id,
+            process_result=process,
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

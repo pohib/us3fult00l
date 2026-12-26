@@ -1970,6 +1970,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                     summary=summary,
                     actor=args.actor,
                     task_id=attempt.task_id,
+                    process_result=execution,
                 )
                 emit_poc({
                     "attempt": finalized.model_dump(mode="json"),

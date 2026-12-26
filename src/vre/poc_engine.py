@@ -23,6 +23,7 @@ from vre.core.tasks import TaskAction
 from vre.storage import (
     _connect,
     _json_load,
+    append_evidence_record,
     create_task,
     get_engagement,
     get_engagement_cwe_hypotheses,
@@ -909,6 +910,7 @@ def record_poc_execution_result(
     actor: str,
     evidence_record_ids: list[str] | None = None,
     task_id: str | None = None,
+    process_result: dict[str, object] | None = None,
 ) -> PoCExecutionAttemptRecord:
     """Finalize an acknowledged attempt and bind only same-Engagement evidence."""
     if outcome not in {"succeeded", "failed", "inconclusive", "cancelled"}:
@@ -927,6 +929,54 @@ def record_poc_execution_result(
     evidence_ids = list(dict.fromkeys(item.strip() for item in raw_evidence))
     if len(evidence_ids) != len(raw_evidence):
         raise ValueError("Duplicate PoC execution evidence IDs are not allowed.")
+
+    if process_result is not None:
+        process_attempt = get_poc_execution_attempt(attempt_id)
+        if process_attempt is None:
+            raise ValueError("PoC execution attempt not found.")
+        if process_attempt.status == "running" and process_attempt.finding_id:
+            stdout = str(process_result.get("stdout") or "")
+            stderr = str(process_result.get("stderr") or "")
+            arguments = process_result.get("arguments") or []
+            argument_digest = hashlib.sha256(
+                json.dumps(arguments, ensure_ascii=False, default=str).encode("utf-8")
+            ).hexdigest()
+            try:
+                output_evidence = append_evidence_record(
+                    process_attempt.engagement_id,
+                    subject_kind="finding",
+                    subject_id=process_attempt.finding_id,
+                    evidence_kind="observation",
+                    outcome="observed",
+                    source="poc_execution",
+                    actor=actor,
+                    source_version=process_attempt.source_sha256,
+                    task_id=process_attempt.task_id,
+                    source_ref=(
+                        f"poc://{process_attempt.poc_id}/revision/"
+                        f"{process_attempt.revision_number}/execution/{attempt_id}"
+                    ),
+                    context={
+                        "attempt_id": attempt_id,
+                        "poc_id": process_attempt.poc_id,
+                        "revision_number": process_attempt.revision_number,
+                        "source_sha256": process_attempt.source_sha256,
+                        "runtime_argv": process_result.get("runtime_argv") or [],
+                        "arguments_sha256": argument_digest,
+                        "exit_code": process_result.get("exit_code"),
+                        "error": process_result.get("error"),
+                        "stdout_excerpt": stdout[:6000],
+                        "stderr_excerpt": stderr[:6000],
+                        "stdout_sha256": hashlib.sha256(stdout.encode("utf-8")).hexdigest(),
+                        "stderr_sha256": hashlib.sha256(stderr.encode("utf-8")).hexdigest(),
+                        "stdout_truncated": len(stdout) > 6000,
+                        "stderr_truncated": len(stderr) > 6000,
+                    },
+                )
+            except (OSError, RuntimeError, TypeError, ValueError):
+                output_evidence = None
+            if output_evidence is not None:
+                evidence_ids.append(output_evidence.record_id)
 
     now = datetime.now(UTC)
     with _connect() as connection:
