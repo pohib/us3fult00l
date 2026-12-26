@@ -364,7 +364,10 @@ def _build_parser() -> argparse.ArgumentParser:
     poc_run.add_argument("poc_id")
     poc_run.add_argument("--revision", type=int)
     poc_run.add_argument("--runtime", help="Runtime command, parsed as argv without a shell.")
-    poc_run.add_argument("--arg", action="append", default=[], help="Argument passed to the PoC; repeat as needed.")
+    poc_run.add_argument(
+        "--arg", action="append", default=[],
+        help="Argument passed to the PoC; repeat as needed.",
+    )
     poc_run.add_argument("--cwd", help="Working directory for the PoC process.")
     poc_run.add_argument("--timeout", type=float, help="Optional process timeout in seconds.")
     poc_run.add_argument("--actor", default=getpass.getuser())
