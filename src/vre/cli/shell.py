@@ -2283,7 +2283,7 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         print(f"  CVE: {', '.join(record.cve_ids) or '—'}")
         print(f"  CWE: {', '.join(record.cwe_ids) or '—'}")
         print(f"  Finding: {record.finding_id or '—'}")
-        print(f"  Revision history:")
+        print("  Revision history:")
         for item in list_poc_revisions(record.poc_id):
             print(
                 f"    r{item.revision_number} · {item.author} · "
