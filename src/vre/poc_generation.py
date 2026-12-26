@@ -591,7 +591,7 @@ if __name__ == "__main__":
                 "generated_source_executed": False,
                 "network_requests_performed": 0,
                 "runtime_requests": "one HTTP GET when explicitly invoked by the operator",
-                "response_body_read": False,
+                "response_body_read": True,
                 "redirects_followed": False,
                 "automatic_worker_dispatch": False,
                 "operator_risk_acknowledgement_required": True,
@@ -600,8 +600,8 @@ if __name__ == "__main__":
         }
         note = (
             "Generation performs no network access. On explicit operator invocation, "
-            "the PoC sends one GET, reads only the HTTP status, follows no redirects, "
-            "and does not read the response body. A 2xx response is only a candidate signal."
+            "the PoC sends one GET, inspects the full response body, follows no redirects, "
+            "and reports a response excerpt and digest. A 2xx response is only a candidate signal."
         )
         usage = {
             "language": "python",
