@@ -230,7 +230,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "generate-from-finding",
         help="Generate supported diagnostic PoCs from a Finding's declared CWE context.",
     )
-    poc_from_finding.add_argument("--engagement-id", required=True)
+    poc_from_finding.add_argument("--engagement-id")
     poc_from_finding.add_argument("--finding-id", required=True)
     poc_from_finding.add_argument("--author", default=getpass.getuser())
     poc_from_finding.add_argument("--timeout", type=int, default=10)
@@ -1647,8 +1647,20 @@ def run(argv: Sequence[str] | None = None) -> None:
             elif args.poc_action == "generate-from-finding":
                 from vre.poc_engine import generate_diagnostic_pocs_for_finding
 
+                engagement_id = args.engagement_id
+                if not engagement_id:
+                    from vre.application.context import WorkspaceContextService
+
+                    active = WorkspaceContextService().restore().engagement
+                    engagement_id = (
+                        str(active.engagement_id) if active is not None else None
+                    )
+                if not engagement_id:
+                    raise ValueError(
+                        "Select an active Engagement or pass --engagement-id."
+                    )
                 result = generate_diagnostic_pocs_for_finding(
-                    engagement_id=args.engagement_id,
+                    engagement_id=engagement_id,
                     finding_id=args.finding_id,
                     author=args.author,
                     timeout_seconds=args.timeout,

@@ -2531,3 +2531,33 @@ def test_cli_generates_diagnostics_from_finding_context(capsys, monkeypatch) -> 
     assert captured["finding_id"] == "finding-1"
     assert captured["timeout_seconds"] == 8
     assert payload["execution_performed"] is False
+
+
+def test_cli_finding_generation_uses_active_engagement_context(capsys, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from vre.main import run
+
+    class FakeContextService:
+        def restore(self):
+            return SimpleNamespace(
+                engagement=SimpleNamespace(engagement_id="active-engagement")
+            )
+
+    captured = {}
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService", FakeContextService
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.generate_diagnostic_pocs_for_finding",
+        lambda **kwargs: captured.update(kwargs) or {
+            "generated": [],
+            "skipped": [],
+            "execution_performed": False,
+        },
+    )
+    run(["poc", "generate-from-finding", "--finding-id", "finding-1"])
+    payload = json.loads(capsys.readouterr().out)
+    assert captured["engagement_id"] == "active-engagement"
+    assert captured["finding_id"] == "finding-1"
+    assert payload["execution_performed"] is False
