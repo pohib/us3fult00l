@@ -15,6 +15,20 @@ def _revision(source: str) -> PoCRevisionRecord:
     )
 
 
+def test_poc_revision_record_accepts_source_larger_than_one_megabyte() -> None:
+    source = "x" * 1_000_001
+    revision = PoCRevisionRecord(
+        revision_id="00000000-0000-0000-0000-000000000101",
+        poc_id="00000000-0000-0000-0000-000000000102",
+        revision_number=1,
+        source_code=source,
+        source_sha256=source_sha256(source),
+        author="tester",
+        created_at="2026-12-10T00:00:00Z",
+    )
+    assert len(revision.source_code) == 1_000_001
+
+
 def test_python_poc_validation_parses_without_executing_source() -> None:
     result = validate_poc_source(
         _revision("raise RuntimeError('must not run')"),

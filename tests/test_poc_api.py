@@ -165,6 +165,20 @@ def test_poc_execution_is_not_blocked_by_static_validation_or_written_label() ->
     assert started.json()["attempt"]["validation_id"] == validation.json()["validation_id"]
 
 
+def test_poc_diagnostic_generation_accepts_operator_selected_long_timeout() -> None:
+    response = client.post(
+        "/v1/pocs/generate/diagnostic",
+        json={
+            "template": "http_status",
+            "title": "Long-running diagnostic",
+            "purpose": "Operator-selected timeout is preserved.",
+            "timeout_seconds": 900,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["generation"]["parameters"]["timeout_seconds"] == 900
+
+
 def test_poc_api_creates_and_finalizes_finding_linked_operator_task() -> None:
     from vre.core.models import Finding, ResearchReport
     from vre.storage import (
