@@ -458,7 +458,7 @@ def test_linked_operator_poc_task_records_failure_and_replays_idempotently() -> 
             "arguments": [],
             "exit_code": 1,
             "error": None,
-            "stdout": "expected condition absent",
+            "stdout": "expected condition absent\\nAuthorization: Bearer secret-token",
             "stderr": "",
         },
     )

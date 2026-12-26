@@ -34,6 +34,38 @@ from vre.storage import (
 )
 
 
+def _redact_poc_output(value: str) -> str:
+    """Remove common credential material before process output enters Evidence."""
+    redactions = (
+        (
+            re.compile(r"(?i)(authorization\\s*:\\s*bearer\\s+)[A-Za-z0-9._~+/-]+=*"),
+            r"\\1[REDACTED]",
+        ),
+        (
+            re.compile(
+                r"(?i)(\\b(?:password|passwd|token|secret|api[_-]?key|access[_-]?key)"
+                r"\\b\\s*[=:]\\s*)([^\\s,;\\\"']+)"
+            ),
+            r"\\1[REDACTED]",
+        ),
+        (
+            re.compile(r"(?i)(set-cookie:\\s*[^=;\\s]+\\s*=)[^;\\r\\n]+"),
+            r"\\1[REDACTED]",
+        ),
+        (
+            re.compile(
+                r"(?s)(-----BEGIN [A-Z ]*PRIVATE KEY-----).*?"
+                r"(-----END [A-Z ]*PRIVATE KEY-----)"
+            ),
+            r"\\1[REDACTED]\\2",
+        ),
+    )
+    redacted = value
+    for pattern, replacement in redactions:
+        redacted = pattern.sub(replacement, redacted)
+    return redacted
+
+
 def _normalize_identifiers(
     values: list[str] | None,
     *,
@@ -1006,10 +1038,12 @@ def record_poc_execution_result(
                         "arguments_sha256": argument_digest,
                         "exit_code": process_result.get("exit_code"),
                         "error": process_result.get("error"),
-                        "stdout_excerpt": stdout[:6000],
-                        "stderr_excerpt": stderr[:6000],
+                        "stdout_excerpt": _redact_poc_output(stdout[:6000]),
+                        "stderr_excerpt": _redact_poc_output(stderr[:6000]),
                         "stdout_sha256": hashlib.sha256(stdout.encode("utf-8")).hexdigest(),
                         "stderr_sha256": hashlib.sha256(stderr.encode("utf-8")).hexdigest(),
+                        "stdout_redacted": _redact_poc_output(stdout[:6000]) != stdout[:6000],
+                        "stderr_redacted": _redact_poc_output(stderr[:6000]) != stderr[:6000],
                         "stdout_truncated": len(stdout) > 6000,
                         "stderr_truncated": len(stderr) > 6000,
                     },
