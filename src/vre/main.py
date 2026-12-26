@@ -357,6 +357,21 @@ def _build_parser() -> argparse.ArgumentParser:
     poc_result.add_argument("--task-id")
     poc_result.add_argument("--evidence-id", action="append", default=[])
     poc_result.add_argument("--json", action="store_true")
+    poc_run = poc_sub.add_parser(
+        "run",
+        help="Execute an exact PoC revision with its configured or operator-supplied runtime.",
+    )
+    poc_run.add_argument("poc_id")
+    poc_run.add_argument("--revision", type=int)
+    poc_run.add_argument("--runtime", help="Runtime command, parsed as argv without a shell.")
+    poc_run.add_argument("--arg", action="append", default=[], help="Argument passed to the PoC; repeat as needed.")
+    poc_run.add_argument("--cwd", help="Working directory for the PoC process.")
+    poc_run.add_argument("--timeout", type=float, help="Optional process timeout in seconds.")
+    poc_run.add_argument("--actor", default=getpass.getuser())
+    poc_run.add_argument("--idempotency-key", default=lambda: str(uuid4()))
+    poc_run.add_argument("--acknowledge-risk", action="store_true", required=True)
+    poc_run.add_argument("--reason", default="Operator initiated PoC execution.")
+    poc_run.add_argument("--json", action="store_true")
 
     analyze = subparsers.add_parser(
         "analyze",
@@ -1906,6 +1921,109 @@ def run(argv: Sequence[str] | None = None) -> None:
                     "attempt": attempt.model_dump(mode="json"),
                     "source_execution_performed": False,
                     "operator_execution_required": True,
+                }, args.json)
+            elif args.poc_action == "run":
+                import shlex
+                import subprocess
+                import tempfile
+
+                record = get_poc(args.poc_id)
+                if record is None:
+                    raise ValueError("PoC not found.")
+                selected_revision = args.revision or record.current_revision
+                revision = get_poc_revision(args.poc_id, selected_revision)
+                if revision is None:
+                    raise ValueError("PoC revision not found.")
+                default_runtimes = {
+                    "python": sys.executable,
+                    "py": sys.executable,
+                    "python3": sys.executable,
+                    "bash": "bash",
+                    "powershell": "pwsh",
+                    "javascript": "node",
+                    "typescript": "tsx",
+                    "php": "php",
+                    "ruby": "ruby",
+                    "go": "go run",
+                    "java": "java",
+                }
+                runtime_command = args.runtime or record.runtime or default_runtimes.get(
+                    record.language.strip().lower()
+                )
+                if not runtime_command:
+                    raise ValueError(
+                        "No default runtime is registered for this language; "
+                        "provide --runtime with the interpreter or launcher command."
+                    )
+                runtime_argv = shlex.split(runtime_command)
+                if not runtime_argv:
+                    raise ValueError("Runtime command cannot be empty.")
+                extension = {
+                    "python": ".py", "py": ".py", "python3": ".py",
+                    "bash": ".sh", "powershell": ".ps1", "javascript": ".js",
+                    "typescript": ".ts", "php": ".php", "ruby": ".rb",
+                    "go": ".go", "java": ".java", "csharp": ".cs",
+                }.get(record.language.strip().lower(), ".txt")
+                attempt = start_poc_execution_attempt(
+                    args.poc_id,
+                    actor=args.actor,
+                    idempotency_key=args.idempotency_key,
+                    risk_acknowledged=args.acknowledge_risk,
+                    acknowledgement_reason=args.reason,
+                    revision_number=selected_revision,
+                )
+                completed = None
+                execution_error = None
+                with tempfile.TemporaryDirectory(prefix="aptt-poc-run-") as directory:
+                    source_path = Path(directory) / f"{args.poc_id}{extension}"
+                    source_path.write_text(revision.source_code, encoding="utf-8")
+                    command = [*runtime_argv, str(source_path), *args.arg]
+                    try:
+                        completed = subprocess.run(
+                            command,
+                            cwd=args.cwd,
+                            timeout=args.timeout,
+                            capture_output=True,
+                            text=True,
+                            check=False,
+                        )
+                    except (OSError, subprocess.TimeoutExpired) as exc:
+                        execution_error = exc
+                stdout = (
+                    completed.stdout if completed is not None
+                    else str(getattr(execution_error, "stdout", "") or "")
+                )
+                stderr = (
+                    completed.stderr if completed is not None
+                    else str(getattr(execution_error, "stderr", "") or "")
+                )
+                exit_code = completed.returncode if completed is not None else None
+                outcome = "succeeded" if exit_code == 0 else "failed"
+                summary = (
+                    f"Runtime: {' '.join(runtime_argv)}; exit code: {exit_code}; "
+                    f"error: {execution_error!s}; stdout: {stdout}; stderr: {stderr}"
+                )[:3900]
+                finalized = record_poc_execution_result(
+                    attempt.attempt_id,
+                    outcome=outcome,
+                    summary=summary,
+                    actor=args.actor,
+                    task_id=attempt.task_id,
+                )
+                emit_poc({
+                    "attempt": finalized.model_dump(mode="json"),
+                    "events": list_poc_execution_events(attempt.attempt_id),
+                    "execution": {
+                        "performed": completed is not None,
+                        "runtime_argv": runtime_argv,
+                        "arguments": args.arg,
+                        "exit_code": exit_code,
+                        "error": str(execution_error) if execution_error else None,
+                        "stdout": stdout,
+                        "stderr": stderr,
+                        "source_sha256": revision.source_sha256,
+                        "revision_number": selected_revision,
+                    },
                 }, args.json)
             elif args.poc_action == "result":
                 attempt = record_poc_execution_result(

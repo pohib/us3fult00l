@@ -21,6 +21,87 @@ def _disable_external_research(monkeypatch, tmp_path: Path) -> None:
 
 
 
+def test_cli_poc_run_executes_selected_revision_and_records_result(
+    monkeypatch, capsys, tmp_path
+) -> None:
+    import subprocess
+    from types import SimpleNamespace
+
+    from vre.main import run
+
+    source = "print('poc-ran')\n"
+    revision = SimpleNamespace(
+        revision_number=3,
+        source_code=source,
+        source_sha256="a" * 64,
+    )
+    record = SimpleNamespace(
+        poc_id="poc-cli-run",
+        current_revision=4,
+        language="python",
+        runtime=None,
+    )
+    attempt = SimpleNamespace(
+        attempt_id="attempt-cli-run",
+        task_id=None,
+        model_dump=lambda mode="json": {
+            "attempt_id": "attempt-cli-run",
+            "status": "running",
+            "revision_number": 3,
+        },
+    )
+    finalized = SimpleNamespace(
+        attempt_id="attempt-cli-run",
+        task_id=None,
+        model_dump=lambda mode="json": {
+            "attempt_id": "attempt-cli-run",
+            "status": "succeeded",
+            "revision_number": 3,
+        },
+    )
+    calls = {}
+    monkeypatch.setattr("vre.poc_engine.get_poc", lambda _poc_id: record)
+    monkeypatch.setattr(
+        "vre.poc_engine.get_poc_revision",
+        lambda _poc_id, number: revision if number == 3 else None,
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.start_poc_execution_attempt",
+        lambda *args, **kwargs: attempt,
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.record_poc_execution_result",
+        lambda *args, **kwargs: (calls.update(result=kwargs) or finalized),
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.list_poc_execution_events",
+        lambda _attempt_id: [{"event_type": "execution_result_recorded"}],
+    )
+
+    def fake_run(command, **kwargs):
+        calls["command"] = command
+        calls["source"] = Path(command[1]).read_text(encoding="utf-8")
+        calls["kwargs"] = kwargs
+        return subprocess.CompletedProcess(command, 0, stdout="poc-ran\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    run([
+        "poc", "run", "poc-cli-run",
+        "--revision", "3",
+        "--arg", "--target=127.0.0.1",
+        "--acknowledge-risk",
+    ])
+
+    output = json.loads(capsys.readouterr().out)
+    assert calls["source"] == source
+    assert calls["command"][-1] == "--target=127.0.0.1"
+    assert calls["kwargs"]["timeout"] is None
+    assert calls["result"]["outcome"] == "succeeded"
+    assert output["execution"]["performed"] is True
+    assert output["execution"]["revision_number"] == 3
+    assert output["attempt"]["status"] == "succeeded"
+
+
 def test_cli_core_operation_registry_and_selected_operation_plan(capsys, monkeypatch) -> None:
     from vre.main import run
     from vre.storage import create_engagement, create_project
