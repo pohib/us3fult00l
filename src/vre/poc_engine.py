@@ -9,7 +9,6 @@ from typing import Any
 from uuid import uuid4
 
 from vre.core.poc import (
-    MAX_POC_SOURCE_CHARS,
     PoCExecutionAttemptRecord,
     PoCOrigin,
     PoCRecord,
@@ -417,8 +416,8 @@ def create_poc(
         raise ValueError("PoC author must contain 1 to 256 characters.")
     if not language or len(language) > 64:
         raise ValueError("PoC language must contain 1 to 64 characters.")
-    if not source_code or len(source_code) > MAX_POC_SOURCE_CHARS:
-        raise ValueError(f"PoC source must contain 1 to {MAX_POC_SOURCE_CHARS} characters.")
+    if not source_code:
+        raise ValueError("PoC source must not be empty.")
     if finding_id and not engagement_id:
         raise ValueError("A finding-linked PoC must belong to an Engagement.")
     if engagement_id:
