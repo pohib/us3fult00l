@@ -1462,8 +1462,8 @@ _STAGE_GUIDE_ENTRIES = {
         ("poc generate-exploit-from-finding",
          "generate a bounded read-only exploit proof or editable exploit scaffold."),
         ("poc edit", "edit the selected PoC source and save a new revision."),
-        ("poc start", "start an explicitly acknowledged operator-run attempt; "
-         "APTT never executes source."),
+        ("poc run", "execute an exact PoC revision with its configured or supplied runtime."),
+        ("poc start", "create an acknowledged attempt without launching the source."),
         ("poc result", "record an operator-reported outcome and attempt-bound Evidence."),
         ("task", "review completed Worker artifacts before accepting them as Evidence."),
         ("findings", "select and inspect the finding a PoC is intended to validate."),
@@ -2241,7 +2241,7 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         )
 
     if action == "list":
-        print("Commands: poc edit · poc start · poc result · poc show <poc_id>")
+        print("Commands: poc edit · poc run · poc start · poc result · poc show <poc_id>")
         return
 
     selection = session.prompt("Select PoC number (or 'q' to cancel): ").strip()
