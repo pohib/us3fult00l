@@ -489,7 +489,7 @@ def test_poc_revision_api_accepts_operator_edited_source_and_preserves_history()
     assert revised.status_code == 200
     assert revised.json()["revision_number"] == 2
     assert revised.json()["validation"]["revision_number"] == 2
-    assert revised.json()["validation"]["status"] in {"passed", "failed"}
+    assert revised.json()["validation"]["status"] == "warning"
     assert revised.json()["source_executed"] is False
     details = client.get(f"/v1/pocs/{poc_id}")
     assert details.status_code == 200
