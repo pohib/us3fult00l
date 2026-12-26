@@ -331,7 +331,7 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
         )
 
 
-def test_written_poc_can_start_an_operator_execution_attempt_and_generated_type_is_inferred() -> None:
+def test_written_poc_can_start_operator_execution_and_generated_type_is_inferred() -> None:
     from vre.storage import create_engagement, create_project
 
     project = create_project("Written PoC execution")
