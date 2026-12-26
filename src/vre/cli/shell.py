@@ -1454,13 +1454,13 @@ _STAGE_GUIDE_ENTRIES = {
     ),
     "poc_engineering": (
         ("poc context", "preview independent CVE/CWE context for a Finding."),
-        ("poc", "create/list/show/revise/validate immutable PoC source revisions."),
+        ("poc", "create/list/show/revise/validate and execute editable PoC revisions."),
         ("poc generate-diagnostic",
          "generate a bounded HTTP diagnostic source; generation makes no network requests."),
         ("poc generate-from-finding",
          "generate supported diagnostics from the active Finding's declared CWE context."),
         ("poc generate-exploit-from-finding",
-         "generate a bounded read-only exploit proof or editable exploit scaffold."),
+         "create an editable exploit-source scaffold from Finding evidence and context."),
         ("poc edit", "edit the selected PoC source and save a new revision."),
         ("poc run", "execute an exact PoC revision with its configured or supplied runtime."),
         ("poc start", "create an acknowledged attempt without launching the source."),
@@ -1584,12 +1584,19 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
         "operations configure": "Choose an operation and configure its Worker-backed tool profile.",
         "operations": "List Core operations; configure a selected operation's tool adapter.",
         "poc": "List PoCs linked to the active Engagement and show the guided Workbench.",
+        "poc show": (
+            "Select a PoC by its displayed number and inspect source, revision history, "
+            "static validation and execution attempts."
+        ),
         "poc generate-diagnostic": (
             "Generate a deterministic HTTP diagnostic source; it does not contact or "
             "execute against a target."
         ),
         "poc edit": "Open the selected PoC source in VISUAL/EDITOR and save a new revision.",
-        "poc run": "Execute a selected PoC revision using its configured or supplied runtime.",
+        "poc run": (
+            "Execute a selected editable PoC revision using its configured or supplied "
+            "runtime, arguments and optional working directory/timeout."
+        ),
         "poc start": "Create an acknowledged execution attempt.",
         "poc result": "Record an execution outcome and attach Evidence.",
         "guide": "Show stage-specific command families and their execution boundaries.",
