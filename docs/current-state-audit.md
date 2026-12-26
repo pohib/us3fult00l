@@ -3,7 +3,7 @@
 **Audit date:** 2026-12-26  
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
-**Source audit base:** `eeee3af58b2bdd6b73c8ff69cee64f8c43c080fc`  
+**Source audit base:** `05b7c0653a7f22a2c3ea0fae83f49a9766f677dc`  
 **CI:** run [51836269398](https://github.com/pohib/us3fult00l/actions/runs/51836269398) is the verification run for source base `c8984f72c74080864c27cba2e188d75ad2a5e8f3`; its full quality, PostgreSQL, installer and fuzz jobs are being checked. The previous fully successful baseline remains run [51831776776](https://github.com/pohib/us3fult00l/actions/runs/51831776776) for `fa8965087619fd45ec136ab050de385077e89bd4`. GUI build jobs remain intentionally skipped.
 
 The roadmap remains authoritative for milestone scope, acceptance criteria and delivery order. This document reports implementation evidence and must not redefine milestone gates.
