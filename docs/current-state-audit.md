@@ -184,3 +184,8 @@ Validation for source base `d33458285d4d5a445f417dc23012faa68d371d67`: 1,837 tes
 - CVE context remains an independent provenance track and never selects a template. Existing report/evidence references and unresolved-context warnings are retained in each generated revision's source provenance.
 - Unsupported CWEs are reported. CWE-79 generation requires an operator-supplied query parameter; the workflow never guesses a parameter name.
 - One immutable Finding-linked diagnostic PoC is persisted per supported template. API, CLI/CLI Shell and TUI expose the workflow; generated source is not executed and no target request is made.
+
+
+## 2026-12-26 — Operator-editable PoC authoring and exploit generation
+
+Generated and imported diagnostic/exploit source can be edited in the TUI, the configured CLI editor, or through API revision creation. Saving edits appends a new SHA-256 revision and preserves all earlier source snapshots; execution attempts remain pinned to their selected revision. Finding-guided exploit generation now creates a bounded read-only CWE-639 HTTP proof or an editable exploit-development scaffold for other CWE contexts. This does not claim a working exploit for arbitrary CVEs/CWEs; broader vulnerability-specific templates, runtime validation, and sandboxed execution remain open.

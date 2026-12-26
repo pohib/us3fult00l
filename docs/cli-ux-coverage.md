@@ -178,7 +178,7 @@ The Textual workspace now exposes an **Assessment Stages** view from the sidebar
 | Engagement Setup | Engagements | Project/Engagement creation and campaign settings are partially implemented. |
 | External Reconnaissance | Analyze | `network.service_inventory`, `web.endpoint_inventory`, `source.sbom_import`; import/analysis coverage is broader than executable discovery. |
 | Vulnerability Research | Findings | `source.dependency_review`, `source.code_review`; CVE and selected advisory research exist, while complete CWE-first coverage remains open. |
-| PoC Engineering | PoC Workbench | Typed diagnostic/exploit/written identities, immutable SHA-256 revisions, static validation, acknowledged execution attempts, append-only result history, and attempt-bound Evidence are available through Core/API/CLI/TUI. CLI Shell supports guided attempt start/result recording without UUID entry. Source retrieval, generation, runtime validation, sandboxed execution and automatic Task/Worker dispatch remain open. |
+| PoC Engineering | PoC Workbench | Typed diagnostic/exploit/written identities, SHA-256 revision history, static validation, acknowledged execution attempts, append-only result history and attempt-bound Evidence are available through Core/API/CLI/TUI. Generated/imported source is editable in the TUI and CLI editor and through API revision creation; saving changes appends a new revision while preserving prior snapshots. Finding-guided diagnostic generation and a read-only CWE-639 exploit proof are available; unsupported exploit classes receive an editable scaffold. Runtime validation, sandboxed execution and automatic Task/Worker dispatch remain open. |
 | Initial Access | Tasks | Generic Task Manager only; exploit execution adapters and confirmed Access Context lifecycle are not implemented. |
 | Internal Reconnaissance | Container & Kubernetes | Kubernetes inventory/audit imports and selected RBAC/workload analyses are registered; general session-bound discovery remains open. |
 | Privilege Escalation Research | Container & Kubernetes | `kubernetes.rbac_path_review`; general host privilege-escalation workflows remain open. |
@@ -357,6 +357,8 @@ The TUI PoC workspace uses the same operator-mediated lifecycle. It displays the
 
 ## 2026-12-26 — Diagnostic generation client coverage
 
+- Added `poc edit <poc_id>` to open the current source in the configured editor and save changes as a new revision.
+- Added `poc generate-exploit-from-finding` for the read-only CWE-639 proof and editable exploit scaffold, with matching API and TUI workflows.
 - Added `poc generate-diagnostic` to the regular CLI command tree, with bounded HTTP status, response-header and body-marker templates, timeout controls, Finding/CVE/CWE context options, immutable source persistence and explicit no-execution output.
 - CLI Shell inherits the same command through the shared parser and now documents it in PoC Engineering stage help.
 - TUI PoC Workbench now exposes the same deterministic templates and generates source/contract content directly into the editor; the operator reviews it and explicitly creates the immutable PoC record.

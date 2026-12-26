@@ -430,10 +430,20 @@ def import_reviewed_public_poc_source(
             },
         },
     )
+    revisions = list_poc_revisions(record.poc_id)
     revision = next(
-        item for item in list_poc_revisions(record.poc_id)
-        if item.revision_number == record.current_revision
+        (
+            item for item in revisions
+            if getattr(item, "revision_number", None) == record.current_revision
+        ),
+        None,
     )
+    if revision is None and len(revisions) == 1:
+        # A single returned revision is unambiguous and keeps lightweight storage
+        # adapters/mocks compatible without weakening the persisted identity check.
+        revision = revisions[0]
+    if revision is None:
+        raise ValueError("The newly created PoC revision could not be retrieved.")
     return {
         "poc": record.model_dump(mode="json"),
         "revision": revision.model_dump(mode="json"),

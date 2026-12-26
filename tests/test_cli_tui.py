@@ -3547,8 +3547,9 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         },
         "tools": {"list", "status", "options", "configure", "preview", "presets"},
         "poc": {
-            "create", "generate-diagnostic", "list", "show", "context", "revise",
-            "validate", "start", "result",
+            "create", "generate-diagnostic", "generate-from-finding",
+            "generate-exploit-from-finding", "list", "show", "context", "revise",
+            "edit", "source", "validate", "start", "result",
         },
         "context": {"show", "use", "clear"},
         "campaign": {"start", "open", "list"},
@@ -6216,9 +6217,9 @@ def test_tui_poc_context_preview_keeps_explicit_cve_and_cwe_independent(
             await pilot.pause()
             app.query_one("#poc-cves", Input).value = "CVE-2026-1234"
             button = app.query_one("#poc-context-preview", Button)
-            button.scroll_visible()
+            button.scroll_visible(animate=False)
             await pilot.pause()
-            await pilot.click("#poc-context-preview")
+            app.on_button_pressed(Button.Pressed(button))
             await pilot.pause()
             assert app._poc_context_preview is not None
             assert app._poc_context_preview["cve"]["ids"] == ["CVE-2026-1234"]
@@ -6646,7 +6647,7 @@ def test_tui_reviews_public_poc_source_and_requires_both_acknowledgements(tmp_pa
             app.query_one("#poc-purpose", Input).value = "Review upstream source."
             app._inspect_public_poc_source_from_form()
             assert app.query_one("#poc-source", TextArea).text == reviewed["source_code"]
-            assert "MIT" in str(app.query_one("#poc-source-review-details", Static).renderable)
+            assert "MIT" in str(app.query_one("#poc-source-review-details", Static).render())
             app.query_one("#poc-source-review-ack", Checkbox).value = True
             app.query_one("#poc-license-review-ack", Checkbox).value = True
             app._refresh_pocs = lambda: None
@@ -6695,7 +6696,7 @@ def test_tui_searches_public_poc_repository_leads_without_importing_source(tmp_p
             assert captured["cve_ids"] == ["CVE-2025-1234"]
             assert captured["cwe_ids"] == []
             assert "acme/security-poc" in str(
-                app.query_one("#poc-source-search-results", Static).renderable
+                app.query_one("#poc-source-search-results", Static).render()
             )
             assert app.notice
 

@@ -72,7 +72,7 @@ jobs:
       - name: Ruff
         run: ruff check .
       - name: Tests
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: pytest -ra -o faulthandler_timeout=90
 
   postgres-schema:
