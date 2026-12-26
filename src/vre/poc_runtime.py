@@ -1,7 +1,5 @@
 """Operator-invoked local execution for an exact PoC source revision."""
 
-from __future__ import annotations
-
 
 
 def _default_runtimes() -> dict[str, str]:
