@@ -112,12 +112,6 @@ _RU = {
     "Source claims match supplied evidence": "Заявления исходника совпадают с доказательствами",
     "Source applicability remains unresolved": "Применимость исходника не установлена",
     "PoC source applicability assessment failed": "Не удалось оценить применимость источника PoC",
-    "Source claims JSON": "Заявления исходника (JSON)",
-    "Target evidence JSON": "Доказательства по цели (JSON)",
-    "Assess source applicability": "Оценить применимость исходника",
-    "Source claims match supplied evidence": "Заявления исходника совпадают с доказательствами",
-    "Source applicability remains unresolved": "Применимость исходника не установлена",
-    "PoC source applicability assessment failed": "Не удалось оценить применимость источника PoC",
     "Public source is ready for manual review; no code was executed.": (
         "Публичный исходник готов к ручной проверке; код не исполнялся."
     ),
@@ -3081,10 +3075,13 @@ class OperatorWorkspaceApp(App[None]):
                         )
                     yield Static("", id="poc-source-review-details", classes="view-panel")
                     yield Label(self._tr("Source claims JSON"), classes="field-label")
-                    yield TextArea('{"cve_ids":[],"cwe_ids":[],"products":[],"versions":[],"platforms":[],"prerequisites":[]}', id="poc-source-claims", soft_wrap=True)
+                    yield TextArea(id="poc-source-claims", soft_wrap=True)
                     yield Label(self._tr("Target evidence JSON"), classes="field-label")
-                    yield TextArea('{"cve_ids":[],"cwe_ids":[],"products":[],"versions":[],"platforms":[],"prerequisites":[]}', id="poc-target-evidence", soft_wrap=True)
-                    yield Button(self._tr("Assess source applicability"), id="poc-source-applicability")
+                    yield TextArea(id="poc-target-evidence", soft_wrap=True)
+                    yield Button(
+                        self._tr("Assess source applicability"),
+                        id="poc-source-applicability",
+                    )
                     yield Static("", id="poc-source-applicability-result", classes="view-panel")
                     yield Label(self._tr("Purpose"), classes="field-label")
                     yield Input(placeholder=self._tr("Purpose"), id="poc-purpose")
