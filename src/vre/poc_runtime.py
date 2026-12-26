@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import pathlib
 import shlex
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
 
 
 _DEFAULT_RUNTIMES = {
@@ -69,7 +69,7 @@ def execute_poc_source(
     execution_error: BaseException | None = None
     execution_started = False
     with tempfile.TemporaryDirectory(prefix="aptt-poc-run-") as directory:
-        source_path = Path(directory) / f"{filename_stem}{suffix}"
+        source_path = pathlib.Path(directory) / f"{filename_stem}{suffix}"
         source_path.write_text(source_code, encoding="utf-8")
         command = [*runtime_argv, str(source_path), *command_arguments]
         try:
