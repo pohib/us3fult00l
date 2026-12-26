@@ -9,7 +9,7 @@ from vre.core.assets import AssetConfidence, AssetType
 from vre.core.findings import FindingStatus
 from vre.core.models import ResearchReport, ScanInput
 from vre.core.operating import StealthStrategy
-from vre.core.poc import MAX_POC_SOURCE_CHARS, PoCOrigin, PoCType
+from vre.core.poc import PoCOrigin, PoCType
 from vre.core.scope import ScopeAction, ScopeMode, ScopeRule
 from vre.core.tasks import TaskAction
 
@@ -45,7 +45,7 @@ class FindingDiagnosticPoCGenerateRequest(BaseModel):
     """Generate diagnostic PoCs from explicit Finding CWE context."""
 
     author: str = Field(default="operator", min_length=1, max_length=256)
-    timeout_seconds: int = Field(default=10, ge=1, le=30)
+    timeout_seconds: int = Field(default=10, ge=1)
     parameter_name: str | None = Field(default=None, max_length=64)
     reflection_marker: str | None = Field(default=None, max_length=128)
 
@@ -131,7 +131,7 @@ class PoCCreateRequest(BaseModel):
     poc_type: PoCType | None = None
     language: str = Field(min_length=1, max_length=64)
     runtime: str | None = Field(default=None, max_length=128)
-    source_code: str = Field(min_length=1, max_length=MAX_POC_SOURCE_CHARS)
+    source_code: str = Field(min_length=1)
     author: str = Field(min_length=1, max_length=256)
     engagement_id: str | None = Field(default=None, min_length=36, max_length=36)
     finding_id: str | None = Field(default=None, min_length=24, max_length=24)

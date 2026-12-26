@@ -3173,7 +3173,7 @@ class OperatorWorkspaceApp(App[None]):
                             id="poc-generation-status",
                         )
                         yield Input(
-                            value="10", placeholder=self._tr("Timeout seconds (1-30)"),
+                            value="10", placeholder=self._tr("Timeout seconds"),
                             id="poc-generation-timeout",
                         )
                     with Horizontal():

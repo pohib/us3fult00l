@@ -33,8 +33,8 @@ def build_diagnostic_poc_source(
     }:
         raise ValueError("Unsupported diagnostic PoC template.")
     if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, int):
-        raise ValueError("Timeout must be an integer from 1 to 30 seconds.")
-    if not 1 <= timeout_seconds <= 30:
+        raise ValueError("Timeout must be a positive integer.")
+    if timeout_seconds < 1:
         raise ValueError("Timeout must be an integer from 1 to 30 seconds.")
     if isinstance(expected_status, bool) or not isinstance(expected_status, int):
         raise ValueError("Expected HTTP status must be an integer from 100 to 599.")

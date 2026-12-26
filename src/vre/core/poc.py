@@ -11,7 +11,6 @@ from pydantic import BaseModel, Field
 
 from vre.poc_source_analysis import analyze_source_behavior
 
-MAX_POC_SOURCE_CHARS = 1_000_000
 PoCOrigin = Literal["user_authored", "imported", "generated_diagnostic", "generated_exploit"]
 PoCType = Literal["diagnostic", "exploit", "written"]
 PoCExecutionStatus = Literal["running", "succeeded", "failed", "inconclusive", "cancelled"]
@@ -44,7 +43,7 @@ class PoCRevisionRecord(BaseModel):
     poc_id: str = Field(min_length=36, max_length=36)
     revision_number: int = Field(ge=1)
     parent_revision_number: int | None = Field(default=None, ge=1)
-    source_code: str = Field(max_length=MAX_POC_SOURCE_CHARS)
+    source_code: str
     source_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
     author: str = Field(min_length=1, max_length=256)
     rationale: str | None = Field(default=None, max_length=4000)

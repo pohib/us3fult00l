@@ -37,8 +37,12 @@ def test_http_header_and_body_templates_require_specific_parameters() -> None:
 
 
 def test_diagnostic_generator_rejects_invalid_bounds_and_header_injection() -> None:
-    with pytest.raises(ValueError, match="1 to 30"):
-        build_diagnostic_poc_source(template="http_status", timeout_seconds=31)
+    with pytest.raises(ValueError, match="positive integer"):
+        build_diagnostic_poc_source(template="http_status", timeout_seconds=0)
+    long_timeout = build_diagnostic_poc_source(
+        template="http_status", timeout_seconds=900
+    )
+    assert long_timeout["parameters"]["timeout_seconds"] == 900
     with pytest.raises(ValueError, match="line breaks"):
         build_diagnostic_poc_source(
             template="http_header", header_name="X-Test", header_value="ok\r\nInjected: yes"
