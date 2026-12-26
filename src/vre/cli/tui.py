@@ -13782,7 +13782,7 @@ class OperatorWorkspaceApp(App[None]):
             return
         import shlex
 
-        from vre.poc_runtime import execute_poc_source
+        from vre.poc_runtime import execute_poc_source, resolve_poc_runtime
 
         record = self.poc_getter(self.selected_poc_id)
         if record is None:
@@ -13802,6 +13802,7 @@ class OperatorWorkspaceApp(App[None]):
             if timeout is not None and timeout <= 0:
                 raise ValueError("Timeout must be positive.")
             cwd = self.query_one("#poc-runtime-cwd", Input).value.strip() or None
+            resolve_poc_runtime(record.language, runtime or record.runtime)
             attempt = self.poc_execution_starter(
                 self.selected_poc_id,
                 actor="operator",
