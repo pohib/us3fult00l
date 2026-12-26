@@ -236,6 +236,14 @@ def _build_parser() -> argparse.ArgumentParser:
     poc_from_finding.add_argument("--timeout", type=int, default=10)
     poc_from_finding.add_argument("--parameter-name")
     poc_from_finding.add_argument("--reflection-marker")
+    poc_exploit_from_finding = poc_sub.add_parser(
+        "generate-exploit-from-finding",
+        help="Create an editable exploit-development scaffold from Finding provenance.",
+    )
+    poc_exploit_from_finding.add_argument("--engagement-id")
+    poc_exploit_from_finding.add_argument("--finding-id", required=True)
+    poc_exploit_from_finding.add_argument("--author", default=getpass.getuser())
+    poc_exploit_from_finding.add_argument("--json", action="store_true")
     poc_source = poc_sub.add_parser(
         "source", help="Inspect and import public PoC source from allowlisted GitHub URLs."
     )
@@ -303,6 +311,14 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Replace the generated diagnostic/exploit validation contract.",
     )
     poc_revise.add_argument("--json", action="store_true")
+    poc_edit = poc_sub.add_parser(
+        "edit", help="Open the current PoC source in $VISUAL/$EDITOR and save operator changes."
+    )
+    poc_edit.add_argument("poc_id")
+    poc_edit.add_argument("--author", default=getpass.getuser())
+    poc_edit.add_argument("--rationale", default="Operator-edited PoC source")
+    poc_edit.add_argument("--editor", help="Editor command; defaults to $VISUAL or $EDITOR.")
+    poc_edit.add_argument("--json", action="store_true")
     poc_validate = poc_sub.add_parser(
         "validate", help="Run non-executing static validation."
     )
@@ -1560,6 +1576,7 @@ def run(argv: Sequence[str] | None = None) -> None:
             get_poc,
             list_poc_execution_attempts,
             list_poc_execution_events,
+            get_poc_revision,
             list_poc_revisions,
             list_poc_validations,
             list_pocs,
@@ -1668,6 +1685,27 @@ def run(argv: Sequence[str] | None = None) -> None:
                     reflection_marker=args.reflection_marker,
                 )
                 print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+            elif args.poc_action == "generate-exploit-from-finding":
+                from vre.poc_engine import generate_exploit_poc_scaffold_for_finding
+
+                engagement_id = args.engagement_id
+                if not engagement_id:
+                    from vre.application.context import WorkspaceContextService
+
+                    active = WorkspaceContextService().restore().engagement
+                    engagement_id = (
+                        str(active.engagement_id) if active is not None else None
+                    )
+                if not engagement_id:
+                    raise ValueError(
+                        "Select an active Engagement or pass --engagement-id."
+                    )
+                result = generate_exploit_poc_scaffold_for_finding(
+                    engagement_id=engagement_id,
+                    finding_id=args.finding_id,
+                    author=args.author,
+                )
+                print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
             elif args.poc_action == "generate-diagnostic":
                 from vre.poc_generation import build_diagnostic_poc_source
 
@@ -1763,6 +1801,61 @@ def run(argv: Sequence[str] | None = None) -> None:
                     source_reference=source_reference,
                 )
                 emit_poc(revision.model_dump(mode="json"), args.json)
+            elif args.poc_action == "edit":
+                import os
+                import shlex
+                import subprocess
+                import tempfile
+
+                record = get_poc(args.poc_id)
+                if record is None:
+                    raise ValueError("PoC not found.")
+                current = get_poc_revision(args.poc_id, record.current_revision)
+                if current is None:
+                    raise ValueError("Current PoC revision not found.")
+                editor = args.editor or os.environ.get("VISUAL") or os.environ.get("EDITOR")
+                if not editor:
+                    raise ValueError(
+                        "Set VISUAL or EDITOR, or pass --editor to open the PoC editor."
+                    )
+                editor_argv = shlex.split(editor)
+                if not editor_argv:
+                    raise ValueError("The configured editor command is empty.")
+                extension = {
+                    "python": ".py",
+                    "powershell": ".ps1",
+                    "bash": ".sh",
+                    "javascript": ".js",
+                }.get(record.language, ".txt")
+                with tempfile.TemporaryDirectory(prefix="aptt-poc-") as directory:
+                    source_path = Path(directory) / f"{args.poc_id}{extension}"
+                    source_path.write_text(current.source_code, encoding="utf-8")
+                    completed = subprocess.run([*editor_argv, str(source_path)], check=False)
+                    if completed.returncode != 0:
+                        raise ValueError(
+                            "Editor exited with status "
+                            f"{completed.returncode}; no revision was saved."
+                        )
+                    edited_source = source_path.read_text(encoding="utf-8")
+                if edited_source == current.source_code:
+                    emit_poc({
+                        "poc_id": args.poc_id,
+                        "revision_number": current.revision_number,
+                        "changed": False,
+                        "message": "No source changes detected; no revision was created.",
+                    }, args.json)
+                else:
+                    revision = add_poc_revision(
+                        args.poc_id,
+                        edited_source,
+                        author=args.author,
+                        rationale=args.rationale,
+                    )
+                    emit_poc({
+                        "revision": revision.model_dump(mode="json"),
+                        "changed": True,
+                        "previous_revision_preserved": True,
+                    }, args.json)
             elif args.poc_action == "validate":
                 result = validate_poc(args.poc_id, revision_number=args.revision)
                 emit_poc(result.model_dump(mode="json"), args.json)

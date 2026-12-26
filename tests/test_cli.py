@@ -2561,3 +2561,55 @@ def test_cli_finding_generation_uses_active_engagement_context(capsys, monkeypat
     assert captured["engagement_id"] == "active-engagement"
     assert captured["finding_id"] == "finding-1"
     assert payload["execution_performed"] is False
+
+
+def test_cli_edit_opens_current_source_and_saves_operator_revision(
+    capsys, monkeypatch
+) -> None:
+    import subprocess
+    from types import SimpleNamespace
+
+    import vre.main as main
+
+    record = SimpleNamespace(poc_id="poc-edit", current_revision=3, language="python")
+    current = SimpleNamespace(
+        revision_number=3, source_code="def check():\\n    return False\\n"
+    )
+    captured = {}
+    monkeypatch.setattr(main, "get_poc", lambda _poc_id: record)
+    monkeypatch.setattr(
+        main, "get_poc_revision", lambda _poc_id, _revision: current
+    )
+
+    def editor(command, *, check):
+        assert check is False
+        assert command[0] == "test-editor"
+        Path(command[-1]).write_text(
+            "def check():\\n    return True\\n", encoding="utf-8"
+        )
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(subprocess, "run", editor)
+
+    def save(poc_id, source, **kwargs):
+        captured.update(poc_id=poc_id, source=source, **kwargs)
+        return SimpleNamespace(
+            revision_number=4,
+            source_sha256="b" * 64,
+            model_dump=lambda mode="json": {
+                "poc_id": poc_id,
+                "revision_number": 4,
+                "source_sha256": "b" * 64,
+            },
+        )
+
+    monkeypatch.setattr(main, "add_poc_revision", save)
+    main.run([
+        "poc", "edit", "poc-edit", "--editor", "test-editor",
+        "--author", "operator", "--json",
+    ])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["revision_number"] == 4
+    assert captured["poc_id"] == "poc-edit"
+    assert "return True" in captured["source"]
+    assert captured["author"] == "operator"
