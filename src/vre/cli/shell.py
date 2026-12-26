@@ -2202,6 +2202,7 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         list_pocs,
         record_poc_execution_result,
         start_poc_execution_attempt,
+        validate_poc,
     )
     from vre.storage import get_task
 
@@ -2296,10 +2297,14 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
             author=getuser(),
             rationale="Operator-edited PoC source from CLI Shell",
         )
+        validation = validate_poc(
+            poc.poc_id, revision_number=revision.revision_number
+        )
         print(
             f"PoC revision {revision.revision_number} saved · "
-            f"SHA-256 {revision.source_sha256[:16]}. "
-            "Previous revisions and attempt bindings are preserved."
+            f"SHA-256 {revision.source_sha256[:16]} · "
+            f"static validation {validation.status.upper()}. "
+            "Previous revisions and attempt bindings are preserved; source was not executed."
         )
         return
 

@@ -13560,10 +13560,23 @@ class OperatorWorkspaceApp(App[None]):
                 source_reference=source_reference,
             )
             self.selected_poc_revision_number = revision.revision_number
+            validation = self.poc_validator(
+                self.selected_poc_id, revision_number=revision.revision_number
+            )
+            rendered = [
+                f"{validation.status.upper()} · revision {validation.revision_number}",
+                f"SHA-256: {validation.source_sha256}",
+            ]
+            rendered.extend(
+                f"{check.status.upper()} · {check.check_id}: {check.summary}"
+                for check in validation.checks
+            )
+            self.query_one("#poc-validation-result", Static).update("\\n".join(rendered))
             self._refresh_pocs()
             self._set_notice(
                 f"{self._tr('PoC revision saved')}: {revision.revision_number} · "
-                f"{revision.source_sha256[:16]}"
+                f"{revision.source_sha256[:16]} · "
+                f"{self._tr('Static validation')}: {validation.status.upper()}"
             )
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('PoC revision failed')}: {exc}")

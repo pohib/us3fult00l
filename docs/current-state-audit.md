@@ -198,3 +198,11 @@ Generated and imported diagnostic/exploit source can be edited in the TUI, the c
 - Diagnostic and exploit generation persist static validation against the exact generated revision. The TUI surfaces the validation status alongside the source editor; no source is executed and generation makes no target requests.
 - Remaining gaps: broader vulnerability-specific exploit templates, applicability ranking, multi-forge source discovery, dependency/runtime validation, repair, CVSS, and sandboxed execution.
 - Weighted readiness is reassessed to 54% overall; PoC Engine is 61% (12% weight), adding 3.24 overall percentage points from the previous 51.16% baseline.
+
+
+## 2026-12-26 — Revision-bound validation after operator edits
+
+- CLI `poc edit`, CLI Shell `poc edit`, TUI revision saves and the PoC revision API now trigger persisted static validation immediately after the new source revision is committed.
+- Each result is bound to the exact revision and SHA-256. CLI/API return the validation payload; Shell/TUI show its status to the operator.
+- Validation failure does not roll back or discard manually authored source. The operator can continue editing; the existing execution gate still requires validation tied to the selected revision.
+- Source is never executed as part of saving or validating a revision.

@@ -3691,6 +3691,13 @@ def test_shell_guides_operator_edit_of_selected_poc_revision(
     monkeypatch.setattr(poc_engine, "list_poc_execution_attempts", lambda _id: [])
     monkeypatch.setattr(poc_engine, "get_poc_revision", lambda *_args: current)
     monkeypatch.setattr(poc_engine, "add_poc_revision", save)
+    monkeypatch.setattr(
+        poc_engine,
+        "validate_poc",
+        lambda _poc_id, *, revision_number: SimpleNamespace(
+            status="passed", revision_number=revision_number
+        ),
+    )
     monkeypatch.setenv("EDITOR", "test-editor")
     monkeypatch.setattr(subprocess, "run", editor)
 
@@ -3699,7 +3706,9 @@ def test_shell_guides_operator_edit_of_selected_poc_revision(
     assert captured["poc_id"] == "poc-edit"
     assert "return True" in captured["source"]
     assert captured["author"]
-    assert "PoC revision 3 saved" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "PoC revision 3 saved" in output
+    assert "static validation PASSED" in output
 
 
 def test_shell_routes_poc_edit_to_guided_revision_editor(monkeypatch, tmp_path) -> None:

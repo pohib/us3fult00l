@@ -363,3 +363,10 @@ The TUI PoC workspace uses the same operator-mediated lifecycle. It displays the
 - CLI Shell inherits the same command through the shared parser and now documents it in PoC Engineering stage help.
 - TUI PoC Workbench now exposes the same deterministic templates and generates source/contract content directly into the editor; the operator reviews it and explicitly creates the immutable PoC record.
 - Existing user-authored/imported source workflows remain unchanged. No TUI execution or network call was added.
+
+
+### Operator edits are validated as new revisions
+
+- Saving a manual source edit in CLI, CLI Shell, TUI or API appends a revision and automatically runs non-executing static validation against that exact revision.
+- The validation result and source digest are returned or shown alongside the new revision. A failed check does not discard operator work; the source remains editable for another revision.
+- Execution attempts continue to bind to the exact revision, SHA-256 and validation record. A previous revision's passing validation is never reused for newly edited source.

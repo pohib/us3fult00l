@@ -2864,10 +2864,14 @@ def add_poc_revision_endpoint(
     """Append a source revision without overwriting prior PoC content."""
     try:
         revision = add_poc_revision(poc_id, **request.model_dump())
+        validation = validate_poc(poc_id, revision_number=revision.revision_number)
     except ValueError as exc:
         status = 404 if str(exc) == "PoC not found." else 409
         raise HTTPException(status_code=status, detail=str(exc)) from exc
-    return revision.model_dump(mode="json")
+    payload = revision.model_dump(mode="json")
+    payload["validation"] = validation.model_dump(mode="json")
+    payload["source_executed"] = False
+    return payload
 
 
 @app.post("/v1/pocs/{poc_id}/validate")

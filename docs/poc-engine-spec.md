@@ -133,7 +133,7 @@ Report each check independently: structural/metadata validation; syntax/compilat
 
 Capture exit code, stdout/stderr, structured exception, target response where available and environment metadata. Classify syntax, dependency, parameter, platform, network, authentication, target mismatch, policy denial, timeout, unexpected response and unknown errors.
 
-A repair creates a new revision linked to failed revision and diagnostic evidence. Explain suspected cause and changed behavior, then rerun applicable validation. Repair attempts are bounded; exhaustion returns the diagnostic package to the operator. Never overwrite source or attempt history.
+A repair creates a new revision linked to failed revision and diagnostic evidence. Explain suspected cause and changed behavior, then rerun applicable validation. Repair attempts are bounded; exhaustion returns the diagnostic package to the operator. Never overwrite source or attempt history. Every operator-authored revision is automatically statically validated against its exact revision number and SHA-256 immediately after persistence in CLI, CLI Shell, TUI and API. A failed validation does not discard the saved source; it remains editable, but the result is visible and execution eligibility remains governed by the revision-bound validation record.
 
 ## Execution and result verification
 

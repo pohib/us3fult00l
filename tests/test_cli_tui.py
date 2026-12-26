@@ -6081,6 +6081,10 @@ def test_tui_poc_create_preserves_generated_validation_contract(tmp_path) -> Non
         poc_getter=lambda _poc_id: record,
         poc_revision_loader=lambda _poc_id: [revision],
         poc_revision_getter=lambda _poc_id, _revision_number: revision,
+        poc_validator=lambda _poc_id, *, revision_number: SimpleNamespace(
+            status="passed", revision_number=revision_number,
+            source_sha256="f" * 64, checks=[],
+        ),
     )
 
     async def scenario() -> None:
@@ -6110,6 +6114,12 @@ def test_tui_poc_create_preserves_generated_validation_contract(tmp_path) -> Non
                 "acknowledgement_required": True,
             })
             app._save_poc_revision()
+            validation_text = str(
+                app.query_one("#poc-validation-result", Static).render()
+            )
+            assert "PASSED" in validation_text
+            assert "revision 2" in validation_text
+            assert "Static validation" in app.notice
 
     asyncio.run(scenario())
     assert captured["source_reference"]["validation_contract"]["max_impact"] == "low_impact"

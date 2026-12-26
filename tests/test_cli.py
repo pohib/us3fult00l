@@ -2605,12 +2605,24 @@ def test_cli_edit_opens_current_source_and_saves_operator_revision(
         )
 
     monkeypatch.setattr(poc_engine, "add_poc_revision", save)
+    monkeypatch.setattr(
+        poc_engine,
+        "validate_poc",
+        lambda _poc_id, *, revision_number: SimpleNamespace(
+            status="passed",
+            model_dump=lambda mode="json": {
+                "status": "passed", "revision_number": revision_number
+            },
+        ),
+    )
     main.run([
         "poc", "edit", "poc-edit", "--editor", "test-editor",
         "--author", "operator", "--json",
     ])
     payload = json.loads(capsys.readouterr().out)
     assert payload["revision_number"] == 4
+    assert payload["validation"]["status"] == "passed"
+    assert payload["source_executed"] is False
     assert captured["poc_id"] == "poc-edit"
     assert "return True" in captured["source"]
     assert captured["author"] == "operator"

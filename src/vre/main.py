@@ -1850,10 +1850,15 @@ def run(argv: Sequence[str] | None = None) -> None:
                         author=args.author,
                         rationale=args.rationale,
                     )
+                    validation = validate_poc(
+                        args.poc_id, revision_number=revision.revision_number
+                    )
                     emit_poc({
                         "revision": revision.model_dump(mode="json"),
+                        "validation": validation.model_dump(mode="json"),
                         "changed": True,
                         "previous_revision_preserved": True,
+                        "source_executed": False,
                     }, args.json)
             elif args.poc_action == "validate":
                 result = validate_poc(args.poc_id, revision_number=args.revision)
