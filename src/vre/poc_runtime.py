@@ -3,25 +3,24 @@
 from __future__ import annotations
 
 import pathlib
-import shlex
-import subprocess
-import sys
-import tempfile
 
 
-_DEFAULT_RUNTIMES = {
-    "python": sys.executable,
-    "py": sys.executable,
-    "python3": sys.executable,
-    "bash": "bash",
-    "powershell": "pwsh",
-    "javascript": "node",
-    "typescript": "tsx",
-    "php": "php",
-    "ruby": "ruby",
-    "go": "go run",
-    "java": "java",
-}
+def _default_runtimes() -> dict[str, str]:
+    import sys
+
+    return {
+        "python": sys.executable,
+        "py": sys.executable,
+        "python3": sys.executable,
+        "bash": "bash",
+        "powershell": "pwsh",
+        "javascript": "node",
+        "typescript": "tsx",
+        "php": "php",
+        "ruby": "ruby",
+        "go": "go run",
+        "java": "java",
+    }
 _EXTENSIONS = {
     "python": ".py", "py": ".py", "python3": ".py",
     "bash": ".sh", "powershell": ".ps1", "javascript": ".js",
@@ -32,7 +31,9 @@ _EXTENSIONS = {
 
 def resolve_poc_runtime(language: str, runtime_command: str | None = None) -> list[str]:
     """Resolve the configured or default runtime before an attempt is recorded."""
-    selected_runtime = runtime_command or _DEFAULT_RUNTIMES.get(language.strip().lower())
+    import shlex
+
+    selected_runtime = runtime_command or _default_runtimes().get(language.strip().lower())
     if not selected_runtime:
         raise ValueError(
             "No default runtime is registered for this language; "
@@ -59,6 +60,9 @@ def execute_poc_source(
     No shell is used. Runtime selection is configurable, arguments are passed
     verbatim, and no timeout is imposed unless the operator supplies one.
     """
+    import subprocess
+    import tempfile
+
     normalized_language = language.strip().lower()
     runtime_argv = resolve_poc_runtime(normalized_language, runtime_command)
     if timeout_seconds is not None and timeout_seconds <= 0:
