@@ -1042,12 +1042,6 @@ def record_poc_execution_result(
         if process_attempt.status != "running":
             evidence_ids.extend(process_attempt.evidence_record_ids)
         elif process_attempt.finding_id:
-            stdout = str(process_result.get("stdout") or "")
-            stderr = str(process_result.get("stderr") or "")
-            arguments = process_result.get("arguments") or []
-            argument_digest = hashlib.sha256(
-                json.dumps(arguments, ensure_ascii=False, default=str).encode("utf-8")
-            ).hexdigest()
             try:
                 output_evidence = append_evidence_record(
                     process_attempt.engagement_id,

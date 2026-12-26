@@ -15,7 +15,7 @@ def test_http_status_generator_is_deterministic_and_does_not_contact_target() ->
     assert first["generator_version"] == "1.2.0"
     assert first["validation_contract"]["max_impact"] == "low_impact"
     assert first["usage_guide"]["invocation"].startswith("python generated_poc.py")
-    assert "65536" in first["usage_guide"]["limitations"][1]
+    assert "full response body" in first["usage_guide"]["limitations"][1].lower()
     assert "urlopen" not in first["source_code"]
     assert "opener.open" in first["source_code"]
     assert "redirect_request" in first["source_code"]
@@ -101,7 +101,7 @@ def test_security_diagnostic_templates_are_cwe_bound_and_non_executing(
     assert expected_signal in source
     assert "urllib.request" in source
     assert "NoRedirect" in source
-    assert "65536" in source
+    assert "body = response.read()" in source
     assert generated["validation_contract"]["weakness_context"]["cwe_ids"] == cwe_ids
     assert generated["execution_note"].find("not executed by APTT") >= 0
     assert generated["validation_contract"]["max_impact"] == "low_impact"
@@ -157,9 +157,10 @@ def test_cwe639_exploit_generator_is_read_only_and_requires_operator_credentials
     assert generated["template"] == "http_bola_read_only"
     assert "method=\"GET\"" in source
     assert "response_body_read" in source
-    assert "response.read(" not in source
+    assert "response.read()" in source
     assert "HTTPRedirectHandler" in source
-    assert "--acknowledge-risk" in source
+    assert "--acknowledge-risk" not in source
+    assert "choices=range(1, 16)" not in source
     assert "APTT_TEST_AUTHORIZATION" in source
     assert "subprocess" not in source
     assert generated["validation_contract"]["max_impact"] == "active"
@@ -177,6 +178,6 @@ def test_cwe863_uses_the_bounded_object_authorization_proof() -> None:
         "CWE-863"
     ]
     assert 'method="GET"' in generated["source_code"]
-    assert "response.read(" not in generated["source_code"]
+    assert "response.read()" in generated["source_code"]
     assert generated["execution_performed"] is False
     assert generated["network_requests_performed"] == 0

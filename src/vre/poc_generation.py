@@ -161,7 +161,7 @@ def main() -> int:
             status = int(response.code)
             headers = {key.lower(): value for key, value in response.headers.items()}
             set_cookie_headers = response.headers.get_all("Set-Cookie", [])
-            body = response.read(65536)
+            body = response.read()
     except (URLError, TimeoutError, OSError, ValueError) as error:
         print(json.dumps({"signal": "error", "error": str(error)}))
         return 2
@@ -245,7 +245,6 @@ def main() -> int:
         "http_status": status,
         "template": TEMPLATE,
         "body_bytes_inspected": len(body),
-        "body_truncated_at_limit": len(body) == 65536,
         **(
             {"missing_security_headers": missing, "checks": checks}
             if TEMPLATE == "http_security_headers" else {}
@@ -398,7 +397,7 @@ if __name__ == "__main__":
                 "One unauthenticated GET only; no cookies, credentials, request body "
                 "or custom headers."
             ),
-            "At most 65536 response bytes are inspected.",
+            "The full response body is inspected for the selected diagnostic marker.",
             *(
                 [
                     "The reflected-marker check never executes JavaScript or browser code.",
@@ -474,12 +473,13 @@ def build_exploit_poc_scaffold(
     if authorization_cwes:
         source = '''"""APTT read-only CWE-639/CWE-863 object-authorization proof.
 
-One operator-invoked GET request; no response body is read, no redirects are followed,
-and no state-changing method or payload is used. Use a low-privilege test identity.
+One operator-invoked GET request; the response body is inspected, redirects are not
+followed, and no state-changing method or payload is used. Use a low-privilege identity.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from urllib.error import HTTPError, URLError
@@ -500,19 +500,16 @@ def main() -> int:
         default="APTT_TEST_AUTHORIZATION",
         help="Environment variable containing a low-privilege Authorization header value",
     )
-    parser.add_argument("--authorization-reference", required=True)
-    parser.add_argument("--acknowledge-risk", action="store_true")
-    parser.add_argument("--timeout", type=int, default=8, choices=range(1, 16))
+    parser.add_argument("--authorization-reference", default="")
+    parser.add_argument("--timeout", type=float, default=8)
     args = parser.parse_args()
     parsed = urlsplit(args.url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         parser.error("--url must be an HTTP(S) URL with a hostname")
     if parsed.username is not None or parsed.password is not None:
         parser.error("URL credentials are not accepted")
-    if not args.acknowledge_risk:
-        parser.error("explicit --acknowledge-risk is required")
-    if not args.authorization_reference.strip():
-        parser.error("an authorization reference is required")
+    if args.timeout <= 0:
+        parser.error("--timeout must be positive")
     authorization = os.environ.get(args.authorization_env, "")
     if not authorization:
         parser.error(
@@ -529,8 +526,10 @@ def main() -> int:
         try:
             with opener.open(request, timeout=args.timeout) as response:
                 status = int(response.status)
+                body = response.read()
         except HTTPError as exc:
             status = int(exc.code)
+            body = exc.read()
             exc.close()
         except (URLError, TimeoutError, OSError) as exc:
             print(json.dumps({
@@ -551,10 +550,13 @@ def main() -> int:
     print(json.dumps({
         "outcome": outcome,
         "http_status": status,
-        "response_body_read": False,
+        "response_body_read": True,
+        "response_body_bytes": len(body),
+        "response_body_sha256": hashlib.sha256(body).hexdigest(),
+        "response_body_excerpt": body.decode("utf-8", errors="replace")[:2000],
         "redirects_followed": False,
         "request_method": "GET",
-        "authorization_reference": args.authorization_reference,
+        "authorization_reference": args.authorization_reference or None,
         "limitations": [
             "A 2xx response is not proof without ownership and principal evidence.",
             "Run only with an approved low-privilege test identity and a known test object.",
@@ -611,16 +613,16 @@ if __name__ == "__main__":
             "invocation": (
                 "APTT_TEST_AUTHORIZATION='<test-token>' python exploit_poc.py "
                 "--url https://authorized.example/api/objects/other-user-test "
-                "--authorization-reference CHANGE-123 --acknowledge-risk"
+                "--authorization-reference CHANGE-123"
             ),
             "expected_output": (
                 "2xx is reported as potential unauthorized object access; 401/403 as denied; "
-                "other outcomes are inconclusive. The response body is never read."
+                "other outcomes are inconclusive. A response excerpt and SHA-256 are included."
             ),
             "limitations": [
                 "A 2xx response needs principal/ownership evidence; it is not proof.",
                 "The script performs one GET only and does not enumerate identifiers.",
-                "No response body, cookie, or credential is written to output or PoC metadata.",
+                "A response excerpt is included; credentials are not written to PoC metadata.",
             ],
             "cleanup": "No target state is changed by the generated request.",
         }

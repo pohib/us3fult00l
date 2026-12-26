@@ -492,6 +492,15 @@ def test_linked_operator_poc_task_records_failure_and_replays_idempotently() -> 
         summary="The expected diagnostic condition was not observed.",
         actor="poc-operator",
         evidence_record_ids=failed.evidence_record_ids,
+        process_result={
+            "performed": True,
+            "runtime_argv": ["python"],
+            "arguments": [],
+            "exit_code": 1,
+            "error": None,
+            "stdout": "expected condition absent\\nAuthorization: Bearer secret-token",
+            "stderr": "",
+        },
     )
     assert replay == failed
     assert get_task(attempt.task_id).status.value == "failed"
