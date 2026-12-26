@@ -70,7 +70,7 @@ class DiagnosticPoCGenerateRequest(BaseModel):
     finding_id: str | None = Field(default=None, min_length=24, max_length=24)
     cve_ids: list[str] = Field(default_factory=list, max_length=100)
     cwe_ids: list[str] = Field(default_factory=list, max_length=100)
-    timeout_seconds: int = Field(default=10, ge=1, le=30)
+    timeout_seconds: int = Field(default=10, ge=1)
     expected_status: int = Field(default=200, ge=100, le=599)
     header_name: str | None = Field(default=None, max_length=128)
     header_value: str | None = Field(default=None, max_length=512)
