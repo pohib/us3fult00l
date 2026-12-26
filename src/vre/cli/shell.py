@@ -2218,13 +2218,13 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         print("Open a lifecycle stage with an active Engagement before using the PoC Workbench.")
         return
 
+    print(f"POC WORKBENCH // {stage_id or 'ACTIVE ENGAGEMENT'}")
     pocs = list_pocs(engagement_id=engagement.engagement_id)
     if not pocs:
         print("No PoCs are linked to the active Engagement yet.")
         print("Use 'poc create' to add a source revision, then 'poc validate'.")
         return
 
-    print(f"POC WORKBENCH // {stage_id or 'ACTIVE ENGAGEMENT'}")
     for index, poc in enumerate(pocs, start=1):
         attempts = list_poc_execution_attempts(poc.poc_id)
         running = sum(item.status == "running" for item in attempts)

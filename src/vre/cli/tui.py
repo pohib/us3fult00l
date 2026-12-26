@@ -7795,10 +7795,14 @@ class OperatorWorkspaceApp(App[None]):
             None,
         )
         engagement_id = self._active_engagement_id()
-        engagement_name = (
-            str(getattr(self.active_engagement, "name", "") or engagement_id)
-            if engagement_id else self._tr("No active Engagement")
-        )
+        if engagement_id:
+            engagement_name = str(
+                getattr(self.active_engagement, "name", "") or engagement_id
+            )
+            if engagement_name != engagement_id:
+                engagement_name = f"{engagement_name} · {engagement_id}"
+        else:
+            engagement_name = self._tr("No active Engagement")
         finding_label = self._tr("No Finding selected")
         finding_id = self.selected_finding_id
         finding_record = None
@@ -13846,6 +13850,27 @@ class OperatorWorkspaceApp(App[None]):
             self.query_one("#poc-execution-history", Static).update(
                 "\\n".join(rendered) if rendered else self._tr("No execution events recorded.")
             )
+            attempts = (
+                self.poc_execution_attempt_loader(self.selected_poc_id)
+                if self.selected_poc_id else []
+            )
+            selected = next(
+                (item for item in attempts if item.attempt_id == attempt_id), None
+            )
+            result = getattr(selected, "result", None) if selected is not None else None
+            process = result.get("process") if isinstance(result, dict) else None
+            if isinstance(process, dict):
+                self.query_one("#poc-execution-output", Static).update(
+                    f"Runtime: {' '.join(process.get('runtime_argv') or [])}\\n"
+                    f"Exit code: {process.get('exit_code')}\\n"
+                    f"Error: {process.get('error') or '—'}\\n"
+                    f"STDOUT:\\n{process.get('stdout_excerpt') or ''}\\n"
+                    f"STDERR:\\n{process.get('stderr_excerpt') or ''}"
+                )
+            else:
+                self.query_one("#poc-execution-output", Static).update(
+                    self._tr("No captured process output for this attempt.")
+                )
             self._set_notice(f"{self._tr('Selected execution attempt')}: {attempt_id}")
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('Execution attempt could not be loaded')}: {exc}")

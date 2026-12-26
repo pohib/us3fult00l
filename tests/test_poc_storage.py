@@ -357,6 +357,27 @@ def test_written_poc_can_start_operator_execution_and_generated_type_is_inferred
     )
     assert attempt.status == "running"
     assert attempt.poc_id == written.poc_id
+    from vre.poc_engine import record_poc_execution_result
+
+    completed = record_poc_execution_result(
+        attempt.attempt_id,
+        outcome="succeeded",
+        summary="Standalone written PoC completed.",
+        actor="poc-operator",
+        process_result={
+            "performed": True,
+            "runtime_argv": ["custom-runtime"],
+            "arguments": [],
+            "exit_code": 0,
+            "error": None,
+            "stdout": "standalone output",
+            "stderr": "",
+        },
+    )
+    assert completed.status == "succeeded"
+    assert completed.evidence_record_ids == []
+    assert completed.result["process"]["stdout_excerpt"] == "standalone output"
+    assert completed.result["process"]["exit_code"] == 0
 
     generated = create_poc(
         title="Generated diagnostic",

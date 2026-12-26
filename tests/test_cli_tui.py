@@ -3549,7 +3549,7 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "poc": {
             "create", "generate-diagnostic", "generate-from-finding",
             "generate-exploit-from-finding", "list", "show", "context", "revise",
-            "edit", "source", "validate", "start", "result",
+            "edit", "source", "validate", "start", "run", "result",
         },
         "context": {"show", "use", "clear"},
         "campaign": {"start", "open", "list"},
@@ -6288,7 +6288,24 @@ def test_tui_runs_selected_poc_revision_and_displays_process_output(
         poc_revision_getter=lambda _poc_id, _revision: revision,
         poc_execution_starter=start,
         poc_execution_recorder=finish,
-        poc_execution_attempt_loader=lambda _poc_id: [],
+        poc_execution_attempt_loader=lambda _poc_id: [
+            SimpleNamespace(
+                attempt_id="attempt-tui-run",
+                status="succeeded",
+                revision_number=2,
+                created_at="2026-12-26T00:00:00Z",
+                task_id=None,
+                result={
+                    "process": {
+                        "runtime_argv": ["python"],
+                        "exit_code": 0,
+                        "error": None,
+                        "stdout_excerpt": "ran\\n",
+                        "stderr_excerpt": "",
+                    }
+                },
+            )
+        ],
         poc_execution_events_loader=lambda _attempt_id: [],
     )
 
@@ -6305,6 +6322,11 @@ def test_tui_runs_selected_poc_revision_and_displays_process_output(
             output = str(app.query_one("#poc-execution-output", Static).render())
             assert "Exit code: 0" in output
             assert "ran" in output
+            app._select_poc_execution_attempt("attempt-tui-run")
+            restored_output = str(
+                app.query_one("#poc-execution-output", Static).render()
+            )
+            assert "ran" in restored_output
 
     import asyncio
     asyncio.run(exercise())

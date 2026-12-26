@@ -66,6 +66,39 @@ def _redact_poc_output(value: str) -> str:
     return redacted
 
 
+def _poc_execution_process_payload(
+    process_result: dict[str, object] | None,
+) -> dict[str, object]:
+    """Build a bounded, redacted process snapshot for the attempt result."""
+    if process_result is None:
+        return {}
+    stdout = str(process_result.get("stdout") or "")
+    stderr = str(process_result.get("stderr") or "")
+    arguments = process_result.get("arguments") or []
+    argument_digest = hashlib.sha256(
+        json.dumps(arguments, ensure_ascii=False, default=str).encode("utf-8")
+    ).hexdigest()
+    stdout_excerpt = _redact_poc_output(stdout[:6000])
+    stderr_excerpt = _redact_poc_output(stderr[:6000])
+    return {
+        "process": {
+            "performed": bool(process_result.get("performed")),
+            "runtime_argv": process_result.get("runtime_argv") or [],
+            "arguments_sha256": argument_digest,
+            "exit_code": process_result.get("exit_code"),
+            "error": process_result.get("error"),
+            "stdout_excerpt": stdout_excerpt,
+            "stderr_excerpt": stderr_excerpt,
+            "stdout_sha256": hashlib.sha256(stdout.encode("utf-8")).hexdigest(),
+            "stderr_sha256": hashlib.sha256(stderr.encode("utf-8")).hexdigest(),
+            "stdout_redacted": stdout_excerpt != stdout[:6000],
+            "stderr_redacted": stderr_excerpt != stderr[:6000],
+            "stdout_truncated": len(stdout) > 6000,
+            "stderr_truncated": len(stderr) > 6000,
+        }
+    }
+
+
 def _normalize_identifiers(
     values: list[str] | None,
     *,
@@ -1001,6 +1034,7 @@ def record_poc_execution_result(
     if len(evidence_ids) != len(raw_evidence):
         raise ValueError("Duplicate PoC execution evidence IDs are not allowed.")
 
+    process_payload = _poc_execution_process_payload(process_result)
     if process_result is not None:
         process_attempt = get_poc_execution_attempt(attempt_id)
         if process_attempt is None:
@@ -1034,18 +1068,7 @@ def record_poc_execution_result(
                         "poc_id": process_attempt.poc_id,
                         "revision_number": process_attempt.revision_number,
                         "source_sha256": process_attempt.source_sha256,
-                        "runtime_argv": process_result.get("runtime_argv") or [],
-                        "arguments_sha256": argument_digest,
-                        "exit_code": process_result.get("exit_code"),
-                        "error": process_result.get("error"),
-                        "stdout_excerpt": _redact_poc_output(stdout[:6000]),
-                        "stderr_excerpt": _redact_poc_output(stderr[:6000]),
-                        "stdout_sha256": hashlib.sha256(stdout.encode("utf-8")).hexdigest(),
-                        "stderr_sha256": hashlib.sha256(stderr.encode("utf-8")).hexdigest(),
-                        "stdout_redacted": _redact_poc_output(stdout[:6000]) != stdout[:6000],
-                        "stderr_redacted": _redact_poc_output(stderr[:6000]) != stderr[:6000],
-                        "stdout_truncated": len(stdout) > 6000,
-                        "stderr_truncated": len(stderr) > 6000,
+                        **process_payload["process"],
                     },
                 )
             except (OSError, RuntimeError, TypeError, ValueError):
@@ -1080,7 +1103,7 @@ def record_poc_execution_result(
             ]
             if (
                 attempt["status"] == outcome
-                and existing_result == {"summary": normalized_summary}
+                and existing_result == {"summary": normalized_summary, **process_payload}
                 and attempt["task_id"] == selected_task_id
                 and existing_evidence_ids == evidence_ids
             ):
@@ -1156,7 +1179,7 @@ def record_poc_execution_result(
                     attempt_id, attempt["engagement_id"], evidence_id, now.isoformat()
                 ),
             )
-        result_payload = {"summary": normalized_summary}
+        result_payload = {"summary": normalized_summary, **process_payload}
         connection.execute(
             "UPDATE poc_execution_attempts SET status = ?, task_id = ?, "
             "result_json = ?, updated_at = ?, finished_at = ? WHERE attempt_id = ?",
@@ -1178,6 +1201,10 @@ def record_poc_execution_result(
                         "summary": normalized_summary,
                         "task_id": selected_task_id,
                         "evidence_record_ids": evidence_ids,
+                        "process_exit_code": (
+                            process_payload.get("process", {}).get("exit_code")
+                            if process_payload else None
+                        ),
                     },
                     ensure_ascii=False,
                 ),
