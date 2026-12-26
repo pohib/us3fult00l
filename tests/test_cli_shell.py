@@ -792,6 +792,80 @@ def test_shell_guides_poc_start_without_manual_ids_or_source_execution(
     assert "did not execute the source" in output
 
 
+def test_shell_guides_direct_poc_run_and_persists_process_output(
+    monkeypatch, capsys, tmp_path
+):
+    from types import SimpleNamespace
+
+    from vre import poc_engine, poc_runtime
+    from vre.application import context
+    from vre.cli import shell as shell_module
+
+    engagement = SimpleNamespace(engagement_id="engagement-run")
+    poc = SimpleNamespace(
+        poc_id="poc-run", title="Operator PoC", poc_type="exploit",
+        current_revision=2, language="python", runtime=None,
+    )
+    revision = SimpleNamespace(
+        revision_number=2, source_code="print('revision two')",
+        source_sha256="a" * 64,
+    )
+    prompts = iter(["1", "2", "", "--target example.test", "", "", "yes", "approved run"])
+    started = {}
+    finalized = {}
+
+    class FakeContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+
+    class FakeSession:
+        def prompt(self, *_args, **_kwargs):
+            return next(prompts)
+
+    def start(poc_id, **kwargs):
+        started.update(poc_id=poc_id, **kwargs)
+        return SimpleNamespace(attempt_id="attempt-run", task_id=None)
+
+    def finish(attempt_id, **kwargs):
+        finalized.update(attempt_id=attempt_id, **kwargs)
+        return SimpleNamespace(
+            attempt_id=attempt_id, status=kwargs["outcome"],
+            evidence_record_ids=["evidence-run"], task_id=None,
+        )
+
+    monkeypatch.setattr(context, "WorkspaceContextService", FakeContextService)
+    monkeypatch.setattr(poc_engine, "list_pocs", lambda **_kwargs: [poc])
+    monkeypatch.setattr(poc_engine, "list_poc_execution_attempts", lambda _id: [])
+    monkeypatch.setattr(poc_engine, "get_poc_revision", lambda *_args: revision)
+    monkeypatch.setattr(poc_engine, "start_poc_execution_attempt", start)
+    monkeypatch.setattr(poc_engine, "record_poc_execution_result", finish)
+    monkeypatch.setattr(poc_runtime, "resolve_poc_runtime", lambda *_args: ["python"])
+    monkeypatch.setattr(
+        poc_runtime,
+        "execute_poc_source",
+        lambda **_kwargs: {
+            "performed": True,
+            "runtime_argv": ["python"],
+            "arguments": ["--target", "example.test"],
+            "exit_code": 0,
+            "error": None,
+            "stdout": "revision two\\n",
+            "stderr": "",
+        },
+    )
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+
+    shell_module._guided_poc_workbench(FakeSession(), action="run")
+
+    output = capsys.readouterr().out
+    assert started["revision_number"] == 2
+    assert started["risk_acknowledged"] is True
+    assert finalized["process_result"]["stdout"] == "revision two\\n"
+    assert finalized["outcome"] == "succeeded"
+    assert "Evidence records linked: 1" in output
+    assert "revision two" in output
+
+
 def test_shell_guides_poc_result_for_running_attempt(monkeypatch, capsys):
     from types import SimpleNamespace
 

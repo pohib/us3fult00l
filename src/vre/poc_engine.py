@@ -979,6 +979,7 @@ def record_poc_execution_result(
                 output_evidence = None
             if output_evidence is not None:
                 evidence_ids.append(output_evidence.record_id)
+        evidence_ids = list(dict.fromkeys(evidence_ids))
 
     now = datetime.now(UTC)
     with _connect() as connection:

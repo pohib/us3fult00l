@@ -452,14 +452,25 @@ def test_linked_operator_poc_task_records_failure_and_replays_idempotently() -> 
         outcome="failed",
         summary="The expected diagnostic condition was not observed.",
         actor="poc-operator",
+        process_result={
+            "performed": True,
+            "runtime_argv": ["python"],
+            "arguments": [],
+            "exit_code": 1,
+            "error": None,
+            "stdout": "expected condition absent",
+            "stderr": "",
+        },
     )
     assert failed.status == "failed"
+    assert len(failed.evidence_record_ids) == 1
     assert get_task(attempt.task_id).status.value == "failed"
     replay = record_poc_execution_result(
         attempt.attempt_id,
         outcome="failed",
         summary="The expected diagnostic condition was not observed.",
         actor="poc-operator",
+        evidence_record_ids=failed.evidence_record_ids,
     )
     assert replay == failed
     assert get_task(attempt.task_id).status.value == "failed"
