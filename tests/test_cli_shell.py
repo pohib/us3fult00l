@@ -629,6 +629,56 @@ def test_shell_stage_open_explicit_form_dispatches_stage_id(monkeypatch, tmp_pat
     assert dispatched == [["stages", "open", "external_reconnaissance"]]
 
 
+def test_shell_stage_open_poc_engineering_enters_the_poc_workbench(
+    monkeypatch, tmp_path, capsys
+):
+    from types import SimpleNamespace
+
+    from vre import poc_engine
+    from vre.application import context
+    from vre.cli import shell as shell_module
+
+    engagement = SimpleNamespace(engagement_id="poc-stage-engagement", status="active")
+    state = {"stage_id": None}
+    commands = iter(["stage open poc_engineering", "exit"])
+
+    class ContextService:
+        def restore(self):
+            return SimpleNamespace(
+                engagement=engagement,
+                context=SimpleNamespace(stage_id=state["stage_id"]),
+            )
+
+        def select_stage(self, stage_id):
+            state["stage_id"] = stage_id
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setattr(context, "WorkspaceContextService", ContextService)
+    monkeypatch.setattr(poc_engine, "list_pocs", lambda **_kwargs: [])
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+    dispatched = []
+
+    shell_module.run_shell(
+        _build_parser(),
+        lambda arguments: dispatched.append(list(arguments or [])),
+    )
+
+    output = capsys.readouterr().out
+    assert dispatched == [["stages", "open", "poc_engineering"]]
+    assert state["stage_id"] == "poc_engineering"
+    assert "POC WORKBENCH // ACTIVE ENGAGEMENT" in output
+    assert "No PoCs are linked to the active Engagement yet." in output
+
+
 def test_shell_guides_evidence_add_with_human_readable_subject_selection(monkeypatch):
     from types import SimpleNamespace
 
