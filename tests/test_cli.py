@@ -2426,10 +2426,14 @@ def test_cli_poc_source_inspect_and_import_require_explicit_review(
         "--type", "diagnostic",
         "--acknowledge-source-review",
         "--acknowledge-license-review",
+        "--expected-source-sha256", "a" * 64,
+        "--expected-license-spdx-id", "MIT",
     ])
     assert json.loads(capsys.readouterr().out) == imported
     assert captured["source_review_acknowledged"] is True
     assert captured["license_reviewed"] is True
+    assert captured["expected_source_sha256"] == "a" * 64
+    assert captured["expected_license_spdx_id"] == "MIT"
     assert captured["poc_type"] == "diagnostic"
 
 

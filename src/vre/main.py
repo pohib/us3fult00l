@@ -286,6 +286,8 @@ def _build_parser() -> argparse.ArgumentParser:
     poc_source_import.add_argument(
         "--acknowledge-license-review", action="store_true", required=True
     )
+    poc_source_import.add_argument("--expected-source-sha256", required=True)
+    poc_source_import.add_argument("--expected-license-spdx-id", required=True)
     poc_source_import.add_argument("--timeout", type=int, default=10)
     poc_source_import.add_argument("--engagement-id")
     poc_source_import.add_argument("--finding-id")
@@ -1636,6 +1638,8 @@ def run(argv: Sequence[str] | None = None) -> None:
                         poc_type=args.type,
                         source_review_acknowledged=args.acknowledge_source_review,
                         license_reviewed=args.acknowledge_license_review,
+                        expected_source_sha256=args.expected_source_sha256,
+                        expected_license_spdx_id=args.expected_license_spdx_id,
                         timeout_seconds=args.timeout,
                         engagement_id=args.engagement_id,
                         finding_id=args.finding_id,
@@ -1876,13 +1880,14 @@ def run(argv: Sequence[str] | None = None) -> None:
                     validation = validate_poc(
                         args.poc_id, revision_number=revision.revision_number
                     )
-                    emit_poc({
-                        "revision": revision.model_dump(mode="json"),
-                        "validation": validation.model_dump(mode="json"),
-                        "changed": True,
-                        "previous_revision_preserved": True,
-                        "source_executed": False,
-                    }, args.json)
+                    revision_payload = revision.model_dump(mode="json")
+                    payload = dict(revision_payload)
+                    payload["revision"] = revision_payload
+                    payload["validation"] = validation.model_dump(mode="json")
+                    payload["changed"] = True
+                    payload["previous_revision_preserved"] = True
+                    payload["source_executed"] = False
+                    emit_poc(payload, args.json)
             elif args.poc_action == "validate":
                 result = validate_poc(args.poc_id, revision_number=args.revision)
                 emit_poc(result.model_dump(mode="json"), args.json)

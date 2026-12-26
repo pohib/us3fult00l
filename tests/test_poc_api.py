@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 
 from fastapi.testclient import TestClient
@@ -305,6 +306,8 @@ def test_public_poc_source_inspect_and_import_api(monkeypatch) -> None:
             "poc_type": "diagnostic",
             "source_review_acknowledged": True,
             "license_reviewed": True,
+            "expected_source_sha256": hashlib.sha256(source).hexdigest(),
+            "expected_license_spdx_id": "MIT",
         },
     )
     assert imported.status_code == 200

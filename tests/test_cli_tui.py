@@ -6665,6 +6665,8 @@ def test_tui_reviews_public_poc_source_and_requires_both_acknowledgements(tmp_pa
             app._create_poc_from_form()
             assert captured["source_review_acknowledged"] is True
             assert captured["license_reviewed"] is True
+            assert captured["expected_source_sha256"] == "a" * 64
+            assert captured["expected_license_spdx_id"] == "MIT"
             assert captured["poc_type"] == "diagnostic"
             assert app.selected_poc_id == "00000000-0000-0000-0000-000000000098"
 

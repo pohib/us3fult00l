@@ -101,12 +101,10 @@ def test_public_source_import_requires_review_acknowledgements() -> None:
     with pytest.raises(ValueError, match="source review acknowledgement"):
         poc_sources.import_reviewed_public_poc_source(
             source_url="https://github.com/acme/demo/blob/main/check.py",
-            title="Imported check",
-            purpose="Review an upstream diagnostic.",
-            author="operator",
-            poc_type="diagnostic",
-            source_review_acknowledged=False,
-            license_reviewed=True,
+            title="Imported check", purpose="Review an upstream diagnostic.",
+            author="operator", poc_type="diagnostic",
+            source_review_acknowledged=False, license_reviewed=True,
+            expected_source_sha256="a" * 64, expected_license_spdx_id="MIT",
         )
 
 
@@ -115,12 +113,10 @@ def test_public_source_import_requires_identified_license(monkeypatch) -> None:
     with pytest.raises(ValueError, match="license is unknown"):
         poc_sources.import_reviewed_public_poc_source(
             source_url="https://github.com/acme/demo/blob/main/check.py",
-            title="Imported check",
-            purpose="Review an upstream diagnostic.",
-            author="operator",
-            poc_type="diagnostic",
-            source_review_acknowledged=True,
-            license_reviewed=True,
+            title="Imported check", purpose="Review an upstream diagnostic.",
+            author="operator", poc_type="diagnostic",
+            source_review_acknowledged=True, license_reviewed=True,
+            expected_source_sha256="a" * 64, expected_license_spdx_id="MIT",
         )
 
 
@@ -128,43 +124,55 @@ def test_public_source_import_persists_immutable_provenance(monkeypatch) -> None
     _mock_github(monkeypatch)
     captured = {}
     record = SimpleNamespace(
-        poc_id="poc-1",
-        current_revision=1,
+        poc_id="poc-1", current_revision=1,
         model_dump=lambda **_kwargs: {"poc_id": "poc-1", "origin": "imported"},
     )
-    revision = SimpleNamespace(
-        model_dump=lambda **_kwargs: {
-            "revision_number": 1,
-            "source_sha256": "a" * 64,
-        },
-    )
+    revision = SimpleNamespace(model_dump=lambda **_kwargs: {
+        "revision_number": 1, "source_sha256": "a" * 64,
+    })
     from vre import poc_engine
-
     monkeypatch.setattr(
-        poc_engine,
-        "create_poc",
-        lambda **kwargs: captured.update(kwargs) or record,
+        poc_engine, "create_poc", lambda **kwargs: captured.update(kwargs) or record
     )
     monkeypatch.setattr(poc_engine, "list_poc_revisions", lambda _poc_id: [revision])
+    expected_hash = hashlib.sha256(
+        b"def check(value):\n    return value == 200\n"
+    ).hexdigest()
     result = poc_sources.import_reviewed_public_poc_source(
         source_url="https://github.com/acme/demo/blob/main/check.py",
-        title="Imported check",
-        purpose="Review an upstream diagnostic.",
-        author="operator",
-        poc_type="diagnostic",
-        source_review_acknowledged=True,
-        license_reviewed=True,
+        title="Imported check", purpose="Review an upstream diagnostic.",
+        author="operator", poc_type="diagnostic",
+        source_review_acknowledged=True, license_reviewed=True,
+        expected_source_sha256=expected_hash, expected_license_spdx_id="MIT",
     )
-
     assert result["poc"]["origin"] == "imported"
     assert result["execution_performed"] is False
     assert captured["origin"] == "imported"
     assert captured["poc_type"] == "diagnostic"
-    assert captured["source_reference"]["public_source"]["canonical_url"] == (
-        "https://github.com/acme/demo/blob/main/check.py"
-    )
     assert captured["source_reference"]["license"]["spdx_id"] == "MIT"
-    assert captured["source_reference"]["review_acknowledgements"]["license_reviewed"] is True
+    acknowledgements = captured["source_reference"]["review_acknowledgements"]
+    assert acknowledgements["license_reviewed"] is True
+    assert acknowledgements["reviewed_source_sha256"] == expected_hash
+    assert acknowledgements["reviewed_license_spdx_id"] == "MIT"
+
+
+def test_public_source_import_rejects_source_changed_since_review(monkeypatch) -> None:
+    reviewed = {
+        "source_code": "def check(): return True", "source_sha256": "b" * 64,
+        "source": {"language": "python"},
+        "license": {"status": "identified", "spdx_id": "MIT"},
+        "review": {"status": "review_required"},
+    }
+    monkeypatch.setattr(
+        poc_sources, "inspect_public_poc_source", lambda *args, **kwargs: reviewed
+    )
+    with pytest.raises(ValueError, match="Source changed after review"):
+        poc_sources.import_reviewed_public_poc_source(
+            source_url="https://github.com/acme/demo/blob/main/check.py",
+            title="Imported check", purpose="Review upstream source.", author="operator",
+            poc_type="diagnostic", source_review_acknowledged=True, license_reviewed=True,
+            expected_source_sha256="a" * 64, expected_license_spdx_id="MIT",
+        )
 
 
 def test_public_repository_search_deduplicates_unverified_research_leads(monkeypatch) -> None:

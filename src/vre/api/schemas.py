@@ -113,6 +113,8 @@ class PoCPublicSourceImportRequest(BaseModel):
     poc_type: PoCType
     source_review_acknowledged: bool
     license_reviewed: bool
+    expected_source_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    expected_license_spdx_id: str = Field(min_length=1, max_length=128)
     timeout_seconds: int = Field(default=10, ge=1, le=20)
     engagement_id: str | None = Field(default=None, min_length=36, max_length=36)
     finding_id: str | None = Field(default=None, min_length=24, max_length=24)

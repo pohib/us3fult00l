@@ -490,6 +490,8 @@ def import_reviewed_public_poc_source(
     poc_type: str,
     source_review_acknowledged: bool,
     license_reviewed: bool,
+    expected_source_sha256: str,
+    expected_license_spdx_id: str,
     engagement_id: str | None = None,
     finding_id: str | None = None,
     cve_ids: list[str] | None = None,
@@ -501,6 +503,10 @@ def import_reviewed_public_poc_source(
         raise ValueError("Import requires explicit source review acknowledgement.")
     if license_reviewed is not True:
         raise ValueError("Import requires explicit license review acknowledgement.")
+    if not re.fullmatch(r"[a-f0-9]{64}", expected_source_sha256):
+        raise ValueError("Import requires the SHA-256 from the reviewed source snapshot.")
+    if not expected_license_spdx_id.strip() or len(expected_license_spdx_id) > 128:
+        raise ValueError("Import requires the SPDX identifier from the reviewed license snapshot.")
     if poc_type not in {"diagnostic", "exploit", "written"}:
         raise ValueError("PoC type must be diagnostic, exploit or written.")
     reviewed = inspect_public_poc_source(source_url, timeout_seconds=timeout_seconds)
@@ -508,6 +514,10 @@ def import_reviewed_public_poc_source(
         raise ValueError("Source failed syntax review and cannot be imported.")
     if reviewed["license"]["status"] != "identified":
         raise ValueError("Repository license is unknown; import is blocked until it is identified.")
+    if reviewed["source_sha256"] != expected_source_sha256:
+        raise ValueError("Source changed after review; inspect the new snapshot before importing.")
+    if reviewed["license"]["spdx_id"] != expected_license_spdx_id:
+        raise ValueError("Repository license changed after review; review the new license before importing.")
     from vre.poc_engine import create_poc, list_poc_revisions
 
     source = reviewed["source"]
@@ -534,6 +544,8 @@ def import_reviewed_public_poc_source(
             "review_acknowledgements": {
                 "source_reviewed": True,
                 "license_reviewed": True,
+                "reviewed_source_sha256": expected_source_sha256,
+                "reviewed_license_spdx_id": expected_license_spdx_id,
                 "reviewed_by": author,
                 "reviewed_at": datetime.now(UTC).isoformat(),
             },

@@ -2331,6 +2331,8 @@ class OperatorWorkspaceApp(App[None]):
         self.poc_public_source_searcher = (
             poc_public_source_searcher or search_public_poc_repositories
         )
+        self._reviewed_source_sha256: str | None = None
+        self._reviewed_license_spdx_id: str | None = None
         self.poc_source_applicability_assessor = (
             poc_source_applicability_assessor or assess_poc_source_applicability
         )
@@ -13245,6 +13247,8 @@ class OperatorWorkspaceApp(App[None]):
             reviewed = self.poc_public_source_inspector(source_url)
             source = reviewed["source"]
             license_info = reviewed["license"]
+            self._reviewed_source_sha256 = str(reviewed["source_sha256"])
+            self._reviewed_license_spdx_id = str(license_info.get("spdx_id") or "")
             checks = reviewed["review"]["checks"]
             self.query_one("#poc-source", TextArea).text = str(reviewed["source_code"])
             self.query_one("#poc-origin", Select).value = "imported"
@@ -13510,6 +13514,8 @@ class OperatorWorkspaceApp(App[None]):
                     raise ValueError("Public source content must be explicitly reviewed.")
                 if not self.query_one("#poc-license-review-ack", Checkbox).value:
                     raise ValueError("Repository license must be explicitly reviewed.")
+                if not self._reviewed_source_sha256 or not self._reviewed_license_spdx_id:
+                    raise ValueError("Inspect the source and license snapshot before import.")
                 imported = self.poc_public_source_importer(
                     source_url=source_url,
                     title=self.query_one("#poc-name", Input).value,
@@ -13518,6 +13524,8 @@ class OperatorWorkspaceApp(App[None]):
                     poc_type=self.query_one("#poc-type", Select).value,
                     source_review_acknowledged=True,
                     license_reviewed=True,
+                    expected_source_sha256=self._reviewed_source_sha256,
+                    expected_license_spdx_id=self._reviewed_license_spdx_id,
                     engagement_id=self._active_engagement_id(),
                     finding_id=self.query_one("#poc-finding", Input).value.strip() or None,
                     cve_ids=[
