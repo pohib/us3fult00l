@@ -3061,7 +3061,10 @@ class OperatorWorkspaceApp(App[None]):
                     yield Static("", id="poc-workbench-context", classes="view-panel")
                     with Horizontal(classes="workflow-actions"):
                         yield Button(self._tr("Back to Stage Hub"), id="poc-back-to-stage")
-                        yield Button(self._tr("Use selected Finding"), id="poc-use-selected-finding")
+                        yield Button(
+                            self._tr("Use selected Finding"),
+                            id="poc-use-selected-finding",
+                        )
                     yield DataTable(id="poc-table", cursor_type="row")
                     yield Static(self._tr("Select a PoC to inspect its revisions."),
                         id="poc-details", classes="view-panel")
@@ -7799,7 +7802,8 @@ class OperatorWorkspaceApp(App[None]):
             f"{self._tr('Campaign')}: {engagement_name}\n"
             f"{self._tr('Stage')}: {stage_title}\n"
             f"{self._tr('Finding')}: {finding_label}\n"
-            f"{self._tr('Workflow')}: {self._tr('Edit source → save revision → validate → run → attach evidence')}"
+            f"{self._tr('Workflow')}: "
+            f"{self._tr('Edit source → save revision → validate → run → attach evidence')}"
         )
         self.query_one("#poc-workbench-context", Static).update(context_text)
         if finding_id:
