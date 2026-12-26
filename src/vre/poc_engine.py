@@ -534,8 +534,8 @@ def add_poc_revision(
         raise ValueError("PoC author must contain 1 to 256 characters.")
     if not rationale or len(rationale) > 4000:
         raise ValueError("Revision rationale must contain 1 to 4000 characters.")
-    if not source_code or len(source_code) > MAX_POC_SOURCE_CHARS:
-        raise ValueError(f"PoC source must contain 1 to {MAX_POC_SOURCE_CHARS} characters.")
+    if not source_code:
+        raise ValueError("PoC source must not be empty.")
     now = datetime.now(UTC)
     with _connect() as connection:
         current = connection.execute(
