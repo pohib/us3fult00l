@@ -114,6 +114,7 @@ from vre.poc_engine import (
 )
 from vre.poc_generation import build_diagnostic_poc_source
 from vre.poc_sources import (
+    assess_poc_source_applicability,
     import_reviewed_public_poc_source,
     inspect_public_poc_source,
     search_public_poc_repositories,

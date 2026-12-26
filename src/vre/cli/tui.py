@@ -112,6 +112,12 @@ _RU = {
     "Source claims match supplied evidence": "Заявления исходника совпадают с доказательствами",
     "Source applicability remains unresolved": "Применимость исходника не установлена",
     "PoC source applicability assessment failed": "Не удалось оценить применимость источника PoC",
+    "Source claims JSON": "Заявления исходника (JSON)",
+    "Target evidence JSON": "Доказательства по цели (JSON)",
+    "Assess source applicability": "Оценить применимость исходника",
+    "Source claims match supplied evidence": "Заявления исходника совпадают с доказательствами",
+    "Source applicability remains unresolved": "Применимость исходника не установлена",
+    "PoC source applicability assessment failed": "Не удалось оценить применимость источника PoC",
     "Public source is ready for manual review; no code was executed.": (
         "Публичный исходник готов к ручной проверке; код не исполнялся."
     ),
@@ -2084,6 +2090,7 @@ class OperatorWorkspaceApp(App[None]):
         poc_public_source_inspector: Callable[..., Any] | None = None,
         poc_public_source_importer: Callable[..., Any] | None = None,
         poc_public_source_searcher: Callable[..., Any] | None = None,
+        poc_source_applicability_assessor: Callable[..., Any] | None = None,
         poc_loader: Callable[..., Sequence[Any]] | None = None,
         poc_getter: Callable[[str], Any] | None = None,
         poc_revision_loader: Callable[[str], Sequence[Any]] | None = None,
@@ -2188,6 +2195,7 @@ class OperatorWorkspaceApp(App[None]):
             validate_poc,
         )
         from vre.poc_sources import (
+            assess_poc_source_applicability,
             import_reviewed_public_poc_source,
             inspect_public_poc_source,
             search_public_poc_repositories,
@@ -2328,6 +2336,9 @@ class OperatorWorkspaceApp(App[None]):
         )
         self.poc_public_source_searcher = (
             poc_public_source_searcher or search_public_poc_repositories
+        )
+        self.poc_source_applicability_assessor = (
+            poc_source_applicability_assessor or assess_poc_source_applicability
         )
         self.poc_loader = poc_loader or list_pocs
         self.poc_getter = poc_getter or get_poc
@@ -3069,6 +3080,12 @@ class OperatorWorkspaceApp(App[None]):
                             id="poc-license-review-ack",
                         )
                     yield Static("", id="poc-source-review-details", classes="view-panel")
+                    yield Label(self._tr("Source claims JSON"), classes="field-label")
+                    yield TextArea('{"cve_ids":[],"cwe_ids":[],"products":[],"versions":[],"platforms":[],"prerequisites":[]}', id="poc-source-claims", soft_wrap=True)
+                    yield Label(self._tr("Target evidence JSON"), classes="field-label")
+                    yield TextArea('{"cve_ids":[],"cwe_ids":[],"products":[],"versions":[],"platforms":[],"prerequisites":[]}', id="poc-target-evidence", soft_wrap=True)
+                    yield Button(self._tr("Assess source applicability"), id="poc-source-applicability")
+                    yield Static("", id="poc-source-applicability-result", classes="view-panel")
                     yield Label(self._tr("Purpose"), classes="field-label")
                     yield Input(placeholder=self._tr("Purpose"), id="poc-purpose")
                     with Horizontal():
@@ -9712,6 +9729,8 @@ class OperatorWorkspaceApp(App[None]):
             self._search_public_poc_sources_from_form()
         elif button_id == "poc-source-inspect":
             self._inspect_public_poc_source_from_form()
+        elif button_id == "poc-source-applicability":
+            self._assess_poc_source_applicability_from_form()
         elif button_id == "poc-context-preview":
             self._preview_poc_context()
         elif button_id == "poc-generate-diagnostic":
@@ -13253,6 +13272,32 @@ class OperatorWorkspaceApp(App[None]):
             ))
         except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
             self._set_notice(f"{self._tr('PoC source review failed')}: {exc}")
+
+    def _assess_poc_source_applicability_from_form(self) -> None:
+        """Compare explicit source claims with operator-supplied target evidence."""
+        try:
+            source_claims = json.loads(
+                self.query_one("#poc-source-claims", TextArea).text
+            )
+            target_evidence = json.loads(
+                self.query_one("#poc-target-evidence", TextArea).text
+            )
+            if not isinstance(source_claims, dict) or not isinstance(target_evidence, dict):
+                raise ValueError("Source claims and target evidence must be JSON objects.")
+            result = self.poc_source_applicability_assessor(
+                source_claims=source_claims, target_evidence=target_evidence
+            )
+            self.query_one("#poc-source-applicability-result", Static).update(
+                json.dumps(result, ensure_ascii=False, indent=2)
+            )
+            self._set_notice(
+                self._tr("Source claims match supplied evidence")
+                if result.get("status") == "claims_match"
+                else self._tr("Source applicability remains unresolved")
+            )
+        except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
+            message = self._tr("PoC source applicability assessment failed")
+            self._set_notice(f"{message}: {exc}")
 
     def _generate_diagnostic_poc_from_form(self) -> None:
         """Generate a deterministic HTTP diagnostic source into the PoC editor."""
