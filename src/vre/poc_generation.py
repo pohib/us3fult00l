@@ -35,7 +35,7 @@ def build_diagnostic_poc_source(
     if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, int):
         raise ValueError("Timeout must be a positive integer.")
     if timeout_seconds < 1:
-        raise ValueError("Timeout must be an integer from 1 to 30 seconds.")
+        raise ValueError("Timeout must be a positive integer.")
     if isinstance(expected_status, bool) or not isinstance(expected_status, int):
         raise ValueError("Expected HTTP status must be an integer from 100 to 599.")
     if not 100 <= expected_status <= 599:
