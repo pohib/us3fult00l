@@ -470,7 +470,8 @@ def test_poc_generation_guidance_keeps_cve_and_cwe_tracks_independent() -> None:
     assert [item["track"] for item in guidance["tracks"]] == ["cve", "cwe"]
     assert guidance["generation_capabilities"]["generic_diagnostic_templates"] is True
     assert guidance["generation_capabilities"]["vulnerability_specific_diagnostic"] is False
-    assert guidance["generation_capabilities"]["exploit_generation"] is False
+    assert guidance["generation_capabilities"]["exploit_generation"] is True
+    assert guidance["generation_capabilities"]["exploit_scaffold_only"] is True
     required = guidance["required_evidence_review"]
     assert any("test principals" in item for item in required)
     assert any("object ownership" in item for item in required)

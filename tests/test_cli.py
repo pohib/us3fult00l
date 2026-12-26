@@ -2570,15 +2570,16 @@ def test_cli_edit_opens_current_source_and_saves_operator_revision(
     from types import SimpleNamespace
 
     import vre.main as main
+    import vre.poc_engine as poc_engine
 
     record = SimpleNamespace(poc_id="poc-edit", current_revision=3, language="python")
     current = SimpleNamespace(
         revision_number=3, source_code="def check():\\n    return False\\n"
     )
     captured = {}
-    monkeypatch.setattr(main, "get_poc", lambda _poc_id: record)
+    monkeypatch.setattr(poc_engine, "get_poc", lambda _poc_id: record)
     monkeypatch.setattr(
-        main, "get_poc_revision", lambda _poc_id, _revision: current
+        poc_engine, "get_poc_revision", lambda _poc_id, _revision: current
     )
 
     def editor(command, *, check):
@@ -2603,7 +2604,7 @@ def test_cli_edit_opens_current_source_and_saves_operator_revision(
             },
         )
 
-    monkeypatch.setattr(main, "add_poc_revision", save)
+    monkeypatch.setattr(poc_engine, "add_poc_revision", save)
     main.run([
         "poc", "edit", "poc-edit", "--editor", "test-editor",
         "--author", "operator", "--json",

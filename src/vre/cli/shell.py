@@ -4556,10 +4556,10 @@ def run_shell(
             raise dispatch_exit
         return result
 
-    def run_shell_action(action, *args, **kwargs) -> bool:
+    def run_shell_action(callback, *args, **kwargs) -> bool:
         """Keep guided workflows and command dispatch cancellable in-place."""
         try:
-            action(*args, **kwargs)
+            callback(*args, **kwargs)
             return True
         except SystemExit as exc:
             if exc.code not in (None, 0):

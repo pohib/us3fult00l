@@ -13420,7 +13420,7 @@ class OperatorWorkspaceApp(App[None]):
             if validation:
                 self.query_one("#poc-validation-result", Static).update(
                     f"{str(validation.get('status', 'unknown')).upper()} · "
-                    f"revision {revision['revision_number']} · static only"
+                    f"revision {revision['revision_number']} · {self._tr('Static validation')}"
                 )
             self.selected_poc_id = str(poc["poc_id"])
             self.query_one("#poc-name", Input).value = str(poc["title"])
