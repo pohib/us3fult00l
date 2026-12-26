@@ -1193,6 +1193,14 @@ _RU = {
         "активную кампанию и её политики."
     ),
     "Generate diagnostic PoC": "Сгенерировать диагностический PoC",
+    "Run selected PoC revision": "Запустить выбранную ревизию PoC",
+    "Runtime command (optional)": "Команда интерпретатора (необязательно)",
+    "Runtime arguments (shell-style)": "Аргументы запуска (в формате командной строки)",
+    "Working directory (optional)": "Рабочий каталог (необязательно)",
+    "Timeout seconds (optional)": "Тайм-аут в секундах (необязательно)",
+    "I acknowledge the execution risks.": "Я принимаю риски выполнения PoC.",
+    "PoC execution completed": "Выполнение PoC завершено",
+
     "Generate diagnostics from Finding": "Сгенерировать проверки из Finding",
     "CWE-79 reflected input diagnostic": "Диагностика отражения ввода (CWE-79)",
     "CWE-693 browser security header review": "Проверка заголовков безопасности (CWE-693)",
@@ -3208,17 +3216,38 @@ class OperatorWorkspaceApp(App[None]):
                         self._tr("Operator execution acknowledgement"),
                         classes="field-label",
                     )
+                    yield Input(
+                        placeholder=self._tr("Runtime command (optional)"),
+                        id="poc-runtime-command",
+                    )
+                    yield Input(
+                        placeholder=self._tr("Runtime arguments (shell-style)"),
+                        id="poc-runtime-arguments",
+                    )
+                    yield Input(
+                        placeholder=self._tr("Working directory (optional)"),
+                        id="poc-runtime-cwd",
+                    )
+                    yield Input(
+                        placeholder=self._tr("Timeout seconds (optional)"),
+                        id="poc-runtime-timeout",
+                    )
                     yield Checkbox(
-                        self._tr("I confirm this execution is authorized and in scope."),
+                        self._tr("I acknowledge the execution risks."),
                         id="poc-risk-ack",
                     )
                     yield Input(
                         placeholder=self._tr("Reason for approving this execution"),
                         id="poc-risk-reason",
                     )
-                    yield Button(
-                        self._tr("Start acknowledged attempt"), id="poc-execution-start"
-                    )
+                    with Horizontal(classes="workflow-actions"):
+                        yield Button(
+                            self._tr("Run selected PoC revision"), id="poc-execution-run",
+                            variant="primary",
+                        )
+                        yield Button(
+                            self._tr("Start acknowledged attempt"), id="poc-execution-start"
+                        )
                     yield Label(
                         self._tr("Operator-reported execution result"),
                         classes="field-label",
@@ -9744,6 +9773,8 @@ class OperatorWorkspaceApp(App[None]):
             self._save_poc_revision()
         elif button_id == "poc-validate":
             self._validate_selected_poc()
+        elif button_id == "poc-execution-run":
+            self._run_selected_poc_revision()
         elif button_id == "poc-execution-start":
             self._start_selected_poc_execution()
         elif button_id == "poc-execution-result":
@@ -13734,6 +13765,79 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice(
                 f"{self._tr('Acknowledged attempt created; source was not executed')}: "
                 f"{attempt.attempt_id} · Task {task_label}"
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._set_notice(f"{self._tr('PoC execution start failed')}: {exc}")
+
+    def _run_selected_poc_revision(self) -> None:
+        if self.selected_poc_id is None:
+            self._set_notice(self._tr("Select a PoC before starting an execution attempt."))
+            return
+        if not self.query_one("#poc-risk-ack", Checkbox).value:
+            self._set_notice(self._tr("Explicit risk acknowledgement is required."))
+            return
+        reason = self.query_one("#poc-risk-reason", Input).value.strip()
+        if not reason:
+            self._set_notice(self._tr("Enter the reason for approving this execution."))
+            return
+        import shlex
+
+        from vre.poc_runtime import execute_poc_source
+
+        record = self.poc_getter(self.selected_poc_id)
+        if record is None:
+            self._set_notice(self._tr("PoC not found."))
+            return
+        revision_number = self.selected_poc_revision_number or record.current_revision
+        revision = self.poc_revision_getter(self.selected_poc_id, revision_number)
+        if revision is None:
+            self._set_notice(self._tr("PoC revision not found."))
+            return
+        runtime = self.query_one("#poc-runtime-command", Input).value.strip() or None
+        raw_arguments = self.query_one("#poc-runtime-arguments", Input).value.strip()
+        try:
+            arguments = shlex.split(raw_arguments) if raw_arguments else []
+            raw_timeout = self.query_one("#poc-runtime-timeout", Input).value.strip()
+            timeout = float(raw_timeout) if raw_timeout else None
+            if timeout is not None and timeout <= 0:
+                raise ValueError("Timeout must be positive.")
+            cwd = self.query_one("#poc-runtime-cwd", Input).value.strip() or None
+            attempt = self.poc_execution_starter(
+                self.selected_poc_id,
+                actor="operator",
+                idempotency_key=str(uuid4()),
+                risk_acknowledged=True,
+                acknowledgement_reason=reason,
+                revision_number=revision_number,
+            )
+            result = execute_poc_source(
+                source_code=revision.source_code,
+                language=record.language,
+                runtime_command=runtime or record.runtime,
+                arguments=arguments,
+                cwd=cwd,
+                timeout_seconds=timeout,
+                filename_stem=record.poc_id,
+            )
+            outcome = "succeeded" if result["exit_code"] == 0 else "failed"
+            summary = (
+                f"Runtime: {' '.join(result['runtime_argv'])}; "
+                f"exit code: {result['exit_code']}; error: {result['error']}; "
+                f"stdout: {result['stdout']}; stderr: {result['stderr']}"
+            )[:3900]
+            finalized = self.poc_execution_recorder(
+                attempt.attempt_id,
+                outcome=outcome,
+                summary=summary,
+                actor="operator",
+            )
+            self.selected_poc_execution_attempt_id = attempt.attempt_id
+            self.query_one("#poc-execution-summary", Input).value = summary[:1000]
+            self.query_one("#poc-execution-outcome", Select).value = outcome
+            self._refresh_poc_execution_history(self.selected_poc_id)
+            self._set_notice(
+                f"{self._tr('PoC execution completed')}: {finalized.status} · "
+                f"exit {result['exit_code']}"
             )
         except (OSError, RuntimeError, ValueError) as exc:
             self._set_notice(f"{self._tr('PoC execution start failed')}: {exc}")
