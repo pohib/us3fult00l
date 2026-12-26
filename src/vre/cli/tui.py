@@ -1201,6 +1201,7 @@ _RU = {
     "I acknowledge the execution risks.": "Я принимаю риски выполнения PoC.",
     "PoC execution completed": "Выполнение PoC завершено",
 
+    "PoC Workbench": "Рабочая область PoC",
     "Back to Stage Hub": "Назад в Stage Hub",
     "Use selected Finding": "Использовать выбранный Finding",
     "Campaign": "Кампания",
@@ -3067,7 +3068,7 @@ class OperatorWorkspaceApp(App[None]):
                         yield Button(self._tr("Reports"), id="stage-open-reports")
                     with Horizontal(classes="workflow-actions"):
                         yield Button(self._tr("Timeline"), id="stage-open-timeline")
-                        yield Button(self._tr("PoC Engine"), id="stage-open-poc")
+                        yield Button(self._tr("PoC Workbench"), id="stage-open-poc")
                         yield Button(self._tr("Knowledge Base"), id="stage-open-kb")
                 with Vertical(id="poc-view", classes="hidden"):
                     yield Label(self._tr("PoC Engine"), id="poc-title", classes="section-title")

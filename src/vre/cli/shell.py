@@ -4728,6 +4728,11 @@ def run_shell(
         except (OSError, RuntimeError, ValueError) as exc:
             print(f"Could not save current assessment stage: {exc}")
 
+    def open_stage_workspace(stage_id: str) -> None:
+        activate_stage(stage_id)
+        if stage_id == "poc_engineering":
+            run_shell_action(_guided_poc_workbench, session, action="list")
+
     active_stage_id = restore_saved_stage()
     config_home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
     history_file = config_home / "aptt" / "shell_history"
@@ -4926,7 +4931,7 @@ def run_shell(
                     run_shell_action(dispatch, ["stages", "list"])
                 elif len(stage_arguments) == 2:
                     if run_shell_action(dispatch, ["stages", "open", stage_arguments[1]]):
-                        activate_stage(stage_arguments[1])
+                        open_stage_workspace(stage_arguments[1])
                 else:
                     run_shell_action(dispatch, ["stages", *stage_arguments])
                 continue
@@ -4982,7 +4987,7 @@ def run_shell(
                     )
             elif len(stage_arguments) == 1 and stage_arguments[0] != "list":
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
-                    activate_stage(stage_arguments[0])
+                    open_stage_workspace(stage_arguments[0])
             else:
                 run_shell_action(dispatch, ["stages", *stage_arguments])
             continue
