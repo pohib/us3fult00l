@@ -1589,8 +1589,9 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
             "execute against a target."
         ),
         "poc edit": "Open the selected PoC source in VISUAL/EDITOR and save a new revision.",
-        "poc start": "Select a PoC, acknowledge risk and start an operator-mediated attempt.",
-        "poc result": "Select a running attempt and record its operator-reported outcome.",
+        "poc run": "Execute a selected PoC revision using its configured or supplied runtime.",
+        "poc start": "Create an acknowledged execution attempt.",
+        "poc result": "Record an execution outcome and attach Evidence.",
         "guide": "Show stage-specific command families and their execution boundaries.",
         "plan": (
             "Select an operation, collect its inputs, evaluate prerequisites and save "

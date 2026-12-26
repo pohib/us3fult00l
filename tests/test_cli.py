@@ -88,7 +88,7 @@ def test_cli_poc_run_executes_selected_revision_and_records_result(
     run([
         "poc", "run", "poc-cli-run",
         "--revision", "3",
-        "--arg", "--target=127.0.0.1",
+        "--arg=--target=127.0.0.1",
         "--acknowledge-risk",
     ])
 

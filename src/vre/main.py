@@ -368,7 +368,7 @@ def _build_parser() -> argparse.ArgumentParser:
     poc_run.add_argument("--cwd", help="Working directory for the PoC process.")
     poc_run.add_argument("--timeout", type=float, help="Optional process timeout in seconds.")
     poc_run.add_argument("--actor", default=getpass.getuser())
-    poc_run.add_argument("--idempotency-key", default=lambda: str(uuid4()))
+    poc_run.add_argument("--idempotency-key")
     poc_run.add_argument("--acknowledge-risk", action="store_true", required=True)
     poc_run.add_argument("--reason", default="Operator initiated PoC execution.")
     poc_run.add_argument("--json", action="store_true")
@@ -1912,7 +1912,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                 attempt = start_poc_execution_attempt(
                     args.poc_id,
                     actor=args.actor,
-                    idempotency_key=args.idempotency_key,
+                    idempotency_key=args.idempotency_key or str(uuid4()),
                     risk_acknowledged=args.acknowledge_risk,
                     acknowledgement_reason=args.reason,
                     revision_number=args.revision,
@@ -1974,11 +1974,13 @@ def run(argv: Sequence[str] | None = None) -> None:
                 )
                 completed = None
                 execution_error = None
+                execution_started = False
                 with tempfile.TemporaryDirectory(prefix="aptt-poc-run-") as directory:
                     source_path = Path(directory) / f"{args.poc_id}{extension}"
                     source_path.write_text(revision.source_code, encoding="utf-8")
                     command = [*runtime_argv, str(source_path), *args.arg]
                     try:
+                        execution_started = True
                         completed = subprocess.run(
                             command,
                             cwd=args.cwd,
@@ -2014,7 +2016,7 @@ def run(argv: Sequence[str] | None = None) -> None:
                     "attempt": finalized.model_dump(mode="json"),
                     "events": list_poc_execution_events(attempt.attempt_id),
                     "execution": {
-                        "performed": completed is not None,
+                        "performed": execution_started,
                         "runtime_argv": runtime_argv,
                         "arguments": args.arg,
                         "exit_code": exit_code,
