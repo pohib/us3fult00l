@@ -4392,6 +4392,10 @@ def test_tui_routes_poc_engineering_stage_to_poc_workbench_with_standalone_conte
             assert app.query_one("#poc-table", DataTable).row_count == 0
             assert app.active_engagement.engagement_id == "poc-standalone-engagement"
             assert engagements[0][1]["lifecycle_entry_point"] == "exploit_poc"
+            context_text = str(app.query_one("#poc-workbench-context", Static).render())
+            assert "poc-standalone-engagement" in context_text
+            assert "PoC Engineering" in context_text
+            assert "Edit source" in context_text
             assert "not authorization" in app.notice
 
     asyncio.run(scenario())

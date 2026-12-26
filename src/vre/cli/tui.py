@@ -3058,6 +3058,10 @@ class OperatorWorkspaceApp(App[None]):
                         ),
                         id="poc-intro",
                     )
+                    yield Static("", id="poc-workbench-context", classes="view-panel")
+                    with Horizontal(classes="workflow-actions"):
+                        yield Button(self._tr("Back to Stage Hub"), id="poc-back-to-stage")
+                        yield Button(self._tr("Use selected Finding"), id="poc-use-selected-finding")
                     yield DataTable(id="poc-table", cursor_type="row")
                     yield Static(self._tr("Select a PoC to inspect its revisions."),
                         id="poc-details", classes="view-panel")
@@ -7754,7 +7758,84 @@ class OperatorWorkspaceApp(App[None]):
 
     def action_show_poc(self) -> None:
         self._show_view("poc")
+        self._render_poc_workbench_context()
         self._refresh_pocs()
+
+    def _render_poc_workbench_context(self) -> None:
+        """Show the live Stage Hub and campaign context inside the PoC workbench."""
+        stage = next(
+            (
+                item for item in _ASSESSMENT_STAGES
+                if item["stage_id"] == self.selected_assessment_stage_id
+            ),
+            None,
+        )
+        engagement_id = self._active_engagement_id()
+        engagement_name = (
+            str(getattr(self.active_engagement, "name", "") or engagement_id)
+            if engagement_id else self._tr("No active Engagement")
+        )
+        finding_label = self._tr("No Finding selected")
+        finding_id = self.selected_finding_id
+        if finding_id and engagement_id:
+            try:
+                finding_record = next(
+                    (
+                        item for item in self.finding_loader(engagement_id)
+                        if str(item.finding_id) == str(finding_id)
+                    ),
+                    None,
+                )
+            except (OSError, RuntimeError, ValueError):
+                finding_record = None
+            if finding_record is not None:
+                finding = finding_record.finding
+                finding_label = f"{finding.title} · {finding_id}"
+            else:
+                finding_id = None
+        stage_title = self._tr(stage["title"]) if stage else self._tr("No stage selected")
+        context_text = (
+            f"{self._tr('Campaign')}: {engagement_name}\n"
+            f"{self._tr('Stage')}: {stage_title}\n"
+            f"{self._tr('Finding')}: {finding_label}\n"
+            f"{self._tr('Workflow')}: {self._tr('Edit source → save revision → validate → run → attach evidence')}"
+        )
+        self.query_one("#poc-workbench-context", Static).update(context_text)
+        if finding_id:
+            self.query_one("#poc-finding", Input).value = str(finding_id)
+            if finding_record is not None:
+                finding = finding_record.finding
+                if not self.query_one("#poc-cves", Input).value.strip():
+                    self.query_one("#poc-cves", Input).value = ", ".join(
+                        getattr(finding, "cve_ids", []) or []
+                    )
+                if not self.query_one("#poc-cwes", Input).value.strip():
+                    self.query_one("#poc-cwes", Input).value = ", ".join(
+                        getattr(finding, "cwe_ids", []) or []
+                    )
+
+    def _open_stage_poc_workbench(self) -> None:
+        stage = next(
+            item for item in _ASSESSMENT_STAGES
+            if item["stage_id"] == self.selected_assessment_stage_id
+        )
+        if not self._prepare_standalone_stage_context(stage):
+            return
+        self.action_show_poc()
+        self._set_notice(
+            f"{self._tr(stage['title'])}: {self._tr('PoC workbench opened with campaign context.')}"
+        )
+
+    def _apply_selected_finding_to_poc(self) -> None:
+        if not self.selected_finding_id:
+            self._set_notice(self._tr("Select a Finding in the Findings workspace first."))
+            return
+        self._render_poc_workbench_context()
+        self._preview_poc_context()
+        self._set_notice(
+            f"{self._tr('Finding context applied to PoC workbench')}: "
+            f"{self.selected_finding_id}"
+        )
 
     def action_show_analyze(self) -> None:
         self._show_view("analyze")
@@ -9749,7 +9830,11 @@ class OperatorWorkspaceApp(App[None]):
         elif button_id == "stage-open-timeline":
             self.action_show_timeline()
         elif button_id == "stage-open-poc":
-            self.action_show_poc()
+            self._open_stage_poc_workbench()
+        elif button_id == "poc-back-to-stage":
+            self.action_show_stages()
+        elif button_id == "poc-use-selected-finding":
+            self._apply_selected_finding_to_poc()
         elif button_id == "stage-open-kb":
             self.action_show_kb()
         elif button_id == "nav-poc":
