@@ -923,6 +923,7 @@ def test_shell_guides_poc_show_by_number_without_exposing_uuid(
     from types import SimpleNamespace
 
     from vre import poc_engine
+    from vre.application import context
     from vre.cli import shell as shell_module
 
     poc = SimpleNamespace(
@@ -949,7 +950,8 @@ def test_shell_guides_poc_show_by_number_without_exposing_uuid(
     monkeypatch.setattr(poc_engine, "list_poc_execution_attempts", lambda _id: [])
     monkeypatch.setattr(poc_engine, "list_poc_execution_events", lambda _id: [])
     monkeypatch.setattr(
-        "vre.cli.shell.WorkspaceContextService",
+        context,
+        "WorkspaceContextService",
         lambda: SimpleNamespace(restore=lambda: SimpleNamespace(
             engagement=SimpleNamespace(engagement_id="engagement-show"),
             context=SimpleNamespace(stage_id="poc_engineering"),
