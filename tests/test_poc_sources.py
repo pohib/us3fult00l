@@ -303,3 +303,58 @@ def test_source_applicability_rejects_malformed_or_unbounded_inputs(
         assess_poc_source_applicability(
             source_claims=source_claims, target_evidence=target_evidence
         )
+
+
+@pytest.mark.parametrize(
+    ("language", "source", "category"),
+    [
+        ("powershell", "Invoke-Expression $payload", "dynamic_code"),
+        ("bash", "rm -rf /tmp/test", "destructive_filesystem"),
+        ("javascript", "child_process.execSync(1)", "process_execution"),
+        ("php", "shell_exec(1);", "process_execution"),
+        ("java", "new ProcessBuilder(1)", "process_execution"),
+        ("go", "exec.Command(1)", "process_execution"),
+        ("csharp", "Process.Start(1)", "process_execution"),
+    ],
+)
+def test_source_behavior_review_reports_language_specific_indicators(
+    language: str, source: str, category: str
+) -> None:
+    from vre.poc_source_analysis import analyze_source_behavior
+
+    result = analyze_source_behavior(source, language)
+    assert result["status"] == "warning"
+    assert result["source_executed"] is False
+    assert any(item["category"] == category for item in result["findings"])
+
+
+def test_source_behavior_review_is_bounded_and_unknown_languages_are_not_run() -> None:
+    from vre.poc_source_analysis import analyze_source_behavior
+
+    result = analyze_source_behavior(("eval(x)\n") * 150, "python")
+    assert len(result["findings"]) <= 100
+    assert result["truncated"] is True
+    unknown = analyze_source_behavior("run payload", "unknown")
+    assert unknown["status"] == "not_run"
+    assert unknown["findings"] == []
+
+
+
+def test_public_source_import_rejects_license_changed_since_review(monkeypatch) -> None:
+    reviewed = {
+        "source_code": "def check(): return True",
+        "source_sha256": "a" * 64,
+        "source": {"language": "python"},
+        "license": {"status": "identified", "spdx_id": "BSD-3-Clause"},
+        "review": {"status": "review_required"},
+    }
+    monkeypatch.setattr(
+        poc_sources, "inspect_public_poc_source", lambda *args, **kwargs: reviewed
+    )
+    with pytest.raises(ValueError, match="license changed after review"):
+        poc_sources.import_reviewed_public_poc_source(
+            source_url="https://github.com/acme/demo/blob/main/check.py",
+            title="Imported check", purpose="Review upstream source.", author="operator",
+            poc_type="diagnostic", source_review_acknowledged=True, license_reviewed=True,
+            expected_source_sha256="a" * 64, expected_license_spdx_id="MIT",
+        )

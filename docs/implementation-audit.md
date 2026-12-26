@@ -2023,3 +2023,8 @@ Added a shared workflow to generate one immutable diagnostic PoC per supported C
 ## 2026-12-26 — Public PoC source applicability evidence assessment
 
 Added deterministic source-claim versus target-evidence comparison for CVE/CWE identifiers, products, exact versions, platforms and prerequisites. The result preserves conflicts and missing evidence per dimension, reports a weighted evidence-coverage score with explicit non-probabilistic semantics, and never confirms applicability or exploitability. API, CLI, CLI Shell and TUI are integrated. Tests cover match, conflict, missing evidence, malformed and oversized inputs, API behavior, CLI dispatch and TUI rendering. Full version-range and vendor compatibility semantics remain future work.
+
+
+## 2026-12-26 — Public PoC source review integrity and behavior analysis
+
+Bound import acknowledgements to the exact reviewed SHA-256 and SPDX license ID, with re-fetch verification and immutable acknowledgement provenance. Added bounded line-level non-executing behavior indicators for eight language families. API/CLI/TUI source-review views expose the review findings; unsupported languages explicitly report not-run. Added TOCTOU, multi-language indicator and input-bound tests.

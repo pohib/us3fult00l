@@ -176,3 +176,31 @@ aptt poc context --engagement-id "$ENGAGEMENT_ID" --finding-id "$FINDING_ID" --j
 ```
 
 The generated record contains source, SHA-256, generator/template provenance, a diagnostic validation contract, a usage guide and independently resolved CVE/CWE context. The API equivalents are `POST /v1/pocs/generate/diagnostic`, `POST /v1/pocs/context`, and `POST /v1/engagements/{engagement_id}/findings/{finding_id}/pocs/generate-diagnostics`. The Finding route selects only templates mapped to scanner-declared or active finding-scoped CWE identifiers, preserves independent CVE context and Evidence references, and reports unsupported CWEs or missing inputs instead of guessing. The matching CLI command is `aptt poc generate-from-finding --engagement-id ... --finding-id ...`; the TUI PoC workbench exposes the same guided action.
+
+
+## Source behavior review and import integrity
+
+Public source inspection now performs bounded, non-executing behavior-indicator analysis for Python, PowerShell, Bash, JavaScript/TypeScript, PHP, Java, Go and C#. Findings include category and source line; unsupported languages report `not_run`. Indicators cover dynamic evaluation, process execution, network I/O, filesystem mutation, selected unsafe deserialization and security-configuration changes. This is a review aid, not a proof of safety or maliciousness.
+
+Import acknowledgements are bound to the exact reviewed source SHA-256 and SPDX license identifier. The importer re-fetches the source and rejects content or license changes after review. The immutable revision records the acknowledged hash and license; a boolean acknowledgement detached from the inspected snapshot is insufficient.
+
+
+Example source applicability assessment:
+
+```bash
+aptt poc source applicability \
+  --source-claims-json '{"cve_ids":["CVE-2025-12345"],"products":["Example Server"],"versions":["2.4.1"]}' \
+  --target-evidence-json '{"cve_ids":["CVE-2025-12345"],"products":["Example Server"],"versions":["2.4.1"]}' \
+  --json
+```
+
+Public source import must use the exact values returned by the immediately preceding inspection:
+
+```bash
+aptt poc source inspect https://github.com/owner/repo/blob/commit/path.py --json
+aptt poc source import https://github.com/owner/repo/blob/commit/path.py \
+  --title "Reviewed diagnostic" --purpose "..." --type diagnostic \
+  --acknowledge-source-review --acknowledge-license-review \
+  --expected-source-sha256 <sha256-from-inspection> \
+  --expected-license-spdx-id MIT
+```

@@ -14,6 +14,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, unquote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from vre.poc_source_analysis import analyze_source_behavior
+
 MAX_SOURCE_BYTES = 1_000_000
 DEFAULT_TIMEOUT_SECONDS = 10
 MAX_TIMEOUT_SECONDS = 20
@@ -216,7 +218,17 @@ def inspect_public_poc_source(
     indicators = [
         label for pattern, label in _INDICATORS if re.search(pattern, source_code)
     ]
+    behavior_analysis = analyze_source_behavior(source_code, str(location["language"]))
     review_checks = [
+        {
+            "check_id": "behavior_analysis",
+            "status": behavior_analysis["status"],
+            "summary": str(behavior_analysis["summary"]),
+            "details": [
+                f"line {item['line']}: {item['category']} ({item['indicator']})"
+                for item in behavior_analysis["findings"]
+            ],
+        },
         {"check_id": "source_encoding", "status": "passed", "summary": "Source is UTF-8 text."},
         {"check_id": "syntax", "status": syntax_status, "summary": syntax_summary},
         {
@@ -251,6 +263,7 @@ def inspect_public_poc_source(
             "network_requests_performed": 2,
         },
         "license": license_info,
+        "behavior_analysis": behavior_analysis,
         "review": {
             "status": (
                 "failed" if syntax_status == "failed"
@@ -517,7 +530,7 @@ def import_reviewed_public_poc_source(
     if reviewed["source_sha256"] != expected_source_sha256:
         raise ValueError("Source changed after review; inspect the new snapshot before importing.")
     if reviewed["license"]["spdx_id"] != expected_license_spdx_id:
-        raise ValueError("Repository license changed after review; review the new license before importing.")
+        raise ValueError("Repository license changed after review; inspect it again before import.")
     from vre.poc_engine import create_poc, list_poc_revisions
 
     source = reviewed["source"]

@@ -225,3 +225,12 @@ Generated and imported diagnostic/exploit source can be edited in the TUI, the c
 - The weighted evidence-coverage score is not a probability, exploitability verdict or authorization decision. Unknown facts and version ranges are not inferred; the result never confirms applicability or exploitability.
 - Integrated API, regular CLI, shared CLI Shell and TUI; added tests for full matches, conflicting claims, missing evidence, malformed/bounded input and each client surface.
 - Full compatibility ranking, source-claim extraction, version-range semantics and vendor-specific matching remain open.
+
+
+## 2026-12-26 — PoC source review integrity and behavior analysis
+
+- Public-source import now pins source and license acknowledgements to the inspected SHA-256 and SPDX ID; the re-fetch step rejects source or license changes after review.
+- The CLI requires both reviewed values, API schema validates them, and TUI carries them from inspection into import.
+- Immutable provenance stores the exact reviewed source hash and license ID.
+- Added bounded non-executing behavior indicators for Python, PowerShell, Bash, JavaScript/TypeScript, PHP, Java, Go and C#. Results are line-level review prompts, capped at 100, and unsupported languages report not-run.
+- These checks do not prove source safety, exploitability or target compatibility. Runtime execution remains separate and unimplemented.
