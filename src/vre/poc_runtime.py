@@ -18,6 +18,8 @@ def _default_runtimes() -> dict[str, str]:
         "go": "go run",
         "java": "java",
     }
+
+
 _EXTENSIONS = {
     "python": ".py", "py": ".py", "python3": ".py",
     "bash": ".sh", "powershell": ".ps1", "javascript": ".js",
