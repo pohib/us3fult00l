@@ -525,8 +525,8 @@ def test_poc_execution_output_redacts_common_credentials() -> None:
     from vre.poc_engine import _redact_poc_output
 
     output = (
-        "Authorization: Bearer bearer-secret-value\\n"
-        "password=plain-secret-value\\n"
+        "Authorization: Bearer bearer-secret-value\n"
+        "password=plain-secret-value\n"
         "Set-Cookie: session=session-secret-value; Path=/"
     )
     redacted = _redact_poc_output(output)
