@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import subprocess
+from pathlib import Path
 
 from vre.poc_runtime import execute_poc_source
 
@@ -12,7 +13,7 @@ def test_runtime_executes_selected_source_and_passes_arguments_without_shell(
 
     def fake_run(command, **kwargs):
         captured["command"] = command
-        captured["source"] = open(command[1], encoding="utf-8").read()
+        captured["source"] = Path(command[1]).read_text(encoding="utf-8")
         captured["kwargs"] = kwargs
         return subprocess.CompletedProcess(command, 0, stdout="ok", stderr="")
 
@@ -29,7 +30,7 @@ def test_runtime_executes_selected_source_and_passes_arguments_without_shell(
     assert captured["source"] == "print('ok')"
     assert captured["command"][-2:] == ["--url", "https://example.test/a b"]
     assert captured["kwargs"]["timeout"] is None
-    assert captured["kwargs"]["shell"] if "shell" in captured["kwargs"] else True
+    assert "shell" not in captured["kwargs"]
 
 
 def test_runtime_supports_custom_command_and_reports_missing_runtime(monkeypatch) -> None:
