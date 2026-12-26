@@ -13187,7 +13187,12 @@ class OperatorWorkspaceApp(App[None]):
         table = self.query_one("#poc-table", DataTable)
         table.clear()
         try:
-            records = self.poc_loader()
+            engagement_id = self._active_engagement_id()
+            records = [
+                item for item in self.poc_loader()
+                if getattr(item, "engagement_id", engagement_id)
+                in {None, engagement_id}
+            ]
             for item in records:
                 table.add_row(
                     item.title, item.language, item.origin, str(item.current_revision),

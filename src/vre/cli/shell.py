@@ -2230,7 +2230,10 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         return
 
     print(f"POC WORKBENCH // {stage_id or 'ACTIVE ENGAGEMENT'}")
-    pocs = list_pocs(engagement_id=engagement.engagement_id)
+    pocs = [
+        item for item in list_pocs()
+        if item.engagement_id in {None, engagement.engagement_id}
+    ]
     if not pocs:
         print("No PoCs are linked to the active Engagement yet.")
         print("Use 'poc create' to add a source revision, then 'poc validate'.")

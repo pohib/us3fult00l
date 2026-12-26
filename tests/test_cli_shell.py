@@ -916,6 +916,48 @@ def test_shell_guides_direct_poc_run_and_persists_process_output(
     assert "revision two" in output
 
 
+def test_shell_poc_workbench_shows_active_and_unbound_pocs_only(
+    monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    from vre import poc_engine
+    from vre.application import context
+    from vre.cli import shell as shell_module
+
+    def poc(poc_id, title, engagement_id):
+        return SimpleNamespace(
+            poc_id=poc_id, title=title, poc_type="diagnostic", current_revision=1,
+            engagement_id=engagement_id,
+        )
+
+    records = [
+        poc("poc-active", "Active PoC", "engagement-active"),
+        poc("poc-standalone", "Standalone PoC", None),
+        poc("poc-other", "Other campaign PoC", "engagement-other"),
+    ]
+    monkeypatch.setattr(poc_engine, "list_pocs", lambda **_kwargs: records)
+    monkeypatch.setattr(poc_engine, "list_poc_execution_attempts", lambda _id: [])
+    monkeypatch.setattr(
+        context,
+        "WorkspaceContextService",
+        lambda: SimpleNamespace(restore=lambda: SimpleNamespace(
+            engagement=SimpleNamespace(engagement_id="engagement-active"),
+            context=SimpleNamespace(stage_id="poc_engineering"),
+        )),
+    )
+
+    class FakeSession:
+        def prompt(self, *_args, **_kwargs):
+            raise AssertionError("List view must not prompt for a PoC.")
+
+    shell_module._guided_poc_workbench(FakeSession(), action="list")
+    output = capsys.readouterr().out
+    assert "Active PoC" in output
+    assert "Standalone PoC" in output
+    assert "Other campaign PoC" not in output
+
+
 def test_shell_guides_poc_show_by_number_without_exposing_uuid(
     monkeypatch, capsys
 ):
