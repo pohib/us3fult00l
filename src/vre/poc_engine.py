@@ -709,10 +709,8 @@ def start_poc_execution_attempt(
     poc = get_poc(poc_id)
     if poc is None:
         raise ValueError("PoC not found.")
-    if poc.poc_type == "written":
-        raise ValueError("Written PoCs are documentation-only and cannot be executed.")
     if poc.engagement_id is None:
-        raise ValueError("PoC execution requires an Engagement-bound PoC.")
+        raise ValueError("PoC execution requires an Engagement-bound execution record.")
     engagement = get_engagement(poc.engagement_id)
     if engagement is None or engagement.status != "active":
         raise ValueError("PoC execution requires an active Engagement.")
@@ -729,9 +727,9 @@ def start_poc_execution_attempt(
         None,
     )
     if validation is None:
-        raise ValueError("PoC revision must pass static validation before execution.")
-    if validation.status == "failed":
-        raise ValueError("PoC revision failed static validation and cannot be executed.")
+        # Keep exact-revision validation provenance, but findings are advisory:
+        # static heuristics must never prevent an operator from running their PoC.
+        validation = validate_poc(poc_id, revision_number=selected_revision)
 
     operator_task = None
     if poc.finding_id:

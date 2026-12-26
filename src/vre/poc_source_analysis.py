@@ -180,7 +180,7 @@ def analyze_source_behavior(source_code: str, language: str) -> dict[str, object
         "summary": (
             f"Found {len(findings)} behavior indicators; manual review is required."
             if findings else
-            "No configured behavior indicators were detected; this is not a safety proof.",
+            "No configured behavior indicators were detected; this is not a safety proof."
         ),
         "source_executed": False,
         "truncated": len(findings) >= 100,

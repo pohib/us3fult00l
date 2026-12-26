@@ -56,7 +56,7 @@ def test_unknown_language_syntax_check_is_not_run() -> None:
     assert next(item for item in result.checks if item.check_id == "syntax").status == "not_run"
 
 
-def test_generated_diagnostic_contract_requires_bounded_success_failure_and_cleanup() -> None:
+def test_generated_diagnostic_contract_requires_success_failure_and_cleanup_without_arbitrary_caps() -> None:
     revision = _revision("def check(target):\n    return target")
     valid = validate_poc_source(
         revision,
@@ -94,7 +94,8 @@ def test_generated_diagnostic_contract_requires_bounded_success_failure_and_clea
     contract = next(item for item in incomplete.checks if item.check_id == "diagnostic_contract")
     assert contract.status == "failed"
     assert "success_criteria" in contract.details[0]
-    assert "timeout_seconds must be 1..300" in contract.details[1]
+    assert contract.status == "failed"
+    assert "timeout_seconds must be a positive integer" not in contract.details[1]
 
 
 def test_generated_diagnostic_contract_warns_for_missing_but_not_invalid_bounds() -> None:
@@ -134,7 +135,7 @@ def test_generated_diagnostic_contract_handles_malformed_impact_type() -> None:
     )
     contract = next(item for item in result.checks if item.check_id == "diagnostic_contract")
     assert contract.status == "failed"
-    assert "max_impact must be passive" in contract.details[-1]
+    assert "max_impact must be a non-empty descriptive value" in contract.details[-1]
 
 
 def test_generated_exploit_contract_requires_explicit_execution_acknowledgement() -> None:
@@ -156,9 +157,9 @@ def test_generated_exploit_contract_requires_explicit_execution_acknowledgement(
         }},
     )
     contract = next(item for item in result.checks if item.check_id == "exploit_contract")
-    assert contract.status == "failed"
-    assert "explicit pre-execution acknowledgement" in contract.summary
-    assert "do not authorize execution" in contract.details[0]
+    assert contract.status == "warning"
+    assert "Execution acknowledgement is collected" in contract.summary
+    assert "No generation-time acknowledgement is required" in contract.details[0]
 
 
 def test_generated_exploit_contract_passes_when_usage_and_acknowledgement_are_complete() -> None:

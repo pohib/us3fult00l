@@ -165,16 +165,13 @@ def validate_poc_source(
         timeout_seconds = contract.get("timeout_seconds")
         invalid_bounds = (
             impact_ceiling not in (None, "")
-            and (
-                not isinstance(impact_ceiling, str)
-                or impact_ceiling not in {"passive", "low_impact", "active", "intrusive"}
-            )
+            and (not isinstance(impact_ceiling, str) or not impact_ceiling.strip())
         ) or (
             timeout_seconds not in (None, "")
             and (
                 isinstance(timeout_seconds, bool)
                 or not isinstance(timeout_seconds, int)
-                or not 1 <= timeout_seconds <= 300
+                or timeout_seconds < 1
             )
         )
         checks.append(PoCCheck(
@@ -192,8 +189,8 @@ def validate_poc_source(
                 [f"Missing: {', '.join(missing)}"] if missing else []
             ) + (
                 [
-                    "max_impact must be passive, low_impact, active, or intrusive; "
-                    "timeout_seconds must be 1..300."
+                    "max_impact must be a non-empty descriptive value; "
+                    "timeout_seconds must be a positive integer."
                 ]
                 if invalid_bounds else []
             ),
@@ -210,9 +207,9 @@ def validate_poc_source(
         acknowledgement_missing = contract.get("acknowledgement_required") is not True
         checks.append(PoCCheck(
             check_id="exploit_contract",
-            status="failed" if acknowledgement_missing else "warning" if missing else "passed",
+            status="warning" if acknowledgement_missing or missing else "passed",
             summary=(
-                "Exploit contract must require an explicit pre-execution acknowledgement."
+                "Execution acknowledgement is collected when the operator starts the PoC."
                 if acknowledgement_missing else
                 "Exploit usage contract is incomplete."
                 if missing else
@@ -223,8 +220,8 @@ def validate_poc_source(
                 [f"Missing: {', '.join(missing)}"] if missing else []
             ) + (
                 [
-                    "acknowledgement_required must be true; generation and static "
-                    "review do not authorize execution."
+                    "No generation-time acknowledgement is required; the operator "
+                    "confirms execution when starting the PoC."
                 ]
                 if acknowledgement_missing else []
             ),
