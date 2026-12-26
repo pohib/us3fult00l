@@ -2431,3 +2431,73 @@ def test_cli_poc_source_inspect_and_import_require_explicit_review(
     assert captured["source_review_acknowledged"] is True
     assert captured["license_reviewed"] is True
     assert captured["poc_type"] == "diagnostic"
+
+
+def test_cli_generates_cwe79_reflected_marker_diagnostic(capsys, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from vre.main import run
+
+    captured = {}
+    record = SimpleNamespace(
+        poc_id="00000000-0000-0000-0000-000000000002",
+        current_revision=1,
+        model_dump=lambda **_kwargs: {"poc_id": "00000000-0000-0000-0000-000000000002"},
+    )
+    revision = SimpleNamespace(
+        revision_number=1,
+        model_dump=lambda **_kwargs: {"revision_number": 1, "source_code": "generated"},
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.create_poc",
+        lambda **kwargs: captured.update(kwargs) or record,
+    )
+    monkeypatch.setattr("vre.poc_engine.list_poc_revisions", lambda _poc_id: [revision])
+    run([
+        "poc", "generate-diagnostic",
+        "--template", "http_reflected_marker",
+        "--title", "CWE-79 reflection diagnostic",
+        "--purpose", "Check whether a marker is reflected.",
+        "--author", "cli-test",
+        "--cwe", "CWE-79",
+        "--parameter-name", "search",
+        "--reflection-marker", "APTT_REFLECT_<tag>_END",
+    ])
+    payload = json.loads(capsys.readouterr().out)
+    assert captured["cwe_ids"] == ["CWE-79"]
+    assert captured["source_reference"]["template"] == "http_reflected_marker"
+    assert payload["execution_performed"] is False
+
+
+def test_cli_generates_cors_diagnostic_with_cwe942_context(capsys, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from vre.main import run
+
+    captured = {}
+    record = SimpleNamespace(
+        poc_id="00000000-0000-0000-0000-000000000003",
+        current_revision=1,
+        model_dump=lambda **_kwargs: {"poc_id": "00000000-0000-0000-0000-000000000003"},
+    )
+    revision = SimpleNamespace(
+        revision_number=1,
+        model_dump=lambda **_kwargs: {"revision_number": 1, "source_code": "generated"},
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.create_poc",
+        lambda **kwargs: captured.update(kwargs) or record,
+    )
+    monkeypatch.setattr("vre.poc_engine.list_poc_revisions", lambda _poc_id: [revision])
+    run([
+        "poc", "generate-diagnostic",
+        "--template", "http_cors_origin",
+        "--title", "CORS diagnostic",
+        "--purpose", "Review the controlled Origin response.",
+        "--author", "cli-test",
+        "--cwe", "CWE-942",
+    ])
+    payload = json.loads(capsys.readouterr().out)
+    assert captured["cwe_ids"] == ["CWE-942"]
+    assert captured["source_reference"]["template"] == "http_cors_origin"
+    assert payload["execution_performed"] is False

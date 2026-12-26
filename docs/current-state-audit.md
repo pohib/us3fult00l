@@ -23,7 +23,7 @@ The roadmap remains authoritative for milestone scope, acceptance criteria and d
 | Engagement Setup | 0 | Partial — Project/Engagement workspace, Scope and assessment settings exist; Engagement Activity now records PoC start/result events with immutable Attempt/Task provenance. |
 | External Reconnaissance | 5 | Partial — Nmap, Subfinder, HTTPX and dnsx execution plus SBOM/scanner import and analysis. |
 | Vulnerability Research | 4 | Partial — NVD CVE/CPE, CISA KEV, OSV package advisories, Red Hat CSAF VEX for supported RPM identities, public exploit-reference metadata, Nuclei, and persistent CWE hypotheses exist; broad applicability, CWE coverage and validation remain open. |
-| PoC Engineering | 1 | Partial — PoC identity, immutable revisions, static validation, independent CVE/CWE context, Finding-linked operator Task lifecycle, deterministic diagnostic generation, and bounded public GitHub repository search/source inspection/import with license metadata and explicit review acknowledgements exist. Applicability ranking, vulnerability-specific generation, repair and sandboxed runtime validation remain open. |
+| PoC Engineering | 1 | Partial — PoC identity, immutable revisions, static validation, independent CVE/CWE context, Finding-linked operator Task lifecycle, deterministic diagnostic generation for HTTP status/header/body/reflection, browser security headers (CWE-693), cookie attributes (CWE-614/CWE-1004) and controlled CORS origin policy (CWE-942), and bounded public GitHub repository search/source inspection/import with license metadata and explicit review acknowledgements exist. Target applicability ranking, exploit generation, repair and sandboxed runtime validation remain open. |
 | Initial Access | 1 | Foundations only — readiness review exists; exploit execution and confirmed Access Context/session workflows remain open. |
 | Internal Reconnaissance | 6 | Partial — selected Docker/Kubernetes inventory and review exist; general session-bound discovery remains open. |
 | Privilege Escalation Research | 1 | Partial — selected Kubernetes RBAC analysis and evidence foundations exist; host-specific verification remains open. |
@@ -140,7 +140,7 @@ Validation for source base `d33458285d4d5a445f417dc23012faa68d371d67`: 1,837 tes
 - Result retries reconcile a Task left awaiting operator after an earlier partial transition; Evidence remains bound to the exact Attempt and linked Task. Idempotency keys are engagement-scoped and conflicting PoC requests cannot create orphan operator Tasks.
 - API, CLI Shell and TUI expose the same lifecycle. The TUI no longer accepts a manually pasted Task ID. Engagement Activity includes PoC start/result events with revision, validation, source hash and Task provenance.
 - CI run 51830414857 passed: 1,876 tests, Ruff, PostgreSQL schema, Windows installer, fuzz-smoke, non-root CLI/Worker container builds and TCP/UDP scan validation.
-- Remaining PoC work is substantial: multi-forge source retrieval/review, target applicability ranking, vulnerability-specific diagnostic generation, exploit generation, dependency/runtime validation, bounded repair, CVSS workflow and sandboxed source execution are not implemented. GitHub repository search, exact-file inspection/import, license metadata and explicit source-review acknowledgements are now available. A deterministic HTTP diagnostic generator now covers status, header and bounded body-marker checks across API, CLI, CLI Shell and TUI; it persists immutable generated source, contract, provenance and usage guide without executing or contacting a target.
+- Remaining PoC work is substantial: multi-forge source retrieval/review, target applicability ranking, vulnerability-specific diagnostic generation, exploit generation, dependency/runtime validation, bounded repair, CVSS workflow and sandboxed source execution are not implemented. GitHub repository search, exact-file inspection/import, license metadata and explicit source-review acknowledgements are now available. A deterministic HTTP diagnostic generator now covers status, header, bounded body-marker, CWE-79 reflection, CWE-693 security headers, CWE-614/CWE-1004 cookie attributes and CWE-942 CORS origin policy across API, CLI, CLI Shell and TUI; it persists immutable generated source, contract, provenance and usage guide without executing or contacting a target.
 
 
 ## 2026-12-26 — Diagnostic generation and context assessment
@@ -164,3 +164,14 @@ Validation for source base `d33458285d4d5a445f417dc23012faa68d371d67`: 1,837 tes
 - Import requires explicit source-content and license-review acknowledgements and persists an immutable `imported` revision with source, license, review and operator provenance.
 - Integrated API, regular CLI, shared CLI Shell parser/dispatcher and TUI repository search, source preview and import workflow.
 - Source execution remains disabled. Multi-forge support, license compatibility analysis, applicability ranking and vulnerability-specific generation remain open.
+
+
+## 2026-12-26 — CWE-specific HTTP diagnostic generation pack
+
+- Expanded deterministic diagnostic generation from three generic HTTP templates to seven total templates.
+- Added CWE-79 reflected-marker diagnostics, requiring explicit CWE context, a bounded parameter name and an HTML-sensitive marker; raw reflection is not treated as XSS confirmation.
+- Added CWE-693 browser security-header review for CSP, X-Content-Type-Options, X-Frame-Options, Referrer-Policy and HTTPS-only HSTS.
+- Added CWE-614/CWE-1004 cookie-attribute review for Secure (HTTPS only), HttpOnly and SameSite; generated output includes cookie names and missing attributes, never cookie values.
+- Added CWE-942 controlled CORS-origin review using one GET with the fixed test Origin `https://aptt.invalid`; response headers are diagnostic indicators, not proof of data exposure.
+- All templates require matching CWE context, produce immutable generated revisions with source SHA-256 and structured contracts/usage guides, and are exposed through API, CLI/CLI Shell and TUI.
+- All generated scripts remain operator-invoked; APTT generation performs no network requests and no source execution.

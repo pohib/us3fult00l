@@ -3093,6 +3093,16 @@ class OperatorWorkspaceApp(App[None]):
                             (self._tr("HTTP status"), "http_status"),
                             (self._tr("HTTP header"), "http_header"),
                             (self._tr("HTTP body marker"), "http_body_marker"),
+                            (self._tr("HTTP reflected marker (CWE-79)"), "http_reflected_marker"),
+                            (
+                                self._tr("HTTP security headers (CWE-693)"),
+                                "http_security_headers",
+                            ),
+                            (
+                                self._tr("HTTP cookie flags (CWE-614/1004)"),
+                                "http_cookie_flags",
+                            ),
+                            (self._tr("HTTP CORS origin (CWE-942)"), "http_cors_origin"),
                         ],
                         value="http_status", allow_blank=False, id="poc-generation-template",
                     )
@@ -3116,6 +3126,15 @@ class OperatorWorkspaceApp(App[None]):
                     yield Input(
                         placeholder=self._tr("Body marker"), id="poc-generation-body-marker"
                     )
+                    with Horizontal():
+                        yield Input(
+                            placeholder=self._tr("Query parameter name"),
+                            id="poc-generation-parameter",
+                        )
+                        yield Input(
+                            placeholder=self._tr("Reflection marker"),
+                            id="poc-generation-reflection-marker",
+                        )
                     with Horizontal(classes="workflow-actions"):
                         yield Button(
                             self._tr("Generate diagnostic PoC"), id="poc-generate-diagnostic"
@@ -13202,6 +13221,14 @@ class OperatorWorkspaceApp(App[None]):
                 header_name=self.query_one("#poc-generation-header", Input).value,
                 header_value=self.query_one("#poc-generation-header-value", Input).value,
                 body_marker=self.query_one("#poc-generation-body-marker", Input).value,
+                parameter_name=self.query_one("#poc-generation-parameter", Input).value,
+                reflection_marker=self.query_one(
+                    "#poc-generation-reflection-marker", Input
+                ).value,
+                cwe_ids=[
+                    item.strip() for item in self.query_one("#poc-cwes", Input).value.split(",")
+                    if item.strip()
+                ],
             )
             title = self.query_one("#poc-name", Input)
             purpose = self.query_one("#poc-purpose", Input)
@@ -13210,6 +13237,10 @@ class OperatorWorkspaceApp(App[None]):
                     "http_status": "HTTP status diagnostic",
                     "http_header": "HTTP response header diagnostic",
                     "http_body_marker": "HTTP response body marker diagnostic",
+                    "http_reflected_marker": "CWE-79 reflected input diagnostic",
+                    "http_security_headers": "CWE-693 browser security header review",
+                    "http_cookie_flags": "CWE-614/1004 cookie attribute review",
+                    "http_cors_origin": "CWE-942 controlled CORS origin review",
                 }[template]
             if not purpose.value.strip():
                 purpose.value = str(generated["validation_contract"]["objective"])

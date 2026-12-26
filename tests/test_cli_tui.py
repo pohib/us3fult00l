@@ -6565,7 +6565,7 @@ def test_tui_generates_diagnostic_source_into_immutable_poc_editor(tmp_path) -> 
     )
 
     async def scenario() -> None:
-        async with app.run_test(size=(160, 60)) as pilot:
+        async with app.run_test(size=(160, 60)):
             app.action_show_poc()
             app.query_one("#poc-generation-template", Select).value = "http_header"
             app.query_one("#poc-generation-header", Input).value = "X-Environment"
@@ -6698,5 +6698,83 @@ def test_tui_searches_public_poc_repository_leads_without_importing_source(tmp_p
                 app.query_one("#poc-source-search-results", Static).renderable
             )
             assert app.notice
+
+    asyncio.run(scenario())
+
+
+def test_tui_generates_cwe79_reflected_marker_diagnostic(tmp_path) -> None:
+    captured = {}
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        poc_loader=lambda: [],
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)):
+            app.action_show_poc()
+            app.query_one("#poc-generation-template", Select).value = "http_reflected_marker"
+            app.query_one("#poc-generation-parameter", Input).value = "search"
+            app.query_one("#poc-generation-reflection-marker", Input).value = (
+                "APTT_REFLECT_<tag>_END"
+            )
+            app.query_one("#poc-cwes", Input).value = "CWE-79"
+            app.query_one("#poc-name", Input).value = "CWE-79 reflection diagnostic"
+            app.query_one("#poc-purpose", Input).value = "Check reflected input."
+            app._generate_diagnostic_poc_from_form()
+            source = app.query_one("#poc-source", TextArea).text
+            assert "raw_reflection_observed" in source
+            assert "html.escape" in source
+            contract = json.loads(app.query_one("#poc-validation-contract", TextArea).text)
+            assert contract["template"] == "http_reflected_marker"
+            assert contract["validation_contract"]["weakness_context"]["cwe_ids"] == [
+                "CWE-79"
+            ]
+            generated_record = SimpleNamespace(
+                poc_id="00000000-0000-0000-0000-000000000097",
+                current_revision=1,
+            )
+            app.poc_creator = lambda **kwargs: (
+                captured.update(kwargs) or generated_record
+            )
+            app._refresh_pocs = lambda: None
+            app._preview_poc_context = lambda: None
+            app._create_poc_from_form()
+            assert captured["cwe_ids"] == ["CWE-79"]
+            assert captured["poc_type"] == "diagnostic"
+
+    asyncio.run(scenario())
+
+
+def test_tui_exposes_cwe_specific_http_diagnostic_templates(tmp_path) -> None:
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        poc_loader=lambda: [],
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)):
+            app.action_show_poc()
+            cases = [
+                ("http_security_headers", "CWE-693", "security_headers_missing"),
+                ("http_cookie_flags", "CWE-614", "cookie_flags_missing"),
+                ("http_cors_origin", "CWE-942", "permissive_origin_policy_observed"),
+            ]
+            for template, cwe_id, expected_signal in cases:
+                app.query_one("#poc-generation-template", Select).value = template
+                app.query_one("#poc-cwes", Input).value = cwe_id
+                app.query_one("#poc-name", Input).value = f"{template} diagnostic"
+                app.query_one("#poc-purpose", Input).value = "Review a bounded HTTP property."
+                app._generate_diagnostic_poc_from_form()
+                source = app.query_one("#poc-source", TextArea).text
+                assert expected_signal in source
+                contract = json.loads(
+                    app.query_one("#poc-validation-contract", TextArea).text
+                )
+                assert contract["template"] == template
+                assert contract["validation_contract"]["weakness_context"]["cwe_ids"] == [
+                    cwe_id
+                ]
 
     asyncio.run(scenario())

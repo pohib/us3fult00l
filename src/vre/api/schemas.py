@@ -44,7 +44,10 @@ class PoCContextRequest(BaseModel):
 class DiagnosticPoCGenerateRequest(BaseModel):
     """Generate a deterministic, non-executing HTTP diagnostic PoC."""
 
-    template: Literal["http_status", "http_header", "http_body_marker"]
+    template: Literal[
+        "http_status", "http_header", "http_body_marker", "http_reflected_marker",
+        "http_security_headers", "http_cookie_flags", "http_cors_origin"
+    ]
     title: str = Field(min_length=1, max_length=256)
     purpose: str = Field(min_length=1, max_length=4000)
     author: str = Field(min_length=1, max_length=256)
@@ -57,6 +60,8 @@ class DiagnosticPoCGenerateRequest(BaseModel):
     header_name: str | None = Field(default=None, max_length=128)
     header_value: str | None = Field(default=None, max_length=512)
     body_marker: str | None = Field(default=None, max_length=256)
+    parameter_name: str | None = Field(default=None, max_length=64)
+    reflection_marker: str | None = Field(default=None, max_length=128)
 
 
 class PoCPublicSourceSearchRequest(BaseModel):

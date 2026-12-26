@@ -346,3 +346,56 @@ def test_public_poc_repository_search_api_returns_research_leads(monkeypatch) ->
     assert payload["candidates"][0]["candidate_status"] == "unreviewed_research_lead"
     assert payload["source_downloaded"] is False
     assert payload["applicability_confirmed"] is False
+
+
+def test_api_generates_cwe79_reflected_marker_diagnostic() -> None:
+    response = client.post(
+        "/v1/pocs/generate/diagnostic",
+        json={
+            "template": "http_reflected_marker",
+            "title": "CWE-79 reflection diagnostic",
+            "purpose": "Check whether a unique query marker is reflected.",
+            "author": "api-test",
+            "cwe_ids": ["CWE-79"],
+            "parameter_name": "search",
+            "reflection_marker": "APTT_REFLECT_<tag>_END",
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["poc"]["cwe_ids"] == ["CWE-79"]
+    assert payload["generation"]["template"] == "http_reflected_marker"
+    assert payload["generation"]["validation_contract"]["weakness_context"]["cwe_ids"] == [
+        "CWE-79"
+    ]
+    assert "raw_reflection_observed" in payload["revision"]["source_code"]
+    assert payload["execution_performed"] is False
+    assert payload["network_requests_performed"] == 0
+
+
+def test_api_generates_security_diagnostics_with_required_cwe_context() -> None:
+    cases = [
+        ("http_security_headers", ["CWE-693"]),
+        ("http_cookie_flags", ["CWE-614"]),
+        ("http_cors_origin", ["CWE-942"]),
+    ]
+    for template, cwe_ids in cases:
+        response = client.post(
+            "/v1/pocs/generate/diagnostic",
+            json={
+                "template": template,
+                "title": f"{template} diagnostic",
+                "purpose": "Review a bounded HTTP security response property.",
+                "author": "api-test",
+                "cwe_ids": cwe_ids,
+            },
+        )
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["generation"]["template"] == template
+        assert (
+            payload["generation"]["validation_contract"]["weakness_context"]["cwe_ids"]
+            == cwe_ids
+        )
+        assert payload["execution_performed"] is False
+        assert payload["network_requests_performed"] == 0

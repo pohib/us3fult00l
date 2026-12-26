@@ -205,7 +205,10 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Generate a deterministic HTTP diagnostic PoC source without executing it.",
     )
     poc_generate.add_argument(
-        "--template", choices=("http_status", "http_header", "http_body_marker"),
+        "--template", choices=(
+            "http_status", "http_header", "http_body_marker", "http_reflected_marker",
+            "http_security_headers", "http_cookie_flags", "http_cors_origin"
+        ),
         required=True,
     )
     poc_generate.add_argument("--title", required=True)
@@ -220,6 +223,8 @@ def _build_parser() -> argparse.ArgumentParser:
     poc_generate.add_argument("--header-name")
     poc_generate.add_argument("--header-value")
     poc_generate.add_argument("--body-marker")
+    poc_generate.add_argument("--parameter-name")
+    poc_generate.add_argument("--reflection-marker")
     poc_generate.add_argument("--json", action="store_true")
     poc_source = poc_sub.add_parser(
         "source", help="Inspect and import public PoC source from allowlisted GitHub URLs."
@@ -1639,6 +1644,9 @@ def run(argv: Sequence[str] | None = None) -> None:
                     header_name=args.header_name,
                     header_value=args.header_value,
                     body_marker=args.body_marker,
+                    parameter_name=args.parameter_name,
+                    reflection_marker=args.reflection_marker,
+                    cwe_ids=args.cwe,
                 )
                 record = create_poc(
                     title=args.title,
