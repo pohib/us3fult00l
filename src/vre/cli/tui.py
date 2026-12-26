@@ -1201,6 +1201,26 @@ _RU = {
     "I acknowledge the execution risks.": "Я принимаю риски выполнения PoC.",
     "PoC execution completed": "Выполнение PoC завершено",
 
+    "Back to Stage Hub": "Назад в Stage Hub",
+    "Use selected Finding": "Использовать выбранный Finding",
+    "Campaign": "Кампания",
+    "Finding": "Finding",
+    "Workflow": "Процесс",
+    "No Finding selected": "Finding не выбран",
+    "No stage selected": "Этап не выбран",
+    "Edit source → save revision → validate → run → attach evidence": (
+        "Редактирование исходника → сохранение ревизии → проверка → запуск → "
+        "привязка доказательств"
+    ),
+    "PoC workbench opened with campaign context.": (
+        "Рабочая область PoC открыта в контексте кампании."
+    ),
+    "Select a Finding in the Findings workspace first.": (
+        "Сначала выберите Finding в рабочей области уязвимостей."
+    ),
+    "Finding context applied to PoC workbench": (
+        "Контекст Finding применён в рабочей области PoC"
+    ),
     "Generate diagnostics from Finding": "Сгенерировать проверки из Finding",
     "CWE-79 reflected input diagnostic": "Диагностика отражения ввода (CWE-79)",
     "CWE-693 browser security header review": "Проверка заголовков безопасности (CWE-693)",
