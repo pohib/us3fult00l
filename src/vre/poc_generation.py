@@ -526,10 +526,8 @@ def main() -> int:
         try:
             with opener.open(request, timeout=args.timeout) as response:
                 status = int(response.status)
-                body = response.read()
         except HTTPError as exc:
             status = int(exc.code)
-            body = exc.read()
             exc.close()
         except (URLError, TimeoutError, OSError) as exc:
             print(json.dumps({
@@ -550,10 +548,7 @@ def main() -> int:
     print(json.dumps({
         "outcome": outcome,
         "http_status": status,
-        "response_body_read": True,
-        "response_body_bytes": len(body),
-        "response_body_sha256": hashlib.sha256(body).hexdigest(),
-        "response_body_excerpt": body.decode("utf-8", errors="replace")[:2000],
+        "response_body_read": False,
         "redirects_followed": False,
         "request_method": "GET",
         "authorization_reference": args.authorization_reference or None,
@@ -591,7 +586,7 @@ if __name__ == "__main__":
                 "generated_source_executed": False,
                 "network_requests_performed": 0,
                 "runtime_requests": "one HTTP GET when explicitly invoked by the operator",
-                "response_body_read": True,
+                "response_body_read": False,
                 "redirects_followed": False,
                 "automatic_worker_dispatch": False,
                 "operator_risk_acknowledgement_required": True,
