@@ -43,8 +43,8 @@ def _redact_poc_output(value: str) -> str:
         ),
         (
             re.compile(
-                r"(?i)(\b(?:password|passwd|token|secret|api[_-]?key|access[_-]?key)"
-                r"\b\s*[=:]\s*)([^\s,;\\"']+)"
+                r"""(?i)(\b(?:password|passwd|token|secret|api[_-]?key|access[_-]?key)"
+                r"\b\s*[=:]\s*)([^\s,;"']+)"""
             ),
             r"\1[REDACTED]",
         ),
