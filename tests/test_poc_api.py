@@ -172,6 +172,7 @@ def test_poc_diagnostic_generation_accepts_operator_selected_long_timeout() -> N
             "template": "http_status",
             "title": "Long-running diagnostic",
             "purpose": "Operator-selected timeout is preserved.",
+            "author": "api-test",
             "timeout_seconds": 900,
         },
     )
