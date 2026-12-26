@@ -2208,7 +2208,9 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
     from vre.storage import get_task
 
     try:
-        engagement = WorkspaceContextService().restore().engagement
+        restored = WorkspaceContextService().restore()
+        engagement = restored.engagement
+        stage_id = getattr(getattr(restored, "context", None), "stage_id", None)
     except (OSError, RuntimeError, TypeError, ValueError) as exc:
         print(f"Could not load the active Engagement: {exc}")
         return
@@ -2222,7 +2224,7 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         print("Use 'poc create' to add a source revision, then 'poc validate'.")
         return
 
-    print("POC WORKBENCH // ACTIVE ENGAGEMENT")
+    print(f"POC WORKBENCH // {stage_id or 'ACTIVE ENGAGEMENT'}")
     for index, poc in enumerate(pocs, start=1):
         attempts = list_poc_execution_attempts(poc.poc_id)
         running = sum(item.status == "running" for item in attempts)

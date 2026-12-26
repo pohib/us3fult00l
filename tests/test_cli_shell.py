@@ -675,7 +675,7 @@ def test_shell_stage_open_poc_engineering_enters_the_poc_workbench(
     output = capsys.readouterr().out
     assert dispatched == [["stages", "open", "poc_engineering"]]
     assert state["stage_id"] == "poc_engineering"
-    assert "POC WORKBENCH // ACTIVE ENGAGEMENT" in output
+    assert "POC WORKBENCH // poc_engineering" in output
     assert "No PoCs are linked to the active Engagement yet." in output
 
 
