@@ -2322,7 +2322,10 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
             revision = get_poc_revision(poc.poc_id, revision_number)
             if revision is None:
                 raise ValueError("Selected PoC revision was not found.")
-            runtime = session.prompt("Runtime command [configured/default]: ").strip() or poc.runtime
+            runtime = (
+                session.prompt("Runtime command [configured/default]: ").strip()
+                or poc.runtime
+            )
             resolve_poc_runtime(poc.language, runtime)
             raw_arguments = session.prompt("Runtime arguments (shell-style, optional): ").strip()
             arguments = shlex.split(raw_arguments) if raw_arguments else []

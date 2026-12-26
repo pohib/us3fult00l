@@ -122,12 +122,35 @@ def test_poc_api_requires_risk_acknowledgement_and_exposes_attempt_history() -> 
 
 
 def test_poc_api_runs_exact_revision_and_persists_process_result(monkeypatch) -> None:
-    from vre.storage import create_engagement, create_project
+    from vre.core.models import Finding, ResearchReport
+    from vre.storage import (
+        create_engagement,
+        create_project,
+        get_engagement_findings,
+        save_report,
+    )
 
     project = create_project("PoC API direct execution")
     engagement = create_engagement(
         project.project_id, "PoC API direct execution", scope_mode="unscoped"
     )
+    save_report(
+        ResearchReport(
+            parser="nuclei_jsonl",
+            engagement_id=engagement.engagement_id,
+            services=[],
+            findings=[
+                Finding(
+                    source="nuclei",
+                    title="API execution evidence",
+                    host="api-run-target.example.test",
+                    matched_at="https://api-run-target.example.test/check",
+                )
+            ],
+            vulnerabilities=[],
+        )
+    )
+    finding = get_engagement_findings(engagement.engagement_id)[0]
     created = client.post(
         "/v1/pocs",
         json={
@@ -139,6 +162,7 @@ def test_poc_api_runs_exact_revision_and_persists_process_result(monkeypatch) ->
             "source_code": "print('revision one')",
             "author": "api-test",
             "engagement_id": engagement.engagement_id,
+            "finding_id": finding.finding_id,
         },
     )
     assert created.status_code == 200
@@ -183,6 +207,7 @@ def test_poc_api_runs_exact_revision_and_persists_process_result(monkeypatch) ->
     payload = response.json()
     assert payload["attempt"]["status"] == "succeeded"
     assert payload["attempt"]["revision_number"] == 2
+    assert len(payload["attempt"]["evidence_record_ids"]) == 1
     assert payload["process"]["stdout"] == "revision two\\n"
     assert captured["source_code"] == "print('revision two')"
     assert captured["arguments"] == ["--mode", "test"]
