@@ -934,7 +934,9 @@ def record_poc_execution_result(
         process_attempt = get_poc_execution_attempt(attempt_id)
         if process_attempt is None:
             raise ValueError("PoC execution attempt not found.")
-        if process_attempt.status == "running" and process_attempt.finding_id:
+        if process_attempt.status != "running":
+            evidence_ids.extend(process_attempt.evidence_record_ids)
+        elif process_attempt.finding_id:
             stdout = str(process_result.get("stdout") or "")
             stderr = str(process_result.get("stderr") or "")
             arguments = process_result.get("arguments") or []

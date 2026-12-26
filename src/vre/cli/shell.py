@@ -2309,6 +2309,93 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         )
         return
 
+    if action == "run":
+        import shlex
+
+        from vre.poc_runtime import execute_poc_source, resolve_poc_runtime
+
+        revision_input = session.prompt(
+            f"Revision number [{poc.current_revision}]: "
+        ).strip()
+        try:
+            revision_number = int(revision_input) if revision_input else poc.current_revision
+            revision = get_poc_revision(poc.poc_id, revision_number)
+            if revision is None:
+                raise ValueError("Selected PoC revision was not found.")
+            runtime = session.prompt("Runtime command [configured/default]: ").strip() or poc.runtime
+            resolve_poc_runtime(poc.language, runtime)
+            raw_arguments = session.prompt("Runtime arguments (shell-style, optional): ").strip()
+            arguments = shlex.split(raw_arguments) if raw_arguments else []
+            cwd = session.prompt("Working directory (optional): ").strip() or None
+            raw_timeout = session.prompt("Timeout seconds (optional): ").strip()
+            timeout = float(raw_timeout) if raw_timeout else None
+            if timeout is not None and timeout <= 0:
+                raise ValueError("Timeout must be positive.")
+        except (OSError, RuntimeError, TypeError, ValueError) as exc:
+            print(f"PoC run configuration is invalid: {exc}")
+            return
+        acknowledgement = session.prompt(
+            "Acknowledge execution risk? Type 'yes' to continue: "
+        ).strip().casefold()
+        if acknowledgement != "yes":
+            print("Risk was not acknowledged; no execution attempt was created.")
+            return
+        reason = session.prompt("Reason for this operator-run attempt: ").strip()
+        if not reason:
+            print("A non-empty risk acknowledgement reason is required.")
+            return
+        try:
+            attempt = start_poc_execution_attempt(
+                poc.poc_id,
+                actor=getuser(),
+                idempotency_key=str(uuid4()),
+                risk_acknowledged=True,
+                acknowledgement_reason=reason,
+                revision_number=revision_number,
+            )
+            execution = execute_poc_source(
+                source_code=revision.source_code,
+                language=poc.language,
+                runtime_command=runtime,
+                arguments=arguments,
+                cwd=cwd,
+                timeout_seconds=timeout,
+                filename_stem=poc.poc_id,
+            )
+            outcome = (
+                "inconclusive" if not execution["performed"]
+                else "succeeded" if execution["exit_code"] == 0
+                else "failed"
+            )
+            summary = (
+                f"Runtime: {' '.join(execution['runtime_argv'])}; "
+                f"exit code: {execution['exit_code']}; error: {execution['error']}"
+            )
+            finalized = record_poc_execution_result(
+                attempt.attempt_id,
+                outcome=outcome,
+                summary=summary,
+                actor=getuser(),
+                task_id=attempt.task_id,
+                process_result=execution,
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(f"PoC execution failed: {exc}")
+            return
+        print(
+            f"PoC execution {finalized.status} · revision {revision_number} · "
+            f"exit code {execution['exit_code']}"
+        )
+        print(f"Runtime: {' '.join(execution['runtime_argv'])}")
+        if execution["error"]:
+            print(f"Error: {execution['error']}")
+        print("STDOUT:")
+        _print_task_output(str(execution["stdout"]))
+        print("STDERR:")
+        _print_task_output(str(execution["stderr"]))
+        print(f"Evidence records linked: {len(finalized.evidence_record_ids)}")
+        return
+
     if action == "start":
         acknowledgement = session.prompt(
             "Acknowledge execution risk? Type 'yes' to continue: "
@@ -4810,7 +4897,7 @@ def run_shell(
         if command == "poc" or command.startswith("poc "):
             poc_arguments = shlex.split(command)[1:]
             action = poc_arguments[0] if poc_arguments else "list"
-            if action in {"list", "start", "result", "edit"}:
+            if action in {"list", "run", "start", "result", "edit"}:
                 if len(poc_arguments) > 1:
                     print(f"Usage: poc {action}")
                 else:
