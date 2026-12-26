@@ -98,6 +98,7 @@ from vre.input.parser import parse_scan
 from vre.network_evidence import build_network_evidence_summary
 from vre.poc_engine import (
     add_poc_revision,
+    claim_poc_execution_process,
     create_poc,
     generate_diagnostic_pocs_for_finding,
     generate_exploit_poc_scaffold_for_finding,
@@ -2949,6 +2950,16 @@ def run_poc_endpoint(
     except ValueError as exc:
         status = 404 if "not found" in str(exc).lower() else 409
         raise HTTPException(status_code=status, detail=str(exc)) from exc
+
+    try:
+        claimed = claim_poc_execution_process(attempt.attempt_id, actor=request.actor)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if not claimed:
+        raise HTTPException(
+            status_code=409,
+            detail="PoC execution attempt already has a process execution in progress.",
+        )
 
     process = execute_poc_source(
         source_code=revision.source_code,

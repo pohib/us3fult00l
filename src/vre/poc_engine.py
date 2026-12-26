@@ -902,6 +902,45 @@ def _finalize_operator_poc_task(
         raise ValueError("Linked PoC execution Task has a conflicting final state.")
 
 
+def claim_poc_execution_process(attempt_id: str, *, actor: str) -> bool:
+    """Atomically claim the local process slot for one running attempt."""
+    normalized_actor = actor.strip()
+    if not normalized_actor or len(normalized_actor) > 256:
+        raise ValueError("PoC execution actor must contain 1 to 256 characters.")
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        attempt = connection.execute(
+            "SELECT status FROM poc_execution_attempts WHERE attempt_id = ? FOR UPDATE",
+            (attempt_id,),
+        ).fetchone()
+        if attempt is None:
+            raise ValueError("PoC execution attempt not found.")
+        if attempt["status"] != "running":
+            raise ValueError("PoC execution attempt is no longer running.")
+        existing = connection.execute(
+            "SELECT 1 FROM poc_execution_events "
+            "WHERE attempt_id = ? AND event_type = ?",
+            (attempt_id, "execution_process_started"),
+        ).fetchone()
+        if existing is not None:
+            return False
+        connection.execute(
+            "INSERT INTO poc_execution_events ("
+            "attempt_id, event_type, from_status, to_status, actor, payload_json, created_at"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                attempt_id,
+                "execution_process_started",
+                "running",
+                "running",
+                normalized_actor,
+                json.dumps({"execution_mode": "api_process"}, ensure_ascii=False),
+                now.isoformat(),
+            ),
+        )
+    return True
+
+
 def record_poc_execution_result(
     attempt_id: str,
     *,

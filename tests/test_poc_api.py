@@ -178,8 +178,10 @@ def test_poc_api_runs_exact_revision_and_persists_process_result(monkeypatch) ->
     assert revision.status_code == 200
 
     captured = {}
+    execution_calls = []
 
     def execute(**kwargs):
+        execution_calls.append(kwargs)
         captured.update(kwargs)
         return {
             "performed": True,
@@ -213,8 +215,22 @@ def test_poc_api_runs_exact_revision_and_persists_process_result(monkeypatch) ->
     assert captured["arguments"] == ["--mode", "test"]
     assert [item["event_type"] for item in payload["events"]] == [
         "execution_started",
+        "execution_process_started",
         "execution_result_recorded",
     ]
+    duplicate = client.post(
+        f"/v1/pocs/{poc_id}/run",
+        json={
+            "actor": "api-operator",
+            "idempotency_key": "poc-api-direct-run",
+            "risk_acknowledged": True,
+            "acknowledgement_reason": "Approved API execution lifecycle test.",
+            "revision_number": 2,
+            "arguments": ["--mode", "test"],
+        },
+    )
+    assert duplicate.status_code == 409
+    assert len(execution_calls) == 1
 
 
 def test_poc_execution_is_not_blocked_by_static_validation_or_written_label() -> None:
