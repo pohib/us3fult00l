@@ -121,6 +121,50 @@ def test_poc_api_requires_risk_acknowledgement_and_exposes_attempt_history() -> 
     ] == ["execution_started", "execution_result_recorded"]
 
 
+def test_poc_execution_is_not_blocked_by_static_validation_or_written_label() -> None:
+    from vre.storage import create_engagement, create_project
+
+    project = create_project("PoC execution validation advisory")
+    engagement = create_engagement(
+        project.project_id,
+        "PoC execution validation advisory",
+        operating_mode="manual",
+        scope_mode="unscoped",
+    )
+    created = client.post(
+        "/v1/pocs",
+        json={
+            "title": "Operator-authored PoC",
+            "purpose": "Verify that static findings remain advisory.",
+            "origin": "user_authored",
+            "poc_type": "written",
+            "language": "python",
+            "source_code": "def broken(:\n    pass",
+            "author": "api-test",
+            "engagement_id": engagement.engagement_id,
+        },
+    )
+    assert created.status_code == 200
+    poc_id = created.json()["poc"]["poc_id"]
+
+    validation = client.post(f"/v1/pocs/{poc_id}/validate")
+    assert validation.status_code == 200
+    assert validation.json()["status"] == "failed"
+
+    started = client.post(
+        f"/v1/pocs/{poc_id}/execution-attempts",
+        json={
+            "actor": "api-operator",
+            "idempotency_key": "poc-static-advisory",
+            "risk_acknowledged": True,
+            "acknowledgement_reason": "Operator chose to proceed after reviewing validation.",
+        },
+    )
+    assert started.status_code == 200
+    assert started.json()["attempt"]["status"] == "running"
+    assert started.json()["attempt"]["validation_id"] == validation.json()["validation_id"]
+
+
 def test_poc_api_creates_and_finalizes_finding_linked_operator_task() -> None:
     from vre.core.models import Finding, ResearchReport
     from vre.storage import (

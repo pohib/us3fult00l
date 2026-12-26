@@ -44,7 +44,7 @@ def test_risky_source_patterns_are_warnings_not_execution_or_proof() -> None:
     assert result.status == "warning"
     static = next(item for item in result.checks if item.check_id == "static_indicators")
     assert static.status == "warning"
-    assert "Process execution" in static.details
+    assert any("process execution" in item.casefold() for item in static.details)
 
 
 def test_static_validation_uses_multilanguage_behavior_analysis() -> None:
@@ -57,7 +57,7 @@ def test_static_validation_uses_multilanguage_behavior_analysis() -> None:
     static = next(item for item in result.checks if item.check_id == "static_indicators")
     assert static.status == "warning"
     assert static.details == [
-        "line 2: Operating-system process execution (subprocess.run()"
+        "line 2: Operating-system process execution (subprocess.run("
     ]
 
 
@@ -119,10 +119,10 @@ def test_generated_diagnostic_contract_requires_success_failure_and_cleanup_with
         }},
     )
     contract = next(item for item in incomplete.checks if item.check_id == "diagnostic_contract")
-    assert contract.status == "failed"
+    assert contract.status == "warning"
     assert "success_criteria" in contract.details[0]
-    assert contract.status == "failed"
-    assert "timeout_seconds must be a positive integer" not in contract.details[1]
+    assert "timeout_seconds" not in " ".join(contract.details)
+    assert incomplete.status == "warning"
 
 
 def test_generated_diagnostic_contract_warns_for_missing_but_not_invalid_bounds() -> None:
@@ -165,7 +165,7 @@ def test_generated_diagnostic_contract_handles_malformed_impact_type() -> None:
     assert "max_impact must be a non-empty descriptive value" in contract.details[-1]
 
 
-def test_generated_exploit_contract_requires_explicit_execution_acknowledgement() -> None:
+def test_generated_exploit_contract_does_not_require_generation_time_acknowledgement() -> None:
     revision = _revision("def exploit(target):\n    return target")
     result = validate_poc_source(
         revision,
