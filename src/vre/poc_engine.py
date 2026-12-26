@@ -38,26 +38,26 @@ def _redact_poc_output(value: str) -> str:
     """Remove common credential material before process output enters Evidence."""
     redactions = (
         (
-            re.compile(r"(?i)(authorization\\s*:\\s*bearer\\s+)[A-Za-z0-9._~+/-]+=*"),
-            r"\\1[REDACTED]",
+            re.compile(r"(?i)(authorization\s*:\s*bearer\s+)[A-Za-z0-9._~+/-]+=*"),
+            r"\1[REDACTED]",
         ),
         (
             re.compile(
-                r"(?i)(\\b(?:password|passwd|token|secret|api[_-]?key|access[_-]?key)"
-                r"\\b\\s*[=:]\\s*)([^\\s,;\\\"']+)"
+                r"(?i)(\b(?:password|passwd|token|secret|api[_-]?key|access[_-]?key)"
+                r"\b\s*[=:]\s*)([^\s,;\\"']+)"
             ),
-            r"\\1[REDACTED]",
+            r"\1[REDACTED]",
         ),
         (
-            re.compile(r"(?i)(set-cookie:\\s*[^=;\\s]+\\s*=)[^;\\r\\n]+"),
-            r"\\1[REDACTED]",
+            re.compile(r"(?i)(set-cookie:\s*[^=;\s]+\s*=)[^;\r\n]+"),
+            r"\1[REDACTED]",
         ),
         (
             re.compile(
                 r"(?s)(-----BEGIN [A-Z ]*PRIVATE KEY-----).*?"
                 r"(-----END [A-Z ]*PRIVATE KEY-----)"
             ),
-            r"\\1[REDACTED]\\2",
+            r"\1[REDACTED]\2",
         ),
     )
     redacted = value
