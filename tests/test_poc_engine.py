@@ -71,7 +71,7 @@ def test_static_validation_uses_multilanguage_behavior_analysis() -> None:
     static = next(item for item in result.checks if item.check_id == "static_indicators")
     assert static.status == "warning"
     assert static.details == [
-        "line 2: Operating-system process execution (subprocess.run("
+        "line 2: Operating-system process execution (subprocess.run()"
     ]
 
 

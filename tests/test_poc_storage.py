@@ -331,9 +331,13 @@ def test_typed_poc_execution_requires_acknowledgement_and_links_evidence() -> No
         )
 
 
-def test_written_poc_is_not_executable_and_generated_type_is_inferred() -> None:
-    import pytest
+def test_written_poc_can_start_an_operator_execution_attempt_and_generated_type_is_inferred() -> None:
+    from vre.storage import create_engagement, create_project
 
+    project = create_project("Written PoC execution")
+    engagement = create_engagement(
+        project.project_id, "Written PoC execution", scope_mode="unscoped"
+    )
     written = create_poc(
         title="Written reproduction notes",
         purpose="Document the manual reproduction procedure.",
@@ -341,16 +345,18 @@ def test_written_poc_is_not_executable_and_generated_type_is_inferred() -> None:
         language="text",
         source_code="1. Open the approved test page.\n2. Record the response.",
         author="poc-test",
+        engagement_id=engagement.engagement_id,
     )
     assert written.poc_type == "written"
-    with pytest.raises(ValueError, match="documentation-only"):
-        start_poc_execution_attempt(
-            written.poc_id,
-            actor="poc-operator",
-            idempotency_key="written-poc-execution",
-            risk_acknowledged=True,
-            acknowledgement_reason="This is only a negative test.",
-        )
+    attempt = start_poc_execution_attempt(
+        written.poc_id,
+        actor="poc-operator",
+        idempotency_key="written-poc-execution",
+        risk_acknowledged=True,
+        acknowledgement_reason="Operator selected a custom runtime for this source.",
+    )
+    assert attempt.status == "running"
+    assert attempt.poc_id == written.poc_id
 
     generated = create_poc(
         title="Generated diagnostic",

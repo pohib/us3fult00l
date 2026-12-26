@@ -1,10 +1,13 @@
 """Operator-invoked local execution for an exact PoC source revision."""
 
+import shlex
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
 
 
 def _default_runtimes() -> dict[str, str]:
-    import sys
-
     return {
         "python": sys.executable,
         "py": sys.executable,
@@ -30,8 +33,6 @@ _EXTENSIONS = {
 
 def resolve_poc_runtime(language: str, runtime_command: str | None = None) -> list[str]:
     """Resolve the configured or default runtime before an attempt is recorded."""
-    import shlex
-
     selected_runtime = runtime_command or _default_runtimes().get(language.strip().lower())
     if not selected_runtime:
         raise ValueError(
@@ -59,10 +60,6 @@ def execute_poc_source(
     No shell is used. Runtime selection is configurable, arguments are passed
     verbatim, and no timeout is imposed unless the operator supplies one.
     """
-    import pathlib
-    import subprocess
-    import tempfile
-
     normalized_language = language.strip().lower()
     runtime_argv = resolve_poc_runtime(normalized_language, runtime_command)
     if timeout_seconds is not None and timeout_seconds <= 0:
@@ -73,7 +70,7 @@ def execute_poc_source(
     execution_error: BaseException | None = None
     execution_started = False
     with tempfile.TemporaryDirectory(prefix="aptt-poc-run-") as directory:
-        source_path = pathlib.Path(directory) / f"{filename_stem}{suffix}"
+        source_path = Path(directory) / f"{filename_stem}{suffix}"
         source_path.write_text(source_code, encoding="utf-8")
         command = [*runtime_argv, str(source_path), *command_arguments]
         try:

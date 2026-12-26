@@ -2338,6 +2338,7 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
             task_status = linked_task.status.value if linked_task is not None else "unavailable"
             print(f"Operator Task: {attempt_task_id} · {task_status} · not worker-dispatched")
         print(
+            "This command created an attempt record and did not execute the source. "
             "Use 'poc run' to execute the selected revision with its runtime, "
             "or record an externally performed result with 'poc result'."
         )
