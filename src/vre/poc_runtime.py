@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import shlex
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 
 _DEFAULT_RUNTIMES = {
