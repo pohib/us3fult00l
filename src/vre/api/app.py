@@ -114,8 +114,8 @@ from vre.poc_engine import (
     start_poc_execution_attempt,
     validate_poc,
 )
-from vre.poc_runtime import execute_poc_source, resolve_poc_runtime
 from vre.poc_generation import build_diagnostic_poc_source
+from vre.poc_runtime import execute_poc_source, resolve_poc_runtime
 from vre.poc_sources import (
     assess_poc_source_applicability,
     import_reviewed_public_poc_source,
