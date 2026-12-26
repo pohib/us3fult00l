@@ -2631,6 +2631,7 @@ def test_cli_edit_opens_current_source_and_saves_operator_revision(
 
 def test_cli_poc_source_applicability_uses_explicit_json_evidence(capsys, monkeypatch) -> None:
     from vre import poc_sources
+    from vre.main import run
 
     captured = {}
 

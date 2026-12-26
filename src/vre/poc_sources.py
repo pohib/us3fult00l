@@ -409,7 +409,9 @@ def assess_poc_source_applicability(
         if len(raw_claims) > 100 or len(raw_evidence) > 100:
             raise ValueError(f"{field} claims and evidence are limited to 100 items.")
         claims = list(dict.fromkeys(normalize(item) for item in raw_claims if str(item).strip()))
-        evidence = list(dict.fromkeys(normalize(item) for item in raw_evidence if str(item).strip()))
+        evidence = list(dict.fromkeys(
+            normalize(item) for item in raw_evidence if str(item).strip()
+        ))
         if any(len(item) > 512 for item in claims + evidence):
             raise ValueError(f"{field} values must not exceed 512 characters.")
         if not claims:
@@ -458,7 +460,9 @@ def assess_poc_source_applicability(
     return {
         "status": status,
         "evidence_coverage_score": score,
-        "score_semantics": "Matched weight among declared dimensions; not probability or exploitability.",
+        "score_semantics": (
+            "Matched weight among declared dimensions; not probability or exploitability."
+        ),
         "checks": checks,
         "conflicts": conflicts,
         "missing_evidence": sorted(set(missing)),
@@ -469,7 +473,10 @@ def assess_poc_source_applicability(
         "limitations": [
             "Only operator-declared source claims and supplied target evidence are compared.",
             "A match does not prove that the source is safe, effective, or exploitable.",
-            "Unspecified claims, version ranges, dependencies and runtime behavior are not inferred.",
+            (
+                "Unspecified claims, version ranges, dependencies and runtime behavior "
+                "are not inferred."
+            ),
         ],
     }
 

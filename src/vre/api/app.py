@@ -46,8 +46,8 @@ from vre.api.schemas import (
     PoCPublicSourceImportRequest,
     PoCPublicSourceInspectRequest,
     PoCPublicSourceSearchRequest,
-    PoCSourceApplicabilityRequest,
     PoCRevisionCreateRequest,
+    PoCSourceApplicabilityRequest,
     ProjectCreateRequest,
     ProjectStatusUpdate,
     RecommendationStatusUpdate,
@@ -2774,6 +2774,20 @@ def search_public_poc_sources_endpoint(
         return search_public_poc_repositories(**request.model_dump())
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/v1/pocs/sources/applicability")
+def assess_public_poc_source_applicability_endpoint(
+    request: PoCSourceApplicabilityRequest,
+) -> dict[str, object]:
+    """Compare declared source claims with target evidence; never infer a verdict."""
+    try:
+        return assess_poc_source_applicability(
+            source_claims=request.source_claims,
+            target_evidence=request.target_evidence,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/v1/pocs/sources/inspect")
