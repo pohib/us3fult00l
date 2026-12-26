@@ -6781,7 +6781,7 @@ def test_tui_exposes_cwe_specific_http_diagnostic_templates(tmp_path) -> None:
 
 
 def test_tui_generates_diagnostics_from_selected_finding(tmp_path, monkeypatch) -> None:
-    engagement = SimpleNamespace(engagement_id="engagement-1")
+    engagement = SimpleNamespace(engagement_id="engagement-1", status="active")
     context = _ContextService()
     context.engagement = engagement
     app = OperatorWorkspaceApp(
