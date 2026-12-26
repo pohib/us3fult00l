@@ -1201,11 +1201,15 @@ def generate_diagnostic_pocs_for_finding(
             item for item in list_poc_revisions(record.poc_id)
             if item.revision_number == record.current_revision
         )
+        validation = validate_poc(
+            record.poc_id, revision_number=record.current_revision
+        )
         generated_records.append({
             "template": template,
             "cwe_ids": matched_cwes,
             "poc": record.model_dump(mode="json"),
             "revision": revision.model_dump(mode="json"),
+            "validation": validation.model_dump(mode="json"),
         })
 
     return {
@@ -1287,6 +1291,9 @@ def generate_exploit_poc_scaffold_for_finding(
         item for item in list_poc_revisions(record.poc_id)
         if item.revision_number == record.current_revision
     )
+    validation = validate_poc(
+        record.poc_id, revision_number=record.current_revision
+    )
     return {
         "engagement_id": engagement_id,
         "finding": finding,
@@ -1294,6 +1301,7 @@ def generate_exploit_poc_scaffold_for_finding(
         "cwe_context": cwe_context,
         "poc": record.model_dump(mode="json"),
         "revision": revision.model_dump(mode="json"),
+        "validation": validation.model_dump(mode="json"),
         "generation": {
             key: value for key, value in generated.items()
             if key != "source_code"

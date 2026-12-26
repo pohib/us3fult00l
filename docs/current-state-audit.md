@@ -189,3 +189,12 @@ Validation for source base `d33458285d4d5a445f417dc23012faa68d371d67`: 1,837 tes
 ## 2026-12-26 — Operator-editable PoC authoring and exploit generation
 
 Generated and imported diagnostic/exploit source can be edited in the TUI, the configured CLI editor, or through API revision creation. Saving edits appends a new SHA-256 revision and preserves all earlier source snapshots; execution attempts remain pinned to their selected revision. Finding-guided exploit generation now creates a bounded read-only CWE-639 HTTP proof or an editable exploit-development scaffold for other CWE contexts. This does not claim a working exploit for arbitrary CVEs/CWEs; broader vulnerability-specific templates, runtime validation, and sandboxed execution remain open.
+
+
+## 2026-12-26 — PoC authoring, exploit generation and validation
+
+- Generated/imported source remains operator-editable across CLI Shell, the regular CLI editor, TUI and API revision creation. Every save appends a SHA-256 revision; prior revisions and execution-attempt bindings remain intact.
+- Finding-guided exploit generation now selects a bounded read-only CWE-639/CWE-863 object-authorization proof (single GET, no body read, no redirects, low-privilege credential supplied through an environment variable) and uses an editable implementation scaffold for unsupported CWE contexts.
+- Diagnostic and exploit generation persist static validation against the exact generated revision. The TUI surfaces the validation status alongside the source editor; no source is executed and generation makes no target requests.
+- Remaining gaps: broader vulnerability-specific exploit templates, applicability ranking, multi-forge source discovery, dependency/runtime validation, repair, CVSS, and sandboxed execution.
+- Weighted readiness is reassessed to 54% overall; PoC Engine is 61% (12% weight), adding 3.24 overall percentage points from the previous 51.16% baseline.

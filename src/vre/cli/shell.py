@@ -1459,6 +1459,9 @@ _STAGE_GUIDE_ENTRIES = {
          "generate a bounded HTTP diagnostic source; generation makes no network requests."),
         ("poc generate-from-finding",
          "generate supported diagnostics from the active Finding's declared CWE context."),
+        ("poc generate-exploit-from-finding",
+         "generate a bounded read-only exploit proof or editable exploit scaffold."),
+        ("poc edit", "edit the selected PoC source and save a new revision."),
         ("poc start", "start an explicitly acknowledged operator-run attempt; "
          "APTT never executes source."),
         ("poc result", "record an operator-reported outcome and attempt-bound Evidence."),
@@ -1585,6 +1588,7 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
             "Generate a deterministic HTTP diagnostic source; it does not contact or "
             "execute against a target."
         ),
+        "poc edit": "Open the selected PoC source in VISUAL/EDITOR and save a new revision.",
         "poc start": "Select a PoC, acknowledge risk and start an operator-mediated attempt.",
         "poc result": "Select a running attempt and record its operator-reported outcome.",
         "guide": "Show stage-specific command families and their execution boundaries.",
@@ -2192,6 +2196,8 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
 
     from vre.application.context import WorkspaceContextService
     from vre.poc_engine import (
+        add_poc_revision,
+        get_poc_revision,
         list_poc_execution_attempts,
         list_pocs,
         record_poc_execution_result,
@@ -2233,7 +2239,7 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         )
 
     if action == "list":
-        print("Commands: poc start · poc result · poc show <poc_id>")
+        print("Commands: poc edit · poc start · poc result · poc show <poc_id>")
         return
 
     selection = session.prompt("Select PoC number (or 'q' to cancel): ").strip()
@@ -2244,6 +2250,58 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         print("Select a valid PoC number.")
         return
     poc = pocs[int(selection) - 1]
+
+    if action == "edit":
+        import os
+        import shlex
+        import subprocess
+        import tempfile
+        from pathlib import Path
+
+        current = get_poc_revision(poc.poc_id, poc.current_revision)
+        if current is None:
+            print("The current PoC revision could not be loaded.")
+            return
+        editor = os.environ.get("VISUAL") or os.environ.get("EDITOR")
+        if not editor:
+            print("Set VISUAL or EDITOR before using 'poc edit'.")
+            return
+        editor_argv = shlex.split(editor)
+        if not editor_argv:
+            print("The configured editor command is empty.")
+            return
+        extension = {
+            "python": ".py", "powershell": ".ps1", "bash": ".sh",
+            "javascript": ".js",
+        }.get(poc.language, ".txt")
+        with tempfile.TemporaryDirectory(prefix="aptt-poc-") as directory:
+            source_path = Path(directory) / f"{poc.poc_id}{extension}"
+            source_path.write_text(current.source_code, encoding="utf-8")
+            completed = subprocess.run(
+                [*editor_argv, str(source_path)], check=False
+            )
+            if completed.returncode != 0:
+                print(
+                    f"Editor exited with status {completed.returncode}; "
+                    "no revision was saved."
+                )
+                return
+            edited_source = source_path.read_text(encoding="utf-8")
+        if edited_source == current.source_code:
+            print("PoC source is unchanged; no new revision was created.")
+            return
+        revision = add_poc_revision(
+            poc.poc_id,
+            edited_source,
+            author=getuser(),
+            rationale="Operator-edited PoC source from CLI Shell",
+        )
+        print(
+            f"PoC revision {revision.revision_number} saved · "
+            f"SHA-256 {revision.source_sha256[:16]}. "
+            "Previous revisions and attempt bindings are preserved."
+        )
+        return
 
     if action == "start":
         acknowledgement = session.prompt(
@@ -4742,6 +4800,20 @@ def run_shell(
                     selector=selector, stage_id=active_stage_id,
                 )
             continue
+        if command == "poc" or command.startswith("poc "):
+            poc_arguments = shlex.split(command)[1:]
+            action = poc_arguments[0] if poc_arguments else "list"
+            if action in {"list", "start", "result", "edit"}:
+                if len(poc_arguments) > 1:
+                    print(f"Usage: poc {action}")
+                else:
+                    run_shell_action(
+                        _guided_poc_workbench, session, action=action
+                    )
+                continue
+            if action in {"generate-from-finding", "generate-exploit-from-finding"}:
+                run_shell_action(dispatch, ["poc", *poc_arguments])
+                continue
         if command.startswith(("stage ", "stages ")):
             stage_arguments = shlex.split(command)[1:]
             if stage_arguments[:1] in (

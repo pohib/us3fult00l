@@ -455,9 +455,9 @@ def build_exploit_poc_scaffold(
 ) -> dict[str, object]:
     """Build an editable exploit PoC or a scaffold when no bounded template applies.
 
-    CWE-639 receives a narrowly scoped, read-only HTTP proof: one GET, no body read,
-    no redirects, no payload mutation, and an operator-supplied authorization token
-    loaded from the environment. Other weaknesses receive an editable scaffold.
+    CWE-639 and CWE-863 receive a narrowly scoped, read-only HTTP proof: one GET,
+    no body read, no redirects, no payload mutation, and an operator-supplied
+    low-privilege authorization token loaded from the environment.
     """
     normalized_cves = sorted({
         item.strip().upper() for item in (cve_ids or []) if item.strip()
@@ -470,8 +470,9 @@ def build_exploit_poc_scaffold(
     if any(re.fullmatch(r"CWE-\d+", item) is None for item in normalized_cwes):
         raise ValueError("Exploit scaffold CWE identifiers must use CWE-N format.")
 
-    if "CWE-639" in normalized_cwes:
-        source = '''"""APTT read-only CWE-639 object-authorization proof.
+    authorization_cwes = sorted(set(normalized_cwes).intersection({"CWE-639", "CWE-863"}))
+    if authorization_cwes:
+        source = '''"""APTT read-only CWE-639/CWE-863 object-authorization proof.
 
 One operator-invoked GET request; no response body is read, no redirects are followed,
 and no state-changing method or payload is used. Use a low-privilege test identity.
@@ -492,7 +493,7 @@ class _NoRedirect(HTTPRedirectHandler):
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Read-only CWE-639 authorization proof")
+    parser = argparse.ArgumentParser(description="Read-only CWE-639/CWE-863 authorization proof")
     parser.add_argument("--url", required=True, help="Explicitly authorized test-object URL")
     parser.add_argument(
         "--authorization-env",
@@ -555,7 +556,7 @@ def main() -> int:
         "request_method": "GET",
         "authorization_reference": args.authorization_reference,
         "limitations": [
-            "A 2xx response is not proof of CWE-639 without ownership and principal evidence.",
+            "A 2xx response is not proof without ownership and principal evidence.",
             "Run only with an approved low-privilege test identity and a known test object.",
         ],
     }, ensure_ascii=False))
@@ -576,7 +577,7 @@ if __name__ == "__main__":
             ),
             "weakness_context": {
                 "cve_ids": normalized_cves,
-                "cwe_ids": ["CWE-639"],
+                "cwe_ids": authorization_cwes,
             },
             "required_operator_work": [
                 "Use a dedicated low-privilege test identity.",
@@ -617,7 +618,7 @@ if __name__ == "__main__":
                 "other outcomes are inconclusive. The response body is never read."
             ),
             "limitations": [
-                "A 2xx response does not prove CWE-639 without principal/ownership evidence.",
+                "A 2xx response needs principal/ownership evidence; it is not proof.",
                 "The script performs one GET only and does not enumerate identifiers.",
                 "No response body, cookie, or credential is written to output or PoC metadata.",
             ],
@@ -771,7 +772,7 @@ if __name__ == "__main__":
     return {
         "source_code": source,
         "generator": generator,
-        "generator_version": "1.1.0",
+        "generator_version": "1.2.0",
         "template": template,
         "parameters": {
             "cve_ids": normalized_cves,

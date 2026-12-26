@@ -1574,9 +1574,9 @@ def run(argv: Sequence[str] | None = None) -> None:
             add_poc_revision,
             create_poc,
             get_poc,
+            get_poc_revision,
             list_poc_execution_attempts,
             list_poc_execution_events,
-            get_poc_revision,
             list_poc_revisions,
             list_poc_validations,
             list_pocs,
@@ -1802,7 +1802,6 @@ def run(argv: Sequence[str] | None = None) -> None:
                 )
                 emit_poc(revision.model_dump(mode="json"), args.json)
             elif args.poc_action == "edit":
-                import os
                 import shlex
                 import subprocess
                 import tempfile

@@ -3641,3 +3641,90 @@ def test_shell_stage_progress_actions_dispatch_to_regular_cli(monkeypatch, tmp_p
         ["stages", "progress", "--json"],
         ["stages", "history", "reporting"],
     ]
+
+
+def test_shell_guides_operator_edit_of_selected_poc_revision(
+    monkeypatch, tmp_path, capsys
+) -> None:
+    import subprocess
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from vre import poc_engine
+    from vre.application import context
+    from vre.cli import shell as shell_module
+
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    poc = SimpleNamespace(
+        poc_id="poc-edit", title="Editable PoC", poc_type="exploit",
+        current_revision=2, language="python",
+    )
+    current = SimpleNamespace(
+        source_code="def check():\\n    return False\\n"
+    )
+    captured = {}
+    prompts = iter(["1"])
+
+    class FakeContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+
+    class FakeSession:
+        def prompt(self, *_args, **_kwargs):
+            return next(prompts)
+
+    def editor(command, *, check):
+        assert check is False
+        Path(command[-1]).write_text(
+            "def check():\\n    return True\\n", encoding="utf-8"
+        )
+        return SimpleNamespace(returncode=0)
+
+    def save(poc_id, source, **kwargs):
+        captured.update(poc_id=poc_id, source=source, **kwargs)
+        return SimpleNamespace(
+            revision_number=3, source_sha256="c" * 64
+        )
+
+    monkeypatch.setattr(context, "WorkspaceContextService", FakeContextService)
+    monkeypatch.setattr(poc_engine, "list_pocs", lambda **_kwargs: [poc])
+    monkeypatch.setattr(poc_engine, "list_poc_execution_attempts", lambda _id: [])
+    monkeypatch.setattr(poc_engine, "get_poc_revision", lambda *_args: current)
+    monkeypatch.setattr(poc_engine, "add_poc_revision", save)
+    monkeypatch.setenv("EDITOR", "test-editor")
+    monkeypatch.setattr(subprocess, "run", editor)
+
+    shell_module._guided_poc_workbench(FakeSession(), action="edit")
+
+    assert captured["poc_id"] == "poc-edit"
+    assert "return True" in captured["source"]
+    assert captured["author"]
+    assert "PoC revision 3 saved" in capsys.readouterr().out
+
+
+def test_shell_routes_poc_edit_to_guided_revision_editor(monkeypatch, tmp_path) -> None:
+    from vre.cli import shell as shell_module
+
+    commands = iter(["poc edit", "exit"])
+    actions = []
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "campaign")
+    monkeypatch.setattr(
+        shell_module,
+        "_guided_poc_workbench",
+        lambda _session, *, action: actions.append(action),
+    )
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+
+    shell_module.run_shell(_build_parser(), lambda _arguments: None)
+
+    assert actions == ["edit"]

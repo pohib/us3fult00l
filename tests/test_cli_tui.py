@@ -6827,3 +6827,55 @@ def test_tui_generates_diagnostics_from_selected_finding(tmp_path, monkeypatch) 
             assert app.query_one("#poc-cwes", Input).value == "CWE-693"
 
     asyncio.run(scenario())
+
+
+def test_tui_exploit_generation_displays_static_validation_and_editable_source(
+    tmp_path, monkeypatch
+) -> None:
+    engagement = SimpleNamespace(
+        engagement_id="engagement-1", status="active", name="Test engagement"
+    )
+    context = _ContextService()
+    context.engagement = engagement
+    app = OperatorWorkspaceApp(
+        context_service=context,
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        poc_loader=lambda: [],
+    )
+    generated = {
+        "poc": {
+            "poc_id": "poc-exploit",
+            "title": "Authorization finding — exploit development scaffold",
+            "purpose": "Check object authorization.",
+        },
+        "revision": {
+            "revision_number": 1,
+            "source_code": "def check():\\n    return None\\n",
+        },
+        "generation": {"template": "http_bola_read_only"},
+        "validation": {"status": "passed", "checks": []},
+        "cve_context": {"ids": ["CVE-2025-1234"]},
+        "cwe_context": {"ids": ["CWE-639"]},
+        "operator_editable": True,
+    }
+    monkeypatch.setattr(
+        "vre.poc_engine.generate_exploit_poc_scaffold_for_finding",
+        lambda **_kwargs: generated,
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)):
+            app.action_show_poc()
+            app._refresh_pocs = lambda: None
+            app._preview_poc_context = lambda: None
+            app.query_one("#poc-finding", Input).value = "finding-1"
+            app._generate_exploit_scaffold_from_finding()
+            assert app.selected_poc_id == "poc-exploit"
+            assert app.query_one("#poc-type", Select).value == "exploit"
+            assert "return None" in app.query_one("#poc-source", TextArea).text
+            validation = str(app.query_one("#poc-validation-result", Static).render())
+            assert "PASSED" in validation
+            assert "Static validation" in validation
+            assert "editable source" in app.notice
+
+    asyncio.run(scenario())

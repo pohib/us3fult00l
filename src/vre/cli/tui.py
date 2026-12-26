@@ -1212,8 +1212,8 @@ _RU = {
         "Укажите ID Finding для генерации exploit PoC."
     ),
     "Editable exploit-development scaffold": "Редактируемый PoC для разработки exploit",
-    "Generate exploit PoC from Finding": "Сгенерировать exploit PoC из Finding",
     "editable source": "исходный код можно менять вручную",
+    "Static validation": "Статическая проверка",
     "HTTP check template": "Шаблон HTTP-проверки",
     "HTTP status": "HTTP-статус",
     "HTTP header": "HTTP-заголовок",
@@ -13347,6 +13347,12 @@ class OperatorWorkspaceApp(App[None]):
                 first = generated[0]
                 poc = first["poc"]
                 revision = first["revision"]
+                validation = first.get("validation", {})
+                if validation:
+                    self.query_one("#poc-validation-result", Static).update(
+                        f"{str(validation.get('status', 'unknown')).upper()} · "
+                        f"revision {revision['revision_number']} · {self._tr('Static validation')}"
+                    )
                 self.selected_poc_id = str(poc["poc_id"])
                 self.query_one("#poc-name", Input).value = str(poc["title"])
                 self.query_one("#poc-purpose", Input).value = str(poc["purpose"])
@@ -13410,6 +13416,12 @@ class OperatorWorkspaceApp(App[None]):
             )
             poc = result["poc"]
             revision = result["revision"]
+            validation = result.get("validation", {})
+            if validation:
+                self.query_one("#poc-validation-result", Static).update(
+                    f"{str(validation.get('status', 'unknown')).upper()} · "
+                    f"revision {revision['revision_number']} · static only"
+                )
             self.selected_poc_id = str(poc["poc_id"])
             self.query_one("#poc-name", Input).value = str(poc["title"])
             self.query_one("#poc-purpose", Input).value = str(poc["purpose"])

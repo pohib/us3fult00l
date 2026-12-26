@@ -38,6 +38,21 @@ def _patch_poc_persistence(monkeypatch, captured: list[dict[str, object]]) -> No
     monkeypatch.setattr(poc_engine, "create_poc", create)
     monkeypatch.setattr(
         poc_engine,
+        "validate_poc",
+        lambda poc_id, revision_number=None: SimpleNamespace(
+            validation_id=f"validation-{poc_id}",
+            revision_number=revision_number or 1,
+            status="passed",
+            model_dump=lambda mode="json": {
+                "validation_id": f"validation-{poc_id}",
+                "revision_number": revision_number or 1,
+                "status": "passed",
+                "checks": [],
+            },
+        ),
+    )
+    monkeypatch.setattr(
+        poc_engine,
         "list_poc_revisions",
         lambda poc_id: [
             SimpleNamespace(
@@ -86,6 +101,7 @@ def test_finding_generation_maps_only_declared_cwes_and_preserves_provenance(mon
     assert any("CWE-89" in item["cwe_ids"] for item in result["skipped"])
     assert result["execution_performed"] is False
     assert result["network_requests_performed"] == 0
+    assert all(item["validation"]["status"] == "passed" for item in result["generated"])
 
 
 def test_finding_generation_does_not_guess_reflected_parameter(monkeypatch):
@@ -149,6 +165,7 @@ def test_finding_exploit_scaffold_is_editable_and_keeps_cve_cwe_evidence_separat
     assert result["poc"]["origin"] == "generated_exploit"
     assert result["poc"]["poc_type"] == "exploit"
     assert result["operator_editable"] is True
+    assert result["validation"]["status"] == "passed"
     assert result["execution_performed"] is False
     assert captured[0]["origin"] == "generated_exploit"
     assert captured[0]["poc_type"] == "exploit"

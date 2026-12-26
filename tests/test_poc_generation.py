@@ -161,3 +161,18 @@ def test_cwe639_exploit_generator_is_read_only_and_requires_operator_credentials
     assert generated["validation_contract"]["max_impact"] == "active"
     assert generated["execution_performed"] is False
     assert generated["network_requests_performed"] == 0
+
+
+def test_cwe863_uses_the_bounded_object_authorization_proof() -> None:
+    from vre.poc_generation import build_exploit_poc_scaffold
+
+    generated = build_exploit_poc_scaffold(cwe_ids=["CWE-863"])
+    ast.parse(generated["source_code"])
+    assert generated["template"] == "http_bola_read_only"
+    assert generated["validation_contract"]["weakness_context"]["cwe_ids"] == [
+        "CWE-863"
+    ]
+    assert 'method="GET"' in generated["source_code"]
+    assert "response.read(" not in generated["source_code"]
+    assert generated["execution_performed"] is False
+    assert generated["network_requests_performed"] == 0
