@@ -1800,7 +1800,13 @@ def run(argv: Sequence[str] | None = None) -> None:
                     rationale=args.rationale,
                     source_reference=source_reference,
                 )
-                emit_poc(revision.model_dump(mode="json"), args.json)
+                validation = validate_poc(
+                    args.poc_id, revision_number=revision.revision_number
+                )
+                payload = revision.model_dump(mode="json")
+                payload["validation"] = validation.model_dump(mode="json")
+                payload["source_executed"] = False
+                emit_poc(payload, args.json)
             elif args.poc_action == "edit":
                 import shlex
                 import subprocess
