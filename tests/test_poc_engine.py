@@ -47,6 +47,33 @@ def test_risky_source_patterns_are_warnings_not_execution_or_proof() -> None:
     assert "Process execution" in static.details
 
 
+def test_static_validation_uses_multilanguage_behavior_analysis() -> None:
+    result = validate_poc_source(
+        _revision("import subprocess\nsubprocess.run(['id'])"),
+        language="python",
+        title="Process probe",
+        purpose="Review process behavior",
+    )
+    static = next(item for item in result.checks if item.check_id == "static_indicators")
+    assert static.status == "warning"
+    assert static.details == [
+        "line 2: Operating-system process execution (subprocess.run()"
+    ]
+
+
+def test_static_validation_reports_unsupported_behavior_language_without_blocking() -> None:
+    result = validate_poc_source(
+        _revision("custom_runtime_call()"),
+        language="custom-runtime",
+        title="Custom PoC",
+        purpose="Runtime is operator configured",
+    )
+    static = next(item for item in result.checks if item.check_id == "static_indicators")
+    assert static.status == "not_run"
+    assert "No behavior analyzer" in static.summary
+    assert result.status == "warning"
+
+
 def test_unknown_language_syntax_check_is_not_run() -> None:
     result = validate_poc_source(
         _revision("print('hello')"),

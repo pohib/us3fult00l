@@ -10,6 +10,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+from vre.poc_source_analysis import analyze_source_behavior
+
 MAX_POC_SOURCE_CHARS = 1_000_000
 PoCOrigin = Literal["user_authored", "imported", "generated_diagnostic", "generated_exploit"]
 PoCType = Literal["diagnostic", "exploit", "written"]
@@ -126,22 +128,28 @@ def validate_poc_source(
             summary=f"No syntax validator is registered for language '{language}'.",
         ))
 
-    patterns = (
-        (r"\b(eval|exec)\s*\(", "Dynamic code evaluation"),
-        (r"\b(subprocess\.(run|Popen|call)|os\.system)\s*\(", "Process execution"),
-        (r"\b(shutil\.rmtree|os\.remove|os\.unlink)\s*\(", "Filesystem deletion"),
-        (r"\b(socket|requests|httpx|urllib)\.", "Network communication"),
-        (r"(?i)(password|passwd|api[_-]?key|token)\s*=\s*['\"][^'\"]{6,}['\"]",
-         "Possible hard-coded credential"),
-        (r"(?i)\b(rm\s+-rf|mkfs\.|dd\s+if=)", "Potentially destructive shell command"),
-    )
-    warnings = [label for pattern, label in patterns if re.search(pattern, source)]
+    analysis_language = {
+        "py": "python",
+        "python3": "python",
+        "ps1": "powershell",
+        "sh": "bash",
+    }.get(normalized_language, normalized_language)
+    behavior = analyze_source_behavior(source, analysis_language)
+    behavior_findings = behavior["findings"]
+    behavior_details = [
+        f"line {item['line']}: {item['summary']} ({item['indicator']})"
+        for item in behavior_findings
+    ]
+    behavior_status = str(behavior["status"])
     checks.append(PoCCheck(
         check_id="static_indicators",
-        status="warning" if warnings else "passed",
-        summary="Review potentially sensitive behavior before any use."
-        if warnings else "No configured high-risk source indicators were detected.",
-        details=warnings,
+        status=(
+            "warning" if behavior_status == "warning"
+            else "not_run" if behavior_status == "not_run"
+            else "passed"
+        ),
+        summary=str(behavior["summary"]),
+        details=behavior_details,
     ))
     # Diagnostic and exploit contracts apply to the declared PoC type, not only
     # generated origins. Validation never executes source or grants execution.
