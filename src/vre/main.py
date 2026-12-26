@@ -257,6 +257,13 @@ def _build_parser() -> argparse.ArgumentParser:
     poc_source_search.add_argument("--limit", type=int, default=20)
     poc_source_search.add_argument("--timeout", type=int, default=10)
     poc_source_search.add_argument("--json", action="store_true")
+    poc_source_applicability = poc_source_sub.add_parser(
+        "applicability",
+        help="Compare source claims with explicit target evidence; never infer exploitability.",
+    )
+    poc_source_applicability.add_argument("--source-claims-json", required=True)
+    poc_source_applicability.add_argument("--target-evidence-json", required=True)
+    poc_source_applicability.add_argument("--json", action="store_true")
     poc_source_inspect = poc_source_sub.add_parser(
         "inspect", help="Fetch and statically review a public source without importing it."
     )
@@ -1593,12 +1600,22 @@ def run(argv: Sequence[str] | None = None) -> None:
         try:
             if args.poc_action == "source":
                 from vre.poc_sources import (
+                    assess_poc_source_applicability,
                     import_reviewed_public_poc_source,
                     inspect_public_poc_source,
                     search_public_poc_repositories,
                 )
 
-                if args.poc_source_action == "search":
+                if args.poc_source_action == "applicability":
+                    source_claims = json.loads(args.source_claims_json)
+                    target_evidence = json.loads(args.target_evidence_json)
+                    if not isinstance(source_claims, dict) or not isinstance(target_evidence, dict):
+                        raise ValueError("Applicability inputs must be JSON objects.")
+                    result = assess_poc_source_applicability(
+                        source_claims=source_claims,
+                        target_evidence=target_evidence,
+                    )
+                elif args.poc_source_action == "search":
                     result = search_public_poc_repositories(
                         cve_ids=args.cve,
                         cwe_ids=args.cwe,

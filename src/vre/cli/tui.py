@@ -106,6 +106,12 @@ _RU = {
     "Exploit": "Эксплойт",
     "Written": "Текстовый",
     "PoC source review failed": "Не удалось проверить источник PoC",
+    "Source claims JSON": "Заявления исходника (JSON)",
+    "Target evidence JSON": "Доказательства по цели (JSON)",
+    "Assess source applicability": "Оценить применимость исходника",
+    "Source claims match supplied evidence": "Заявления исходника совпадают с доказательствами",
+    "Source applicability remains unresolved": "Применимость исходника не установлена",
+    "PoC source applicability assessment failed": "Не удалось оценить применимость источника PoC",
     "Public source is ready for manual review; no code was executed.": (
         "Публичный исходник готов к ручной проверке; код не исполнялся."
     ),

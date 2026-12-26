@@ -2018,3 +2018,8 @@ Expanded the generator to seven bounded HTTP templates, including CWE-79 reflect
 ## 2026-12-26 — Finding-context diagnostic generation workflow
 
 Added a shared workflow to generate one immutable diagnostic PoC per supported CWE template from a Finding in its owning Engagement. Template selection uses only scanner-declared CWE identifiers and active finding-scoped CWE hypotheses; CVE context is preserved independently and never inferred into a CWE/template. Evidence references, unresolved context and source report provenance are captured in the generated revision. Unsupported CWEs and missing CWE-79 parameter names are reported rather than guessed. API, CLI/CLI Shell and TUI expose the workflow. Generated source remains operator-invoked; no target request or source execution occurs during generation.
+
+
+## 2026-12-26 — Public PoC source applicability evidence assessment
+
+Added deterministic source-claim versus target-evidence comparison for CVE/CWE identifiers, products, exact versions, platforms and prerequisites. The result preserves conflicts and missing evidence per dimension, reports a weighted evidence-coverage score with explicit non-probabilistic semantics, and never confirms applicability or exploitability. API, CLI, CLI Shell and TUI are integrated. Tests cover match, conflict, missing evidence, malformed and oversized inputs, API behavior, CLI dispatch and TUI rendering. Full version-range and vendor compatibility semantics remain future work.

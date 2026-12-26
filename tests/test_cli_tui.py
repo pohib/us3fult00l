@@ -6889,3 +6889,46 @@ def test_tui_exploit_generation_displays_static_validation_and_editable_source(
             assert "editable source" in app.notice
 
     asyncio.run(scenario())
+
+
+
+def test_tui_assesses_source_applicability_without_claiming_confirmation(tmp_path) -> None:
+    captured = {}
+
+    def assessor(**kwargs):
+        captured.update(kwargs)
+        return {
+            "status": "claims_match",
+            "evidence_coverage_score": 100,
+            "applicability_confirmed": False,
+            "exploitability_confirmed": False,
+            "source_executed": False,
+        }
+
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        poc_loader=lambda: [],
+        poc_source_applicability_assessor=assessor,
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)):
+            app.action_show_poc()
+            app.query_one("#poc-source-claims", TextArea).text = (
+                '{"cve_ids":["CVE-2025-12345"]}'
+            )
+            app.query_one("#poc-target-evidence", TextArea).text = (
+                '{"cve_ids":["CVE-2025-12345"]}'
+            )
+            app._assess_poc_source_applicability_from_form()
+            assert captured["source_claims"] == {"cve_ids": ["CVE-2025-12345"]}
+            assert captured["target_evidence"] == {"cve_ids": ["CVE-2025-12345"]}
+            result = str(
+                app.query_one("#poc-source-applicability-result", Static).render()
+            )
+            assert "claims_match" in result
+            assert "applicability_confirmed" in result
+            assert app.notice
+
+    asyncio.run(scenario())

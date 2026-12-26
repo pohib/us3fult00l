@@ -2626,3 +2626,31 @@ def test_cli_edit_opens_current_source_and_saves_operator_revision(
     assert captured["poc_id"] == "poc-edit"
     assert "return True" in captured["source"]
     assert captured["author"] == "operator"
+
+
+
+def test_cli_poc_source_applicability_uses_explicit_json_evidence(capsys, monkeypatch) -> None:
+    from vre import poc_sources
+
+    captured = {}
+
+    def assess(**kwargs):
+        captured.update(kwargs)
+        return {
+            "status": "claims_match",
+            "evidence_coverage_score": 100,
+            "applicability_confirmed": False,
+            "source_executed": False,
+        }
+
+    monkeypatch.setattr(poc_sources, "assess_poc_source_applicability", assess)
+    run([
+        "poc", "source", "applicability",
+        "--source-claims-json", '{"cve_ids":["CVE-2025-12345"]}',
+        "--target-evidence-json", '{"cve_ids":["CVE-2025-12345"]}',
+        "--json",
+    ])
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "claims_match"
+    assert captured["source_claims"] == {"cve_ids": ["CVE-2025-12345"]}
+    assert captured["target_evidence"] == {"cve_ids": ["CVE-2025-12345"]}

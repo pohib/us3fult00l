@@ -46,6 +46,7 @@ from vre.api.schemas import (
     PoCPublicSourceImportRequest,
     PoCPublicSourceInspectRequest,
     PoCPublicSourceSearchRequest,
+    PoCSourceApplicabilityRequest,
     PoCRevisionCreateRequest,
     ProjectCreateRequest,
     ProjectStatusUpdate,

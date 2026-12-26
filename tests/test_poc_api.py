@@ -501,3 +501,27 @@ def test_poc_revision_api_accepts_operator_edited_source_and_preserves_history()
     assert next(item for item in revisions if item["revision_number"] == 2)[
         "source_code"
     ].endswith("return True\n")
+
+
+def test_poc_source_applicability_api_compares_explicit_evidence() -> None:
+    response = client.post(
+        "/v1/pocs/sources/applicability",
+        json={
+            "source_claims": {"cve_ids": ["CVE-2025-12345"], "products": ["Example Server"]},
+            "target_evidence": {"cve_ids": ["CVE-2025-12345"], "products": ["example server"]},
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "claims_match"
+    assert payload["evidence_coverage_score"] == 100
+    assert payload["applicability_confirmed"] is False
+    assert payload["source_executed"] is False
+
+
+def test_poc_source_applicability_api_rejects_malformed_dimensions() -> None:
+    response = client.post(
+        "/v1/pocs/sources/applicability",
+        json={"source_claims": {"cve_ids": "CVE-2025-12345"}, "target_evidence": {}},
+    )
+    assert response.status_code == 422

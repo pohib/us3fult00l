@@ -372,6 +372,108 @@ def search_public_poc_repositories(
     }
 
 
+
+def assess_poc_source_applicability(
+    *,
+    source_claims: dict[str, object],
+    target_evidence: dict[str, object],
+) -> dict[str, object]:
+    """Compare operator-declared source claims with explicit target evidence.
+
+    This is a deterministic evidence-coverage assessment, not a probability,
+    exploitability verdict, or authorization decision. It never fetches or runs
+    source code and never guesses product/version/platform facts.
+    """
+    if not isinstance(source_claims, dict) or not isinstance(target_evidence, dict):
+        raise ValueError("Source claims and target evidence must be JSON objects.")
+
+    fields = {
+        "cve_ids": (30, lambda value: str(value).strip().upper()),
+        "cwe_ids": (20, lambda value: str(value).strip().upper()),
+        "products": (20, lambda value: " ".join(str(value).casefold().split())),
+        "versions": (15, lambda value: str(value).strip().casefold()),
+        "platforms": (10, lambda value: str(value).strip().casefold()),
+        "prerequisites": (5, lambda value: " ".join(str(value).casefold().split())),
+    }
+    checks: list[dict[str, object]] = []
+    matched_weight = 0
+    declared_weight = 0
+    conflicts: list[str] = []
+    missing: list[str] = []
+
+    for field, (weight, normalize) in fields.items():
+        raw_claims = source_claims.get(field, [])
+        raw_evidence = target_evidence.get(field, [])
+        if not isinstance(raw_claims, list) or not isinstance(raw_evidence, list):
+            raise ValueError(f"{field} claims and evidence must be arrays.")
+        if len(raw_claims) > 100 or len(raw_evidence) > 100:
+            raise ValueError(f"{field} claims and evidence are limited to 100 items.")
+        claims = list(dict.fromkeys(normalize(item) for item in raw_claims if str(item).strip()))
+        evidence = list(dict.fromkeys(normalize(item) for item in raw_evidence if str(item).strip()))
+        if any(len(item) > 512 for item in claims + evidence):
+            raise ValueError(f"{field} values must not exceed 512 characters.")
+        if not claims:
+            checks.append({
+                "field": field, "status": "not_declared", "weight": weight,
+                "matched": [], "unmatched_claims": [],
+                "summary": "The source has no explicit claims for this dimension.",
+            })
+            continue
+        declared_weight += weight
+        if not evidence:
+            missing.append(field)
+            checks.append({
+                "field": field, "status": "missing_evidence", "weight": weight,
+                "matched": [], "unmatched_claims": claims,
+                "summary": "Target evidence is missing; applicability remains unknown.",
+            })
+            continue
+        matched = sorted(set(claims) & set(evidence))
+        unmatched = sorted(set(claims) - set(evidence))
+        if matched and not unmatched:
+            matched_weight += weight
+            status = "matched"
+            summary = "Every declared source claim matches supplied target evidence."
+        elif matched:
+            matched_weight += round(weight * len(matched) / len(claims))
+            status = "partial_match"
+            summary = "Some declared source claims match; other claims remain unresolved."
+            missing.append(field)
+        else:
+            status = "conflict"
+            conflicts.append(field)
+            summary = "Declared source claims conflict with supplied target evidence."
+        checks.append({
+            "field": field, "status": status, "weight": weight,
+            "matched": matched, "unmatched_claims": unmatched, "summary": summary,
+        })
+
+    score = round(100 * matched_weight / declared_weight) if declared_weight else 0
+    if conflicts:
+        status = "conflict"
+    elif not declared_weight or missing:
+        status = "insufficient_evidence" if not matched_weight else "partially_supported"
+    else:
+        status = "claims_match"
+    return {
+        "status": status,
+        "evidence_coverage_score": score,
+        "score_semantics": "Matched weight among declared dimensions; not probability or exploitability.",
+        "checks": checks,
+        "conflicts": conflicts,
+        "missing_evidence": sorted(set(missing)),
+        "applicability_confirmed": False,
+        "exploitability_confirmed": False,
+        "source_executed": False,
+        "execution_authorized": False,
+        "limitations": [
+            "Only operator-declared source claims and supplied target evidence are compared.",
+            "A match does not prove that the source is safe, effective, or exploitable.",
+            "Unspecified claims, version ranges, dependencies and runtime behavior are not inferred.",
+        ],
+    }
+
+
 def import_reviewed_public_poc_source(
     *,
     source_url: str,

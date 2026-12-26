@@ -3,7 +3,7 @@
 **Audit date:** 2026-12-26  
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
-**Source audit base:** `c8984f72c74080864c27cba2e188d75ad2a5e8f3`  
+**Source audit base:** `eeee3af58b2bdd6b73c8ff69cee64f8c43c080fc`  
 **CI:** run [51836269398](https://github.com/pohib/us3fult00l/actions/runs/51836269398) is the verification run for source base `c8984f72c74080864c27cba2e188d75ad2a5e8f3`; its full quality, PostgreSQL, installer and fuzz jobs are being checked. The previous fully successful baseline remains run [51831776776](https://github.com/pohib/us3fult00l/actions/runs/51831776776) for `fa8965087619fd45ec136ab050de385077e89bd4`. GUI build jobs remain intentionally skipped.
 
 The roadmap remains authoritative for milestone scope, acceptance criteria and delivery order. This document reports implementation evidence and must not redefine milestone gates.
@@ -206,3 +206,22 @@ Generated and imported diagnostic/exploit source can be edited in the TUI, the c
 - Each result is bound to the exact revision and SHA-256. CLI/API return the validation payload; Shell/TUI show its status to the operator.
 - Validation failure does not roll back or discard manually authored source. The operator can continue editing; the existing execution gate still requires validation tied to the selected revision.
 - Source is never executed as part of saving or validating a revision.
+
+
+## 2026-12-26 — Evidence-based public PoC applicability assessment
+
+- Added a deterministic, offline comparison of source-declared CVE/CWE/product/exact-version/platform/prerequisite claims against operator-supplied target evidence.
+- Every dimension returns an explicit matched, partial, conflict, missing-evidence or not-declared result. Conflicting product/version/platform claims are not averaged away.
+- The weighted evidence-coverage score is explicitly not a probability, exploitability verdict or authorization decision. No target facts or version ranges are inferred; the result never marks applicability or exploitability confirmed.
+- Exposed through `POST /v1/pocs/sources/applicability`, `aptt poc source applicability`, the shared CLI Shell parser and the TUI PoC workbench.
+- Added tests for full matches, conflicting product claims, missing version evidence, empty claims, malformed arrays, input bounds, API response semantics, CLI dispatch and TUI rendering.
+- This is a first transparent evidence-coverage assessment, not yet full target compatibility ranking; source-claim extraction, version-range semantics and vendor-specific platform matching remain open.
+
+
+## 2026-12-26 — Evidence-based public PoC applicability assessment
+
+- Added deterministic comparison of source-declared CVE/CWE/product/exact-version/platform/prerequisite claims with operator-supplied target evidence.
+- Every dimension reports matched, partial, conflict, missing-evidence or not-declared. Conflicts are preserved rather than averaged away.
+- The weighted evidence-coverage score is not a probability, exploitability verdict or authorization decision. Unknown facts and version ranges are not inferred; the result never confirms applicability or exploitability.
+- Integrated API, regular CLI, shared CLI Shell and TUI; added tests for full matches, conflicting claims, missing evidence, malformed/bounded input and each client surface.
+- Full compatibility ranking, source-claim extraction, version-range semantics and vendor-specific matching remain open.

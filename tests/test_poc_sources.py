@@ -216,3 +216,82 @@ def test_public_repository_search_validates_identifiers_and_bounds() -> None:
         poc_sources.search_public_poc_repositories(terms=["owner:someone"])
     with pytest.raises(ValueError, match="at least one"):
         poc_sources.search_public_poc_repositories()
+
+
+
+def test_source_applicability_matches_only_explicit_claims() -> None:
+    from vre.poc_sources import assess_poc_source_applicability
+
+    result = assess_poc_source_applicability(
+        source_claims={
+            "cve_ids": ["CVE-2025-12345"],
+            "products": ["Example Server"],
+            "versions": ["2.4.1"],
+            "platforms": ["Linux"],
+            "prerequisites": ["authenticated user"],
+        },
+        target_evidence={
+            "cve_ids": ["CVE-2025-12345"],
+            "products": ["example server"],
+            "versions": ["2.4.1"],
+            "platforms": ["linux"],
+            "prerequisites": ["authenticated user"],
+        },
+    )
+    assert result["status"] == "claims_match"
+    assert result["evidence_coverage_score"] == 100
+    assert result["applicability_confirmed"] is False
+    assert result["exploitability_confirmed"] is False
+    assert result["source_executed"] is False
+
+
+def test_source_applicability_preserves_missing_and_conflicting_evidence() -> None:
+    from vre.poc_sources import assess_poc_source_applicability
+
+    result = assess_poc_source_applicability(
+        source_claims={
+            "cve_ids": ["CVE-2025-12345"],
+            "products": ["Example Server"],
+            "versions": ["2.4.1"],
+            "platforms": ["Linux"],
+        },
+        target_evidence={
+            "cve_ids": ["CVE-2025-12345"],
+            "products": ["Different Server"],
+            "versions": [],
+            "platforms": ["Linux"],
+        },
+    )
+    assert result["status"] == "conflict"
+    assert result["conflicts"] == ["products"]
+    assert result["missing_evidence"] == ["versions"]
+    assert result["applicability_confirmed"] is False
+
+
+def test_source_applicability_never_invents_a_score_without_claims() -> None:
+    from vre.poc_sources import assess_poc_source_applicability
+
+    result = assess_poc_source_applicability(source_claims={}, target_evidence={})
+    assert result["status"] == "insufficient_evidence"
+    assert result["evidence_coverage_score"] == 0
+    assert result["score_semantics"].startswith("Matched weight")
+    assert result["missing_evidence"] == []
+
+
+@pytest.mark.parametrize(
+    ("source_claims", "target_evidence"),
+    [
+        ({"cve_ids": "CVE-2025-12345"}, {"cve_ids": []}),
+        ({"products": ["x" * 513]}, {"products": ["x"]}),
+        ({"platforms": ["Linux"] * 101}, {"platforms": ["Linux"]}),
+    ],
+)
+def test_source_applicability_rejects_malformed_or_unbounded_inputs(
+    source_claims: dict[str, object], target_evidence: dict[str, object]
+) -> None:
+    from vre.poc_sources import assess_poc_source_applicability
+
+    with pytest.raises(ValueError):
+        assess_poc_source_applicability(
+            source_claims=source_claims, target_evidence=target_evidence
+        )

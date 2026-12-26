@@ -79,6 +79,13 @@ class DiagnosticPoCGenerateRequest(BaseModel):
     reflection_marker: str | None = Field(default=None, max_length=128)
 
 
+class PoCSourceApplicabilityRequest(BaseModel):
+    """Compare explicit source claims with operator-supplied target evidence."""
+
+    source_claims: dict[str, object] = Field(default_factory=dict)
+    target_evidence: dict[str, object] = Field(default_factory=dict)
+
+
 class PoCPublicSourceSearchRequest(BaseModel):
     """Search public GitHub repositories for unverified PoC research leads."""
 
