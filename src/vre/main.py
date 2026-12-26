@@ -1912,11 +1912,6 @@ def run(argv: Sequence[str] | None = None) -> None:
                 if result.status == "failed":
                     raise SystemExit(1)
             elif args.poc_action == "start":
-                from vre.poc_runtime import resolve_poc_runtime
-
-                resolve_poc_runtime(record.language, args.runtime or record.runtime)
-                if args.timeout is not None and args.timeout <= 0:
-                    raise ValueError("Timeout must be positive.")
                 attempt = start_poc_execution_attempt(
                     args.poc_id,
                     actor=args.actor,
@@ -1940,6 +1935,11 @@ def run(argv: Sequence[str] | None = None) -> None:
                 revision = get_poc_revision(args.poc_id, selected_revision)
                 if revision is None:
                     raise ValueError("PoC revision not found.")
+                from vre.poc_runtime import resolve_poc_runtime
+
+                resolve_poc_runtime(record.language, args.runtime or record.runtime)
+                if args.timeout is not None and args.timeout <= 0:
+                    raise ValueError("Timeout must be positive.")
                 attempt = start_poc_execution_attempt(
                     args.poc_id,
                     actor=args.actor,
