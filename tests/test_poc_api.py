@@ -233,6 +233,55 @@ def test_poc_api_runs_exact_revision_and_persists_process_result(monkeypatch) ->
     assert len(execution_calls) == 1
 
 
+def test_api_runs_standalone_poc_without_campaign_or_engagement(monkeypatch) -> None:
+    created = client.post(
+        "/v1/pocs",
+        json={
+            "title": "Standalone API PoC",
+            "purpose": "Verify direct execution without a campaign.",
+            "origin": "user_authored",
+            "poc_type": "written",
+            "language": "python",
+            "source_code": "print('standalone api')",
+            "author": "api-test",
+        },
+    )
+    assert created.status_code == 200
+    poc_id = created.json()["poc"]["poc_id"]
+    captured = {}
+
+    def execute(**kwargs):
+        captured.update(kwargs)
+        return {
+            "performed": True,
+            "runtime_argv": ["python"],
+            "arguments": [],
+            "exit_code": 0,
+            "error": None,
+            "stdout": "standalone api output",
+            "stderr": "",
+        }
+
+    monkeypatch.setattr("vre.api.app.execute_poc_source", execute)
+    response = client.post(
+        f"/v1/pocs/{poc_id}/run",
+        json={
+            "actor": "api-operator",
+            "idempotency_key": "standalone-api-run",
+            "risk_acknowledged": True,
+            "acknowledgement_reason": "Operator selected standalone PoC execution.",
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["attempt"]["engagement_id"] is None
+    assert payload["attempt"]["task_id"] is None
+    assert payload["attempt"]["status"] == "succeeded"
+    assert payload["attempt"]["evidence_record_ids"] == []
+    assert payload["process"]["stdout"] == "standalone api output"
+    assert captured["source_code"] == "print('standalone api')"
+
+
 def test_poc_execution_is_not_blocked_by_static_validation_or_written_label() -> None:
     from vre.storage import create_engagement, create_project
 

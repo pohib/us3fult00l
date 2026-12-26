@@ -774,11 +774,13 @@ def start_poc_execution_attempt(
     poc = get_poc(poc_id)
     if poc is None:
         raise ValueError("PoC not found.")
-    if poc.engagement_id is None:
-        raise ValueError("PoC execution requires an Engagement-bound execution record.")
-    engagement = get_engagement(poc.engagement_id)
-    if engagement is None or engagement.status != "active":
-        raise ValueError("PoC execution requires an active Engagement.")
+    engagement = (
+        get_engagement(poc.engagement_id) if poc.engagement_id is not None else None
+    )
+    if poc.engagement_id is not None and (
+        engagement is None or engagement.status != "active"
+    ):
+        raise ValueError("PoC execution requires an active Engagement when one is linked.")
     selected_revision = revision_number or poc.current_revision
     revision = get_poc_revision(poc_id, selected_revision)
     if revision is None:
@@ -797,7 +799,7 @@ def start_poc_execution_attempt(
         validation = validate_poc(poc_id, revision_number=selected_revision)
 
     operator_task = None
-    if poc.finding_id:
+    if poc.finding_id and poc.engagement_id is not None:
         finding_record = next(
             (
                 item for item in get_engagement_findings(poc.engagement_id)
@@ -860,15 +862,16 @@ def start_poc_execution_attempt(
 
     now = datetime.now(UTC)
     with _connect() as connection:
-        locked_engagement = connection.execute(
-            "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
-            (poc.engagement_id,),
-        ).fetchone()
-        if locked_engagement is None or locked_engagement["status"] != "active":
-            raise ValueError("PoC execution requires an active Engagement.")
+        if poc.engagement_id is not None:
+            locked_engagement = connection.execute(
+                "SELECT status FROM engagements WHERE engagement_id = ? FOR UPDATE",
+                (poc.engagement_id,),
+            ).fetchone()
+            if locked_engagement is None or locked_engagement["status"] != "active":
+                raise ValueError("PoC execution requires an active linked Engagement.")
         existing = connection.execute(
             "SELECT * FROM poc_execution_attempts "
-            "WHERE engagement_id = ? AND idempotency_key = ?",
+            "WHERE engagement_id IS NOT DISTINCT FROM ? AND idempotency_key = ?",
             (poc.engagement_id, normalized_key),
         ).fetchone()
         if existing is not None:
@@ -1041,7 +1044,7 @@ def record_poc_execution_result(
             raise ValueError("PoC execution attempt not found.")
         if process_attempt.status != "running":
             evidence_ids.extend(process_attempt.evidence_record_ids)
-        elif process_attempt.finding_id:
+        elif process_attempt.finding_id and process_attempt.engagement_id:
             try:
                 output_evidence = append_evidence_record(
                     process_attempt.engagement_id,
@@ -1137,6 +1140,10 @@ def record_poc_execution_result(
                 )
         if attempt["task_id"] and selected_task_id != attempt["task_id"]:
             raise ValueError("PoC execution attempt is already bound to another Task.")
+        if evidence_ids and attempt["engagement_id"] is None:
+            raise ValueError(
+                "Standalone PoC execution cannot attach Engagement-scoped Evidence."
+            )
         for evidence_id in evidence_ids:
             evidence = connection.execute(
                 "SELECT source, context_json, task_id FROM evidence_records "

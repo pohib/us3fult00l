@@ -252,7 +252,7 @@ class PoCExecutionAttemptRecord(BaseModel):
     attempt_id: str = Field(min_length=36, max_length=36)
     poc_id: str = Field(min_length=36, max_length=36)
     revision_number: int = Field(ge=1)
-    engagement_id: str = Field(min_length=36, max_length=36)
+    engagement_id: str | None = Field(default=None, min_length=36, max_length=36)
     finding_id: str | None = Field(default=None, min_length=24, max_length=24)
     validation_id: str = Field(min_length=36, max_length=36)
     task_id: str | None = Field(default=None, min_length=36, max_length=36)

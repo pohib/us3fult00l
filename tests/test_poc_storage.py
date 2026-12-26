@@ -379,6 +379,54 @@ def test_written_poc_can_start_operator_execution_and_generated_type_is_inferred
     assert completed.result["process"]["stdout_excerpt"] == "standalone output"
     assert completed.result["process"]["exit_code"] == 0
 
+    standalone = create_poc(
+        title="Standalone editable PoC",
+        purpose="Run an operator-authored source without creating a campaign.",
+        origin="user_authored",
+        language="python",
+        source_code="print('standalone')",
+        author="poc-test",
+    )
+    standalone_attempt = start_poc_execution_attempt(
+        standalone.poc_id,
+        actor="poc-operator",
+        idempotency_key="standalone-poc-execution",
+        risk_acknowledged=True,
+        acknowledgement_reason="Operator selected this standalone PoC for execution.",
+    )
+    assert standalone_attempt.engagement_id is None
+    assert standalone_attempt.task_id is None
+    assert start_poc_execution_attempt(
+        standalone.poc_id,
+        actor="poc-operator",
+        idempotency_key="standalone-poc-execution",
+        risk_acknowledged=True,
+        acknowledgement_reason="Operator selected this standalone PoC for execution.",
+    ).attempt_id == standalone_attempt.attempt_id
+    standalone_result = record_poc_execution_result(
+        standalone_attempt.attempt_id,
+        outcome="succeeded",
+        summary="Standalone PoC process completed.",
+        actor="poc-operator",
+        process_result={
+            "performed": True,
+            "runtime_argv": ["python"],
+            "arguments": [],
+            "exit_code": 0,
+            "error": None,
+            "stdout": "standalone execution output",
+            "stderr": "",
+        },
+    )
+    assert standalone_result.status == "succeeded"
+    assert standalone_result.engagement_id is None
+    assert standalone_result.task_id is None
+    assert standalone_result.evidence_record_ids == []
+    assert (
+        standalone_result.result["process"]["stdout_excerpt"]
+        == "standalone execution output"
+    )
+
     generated = create_poc(
         title="Generated diagnostic",
         purpose="Check a safe diagnostic condition.",
