@@ -83,7 +83,7 @@ def test_unknown_language_syntax_check_is_not_run() -> None:
     assert next(item for item in result.checks if item.check_id == "syntax").status == "not_run"
 
 
-def test_generated_diagnostic_contract_requires_success_failure_and_cleanup_without_arbitrary_caps() -> None:
+def test_generated_diagnostic_contract_requires_success_failure_and_cleanup_without_arbitrary_caps():
     revision = _revision("def check(target):\n    return target")
     valid = validate_poc_source(
         revision,

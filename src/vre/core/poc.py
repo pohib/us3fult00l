@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import ast
 import hashlib
-import re
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import uuid4
