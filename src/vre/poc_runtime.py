@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pathlib
 
 
 def _default_runtimes() -> dict[str, str]:
@@ -60,6 +59,7 @@ def execute_poc_source(
     No shell is used. Runtime selection is configurable, arguments are passed
     verbatim, and no timeout is imposed unless the operator supplies one.
     """
+    import pathlib
     import subprocess
     import tempfile
 
