@@ -171,7 +171,7 @@ class PoCExecutionResultRequest(BaseModel):
 class PoCRevisionCreateRequest(BaseModel):
     """Append a new immutable source revision."""
 
-    source_code: str = Field(min_length=1, max_length=MAX_POC_SOURCE_CHARS)
+    source_code: str = Field(min_length=1)
     author: str = Field(min_length=1, max_length=256)
     rationale: str = Field(min_length=1, max_length=4000)
     source_reference: dict[str, object] = Field(default_factory=dict)
