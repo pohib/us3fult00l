@@ -3270,6 +3270,7 @@ class OperatorWorkspaceApp(App[None]):
                     )
                     yield DataTable(id="poc-execution-table", cursor_type="row")
                     yield Static("", id="poc-execution-history", classes="view-panel")
+                    yield Static("", id="poc-execution-output", classes="view-panel")
                 with Vertical(id="analyze-view", classes="hidden"):
                     yield Label(
                         self._tr("Analyze scanner output"),
@@ -13835,6 +13836,12 @@ class OperatorWorkspaceApp(App[None]):
             self.selected_poc_execution_attempt_id = attempt.attempt_id
             self.query_one("#poc-execution-summary", Input).value = summary[:1000]
             self.query_one("#poc-execution-outcome", Select).value = outcome
+            self.query_one("#poc-execution-output", Static).update(
+                f"Runtime: {' '.join(result['runtime_argv'])}\n"
+                f"Exit code: {result['exit_code']}\n"
+                f"Error: {result['error'] or '—'}\n"
+                f"STDOUT:\n{result['stdout']}\nSTDERR:\n{result['stderr']}"
+            )
             self._refresh_poc_execution_history(self.selected_poc_id)
             self._set_notice(
                 f"{self._tr('PoC execution completed')}: {finalized.status} · "

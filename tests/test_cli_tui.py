@@ -6213,6 +6213,84 @@ def test_tui_poc_execution_requires_acknowledgement_and_records_operator_result(
     asyncio.run(exercise())
 
 
+def test_tui_runs_selected_poc_revision_and_displays_process_output(
+    tmp_path, monkeypatch
+) -> None:
+    from types import SimpleNamespace
+
+    from textual.widgets import Checkbox, Input, Static
+
+    from vre.cli.tui import OperatorWorkspaceApp
+
+    record = SimpleNamespace(
+        poc_id="poc-tui-run", title="Operator PoC", purpose="Run selected revision",
+        language="python", runtime=None, origin="user_authored", current_revision=2,
+        cve_ids=[], cwe_ids=[], finding_id=None, created_by="operator",
+        updated_at="2026-12-26T00:00:00Z",
+    )
+    revision = SimpleNamespace(
+        revision_number=2, source_sha256="b" * 64, author="operator",
+        created_at="2026-12-26T00:00:00Z", source_code="print('ran')",
+        source_reference={},
+    )
+    attempts = []
+    results = []
+
+    def start(*args, **kwargs):
+        attempts.append(kwargs)
+        return SimpleNamespace(
+            attempt_id="attempt-tui-run", status="running", revision_number=2,
+            created_at="2026-12-26T00:00:00Z", poc_id=record.poc_id, task_id=None,
+        )
+
+    def finish(attempt_id, **kwargs):
+        results.append((attempt_id, kwargs))
+        return SimpleNamespace(status=kwargs["outcome"], poc_id=record.poc_id)
+
+    monkeypatch.setattr("vre.poc_runtime.resolve_poc_runtime", lambda *_args: ["python"])
+    monkeypatch.setattr(
+        "vre.poc_runtime.execute_poc_source",
+        lambda **_kwargs: {
+            "performed": True,
+            "runtime_argv": ["python"],
+            "arguments": [],
+            "exit_code": 0,
+            "error": None,
+            "stdout": "ran\n",
+            "stderr": "",
+        },
+    )
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        poc_loader=lambda: [record],
+        poc_getter=lambda _poc_id: record,
+        poc_revision_loader=lambda _poc_id: [revision],
+        poc_revision_getter=lambda _poc_id, _revision: revision,
+        poc_execution_starter=start,
+        poc_execution_recorder=finish,
+        poc_execution_attempt_loader=lambda _poc_id: [],
+        poc_execution_events_loader=lambda _attempt_id: [],
+    )
+
+    async def exercise():
+        async with app.run_test(size=(160, 80)):
+            app.action_show_poc()
+            app._select_poc(record.poc_id)
+            app.query_one("#poc-risk-ack", Checkbox).value = True
+            app.query_one("#poc-risk-reason", Input).value = "Operator approved execution"
+            app._run_selected_poc_revision()
+            assert attempts[0]["risk_acknowledged"] is True
+            assert results[0][0] == "attempt-tui-run"
+            assert results[0][1]["outcome"] == "succeeded"
+            output = str(app.query_one("#poc-execution-output", Static).render())
+            assert "Exit code: 0" in output
+            assert "ran" in output
+
+    import asyncio
+    asyncio.run(exercise())
+
+
 def test_tui_poc_context_preview_keeps_explicit_cve_and_cwe_independent(
     tmp_path,
 ) -> None:
