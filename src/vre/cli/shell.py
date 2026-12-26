@@ -2198,8 +2198,12 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
     from vre.application.context import WorkspaceContextService
     from vre.poc_engine import (
         add_poc_revision,
+        get_poc,
         get_poc_revision,
         list_poc_execution_attempts,
+        list_poc_execution_events,
+        list_poc_revisions,
+        list_poc_validations,
         list_pocs,
         record_poc_execution_result,
         start_poc_execution_attempt,
@@ -2243,7 +2247,7 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         )
 
     if action == "list":
-        print("Commands: poc edit · poc run · poc start · poc result · poc show <poc_id>")
+        print("Commands: poc show · poc edit · poc run · poc start · poc result")
         return
 
     selection = session.prompt("Select PoC number (or 'q' to cancel): ").strip()
@@ -2254,6 +2258,55 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         print("Select a valid PoC number.")
         return
     poc = pocs[int(selection) - 1]
+
+    if action == "show":
+        record = get_poc(poc.poc_id)
+        if record is None:
+            print("Selected PoC is no longer available.")
+            return
+        revision = get_poc_revision(record.poc_id, record.current_revision)
+        if revision is None:
+            print("The current PoC revision could not be loaded.")
+            return
+        print(f"\n{record.title}")
+        print(f"  Type: {record.poc_type} · origin: {record.origin}")
+        print(f"  Purpose: {record.purpose}")
+        print(f"  Language/runtime: {record.language} / {record.runtime or 'default'}")
+        print(f"  Revision: {revision.revision_number} · SHA-256: {revision.source_sha256}")
+        print(f"  CVE: {', '.join(record.cve_ids) or '—'}")
+        print(f"  CWE: {', '.join(record.cwe_ids) or '—'}")
+        print(f"  Finding: {record.finding_id or '—'}")
+        print(f"  Revision history:")
+        for item in list_poc_revisions(record.poc_id):
+            print(
+                f"    r{item.revision_number} · {item.author} · "
+                f"{item.created_at} · {item.source_sha256[:16]}"
+            )
+        validations = list_poc_validations(record.poc_id)
+        if validations:
+            latest = validations[0]
+            print(
+                f"  Latest static validation: {latest.status.upper()} · "
+                f"r{latest.revision_number} · {latest.created_at}"
+            )
+            for check in latest.checks:
+                print(f"    [{check.status}] {check.check_id}: {check.summary}")
+        attempts = list_poc_execution_attempts(record.poc_id)
+        print(f"  Execution attempts: {len(attempts)}")
+        for attempt in attempts:
+            print(
+                f"    {attempt.attempt_id[:8]} · r{attempt.revision_number} · "
+                f"{attempt.status} · {attempt.created_at}"
+            )
+            for event in list_poc_execution_events(attempt.attempt_id):
+                print(
+                    f"      {event.get('event_type')} · "
+                    f"{event.get('from_status') or '—'} → {event.get('to_status') or '—'}"
+                )
+        print("  Source preview:")
+        _print_task_output(revision.source_code)
+        print("Commands: poc edit · poc run · poc start · poc result")
+        return
 
     if action == "edit":
         import os
@@ -4907,8 +4960,10 @@ def run_shell(
         if command == "poc" or command.startswith("poc "):
             poc_arguments = shlex.split(command)[1:]
             action = poc_arguments[0] if poc_arguments else "list"
-            if action in {"list", "run", "start", "result", "edit"}:
-                if len(poc_arguments) > 1:
+            if action in {"list", "show", "run", "start", "result", "edit"}:
+                if action == "show" and len(poc_arguments) == 2:
+                    run_shell_action(dispatch, ["poc", "show", poc_arguments[1]])
+                elif len(poc_arguments) > 1:
                     print(f"Usage: poc {action}")
                 else:
                     run_shell_action(

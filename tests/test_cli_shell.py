@@ -916,6 +916,59 @@ def test_shell_guides_direct_poc_run_and_persists_process_output(
     assert "revision two" in output
 
 
+def test_shell_guides_poc_show_by_number_without_exposing_uuid(
+    monkeypatch, capsys
+):
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from vre import poc_engine
+    from vre.cli import shell as shell_module
+
+    poc = SimpleNamespace(
+        poc_id="poc-show", title="Operator PoC", purpose="Validate behavior",
+        poc_type="exploit", origin="generated_exploit", language="python",
+        runtime=None, current_revision=2, cve_ids=["CVE-2025-1234"],
+        cwe_ids=["CWE-639"], finding_id="finding-show",
+    )
+    revision = SimpleNamespace(
+        revision_number=2, source_sha256="a" * 64, source_code="print('proof')",
+        author="operator", created_at=datetime.now(UTC),
+    )
+    validation = SimpleNamespace(
+        status="passed", revision_number=2, created_at=datetime.now(UTC),
+        checks=[SimpleNamespace(
+            status="passed", check_id="syntax", summary="Python syntax valid."
+        )],
+    )
+    monkeypatch.setattr(poc_engine, "list_pocs", lambda **_kwargs: [poc])
+    monkeypatch.setattr(poc_engine, "get_poc", lambda _id: poc)
+    monkeypatch.setattr(poc_engine, "get_poc_revision", lambda *_args: revision)
+    monkeypatch.setattr(poc_engine, "list_poc_revisions", lambda _id: [revision])
+    monkeypatch.setattr(poc_engine, "list_poc_validations", lambda _id: [validation])
+    monkeypatch.setattr(poc_engine, "list_poc_execution_attempts", lambda _id: [])
+    monkeypatch.setattr(poc_engine, "list_poc_execution_events", lambda _id: [])
+    monkeypatch.setattr(
+        "vre.cli.shell.WorkspaceContextService",
+        lambda: SimpleNamespace(restore=lambda: SimpleNamespace(
+            engagement=SimpleNamespace(engagement_id="engagement-show"),
+            context=SimpleNamespace(stage_id="poc_engineering"),
+        )),
+    )
+
+    class FakeSession:
+        def prompt(self, *_args, **_kwargs):
+            return "1"
+
+    shell_module._guided_poc_workbench(FakeSession(), action="show")
+    output = capsys.readouterr().out
+    assert "Operator PoC" in output
+    assert "CVE-2025-1234" in output
+    assert "CWE-639" in output
+    assert "Latest static validation: PASSED" in output
+    assert "print('proof')" in output
+
+
 def test_shell_guides_poc_result_for_running_attempt(monkeypatch, capsys):
     from types import SimpleNamespace
 
