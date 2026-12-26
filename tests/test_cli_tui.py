@@ -4375,17 +4375,28 @@ def test_tui_routes_poc_engineering_stage_to_poc_workbench_with_standalone_conte
             context.engagements[engagement.engagement_id] = engagement
             return engagement
 
+        finding = SimpleNamespace(
+            title="Reflected input",
+            cve_ids=["CVE-2026-1234"],
+            cwe_ids=["CWE-79"],
+        )
+        finding_record = SimpleNamespace(
+            finding_id="finding-poc-1",
+            finding=finding,
+        )
         app = OperatorWorkspaceApp(
             context_service=context,
             project_loader=lambda: projects,
             project_creator=create_project,
             engagement_loader=lambda _project_id: engagements,
             engagement_creator=create_engagement,
+            finding_loader=lambda _engagement_id: [finding_record],
             poc_loader=lambda: [],
         )
         async with app.run_test(size=(140, 50)) as pilot:
             app.action_show_stages()
             app._select_assessment_stage("poc_engineering")
+            app.selected_finding_id = "finding-poc-1"
             app._open_selected_stage_workspace()
             await pilot.pause()
             assert app.query_one("#poc-view").display
@@ -4396,6 +4407,10 @@ def test_tui_routes_poc_engineering_stage_to_poc_workbench_with_standalone_conte
             assert "poc-standalone-engagement" in context_text
             assert "PoC Engineering" in context_text
             assert "Edit source" in context_text
+            assert "Reflected input" in context_text
+            assert app.query_one("#poc-finding", Input).value == "finding-poc-1"
+            assert app.query_one("#poc-cves", Input).value == "CVE-2026-1234"
+            assert app.query_one("#poc-cwes", Input).value == "CWE-79"
             assert "not authorization" in app.notice
 
     asyncio.run(scenario())

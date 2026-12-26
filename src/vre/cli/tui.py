@@ -7777,6 +7777,7 @@ class OperatorWorkspaceApp(App[None]):
         )
         finding_label = self._tr("No Finding selected")
         finding_id = self.selected_finding_id
+        finding_record = None
         if finding_id and engagement_id:
             try:
                 finding_record = next(
