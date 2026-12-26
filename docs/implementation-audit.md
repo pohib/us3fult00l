@@ -2013,3 +2013,8 @@ Implemented a bounded public-source workflow across API, regular CLI, shared CLI
 ## 2026-12-26 — CWE-specific HTTP diagnostic generation pack
 
 Expanded the generator to seven bounded HTTP templates, including CWE-79 reflected marker, CWE-693 browser security headers, CWE-614/CWE-1004 cookie attributes, and CWE-942 controlled CORS origin review. Matching CWE context is mandatory for each specialized template. Cookie values are never output; CORS uses a fixed synthetic Origin and does not infer data exposure; reflected markers are not XSS confirmation. API, CLI/CLI Shell and TUI preserve template/CWE/source/contract provenance. Generation remains offline and no generated source is executed by APTT.
+
+
+## 2026-12-26 — Finding-context diagnostic generation workflow
+
+Added a shared workflow to generate one immutable diagnostic PoC per supported CWE template from a Finding in its owning Engagement. Template selection uses only scanner-declared CWE identifiers and active finding-scoped CWE hypotheses; CVE context is preserved independently and never inferred into a CWE/template. Evidence references, unresolved context and source report provenance are captured in the generated revision. Unsupported CWEs and missing CWE-79 parameter names are reported rather than guessed. API, CLI/CLI Shell and TUI expose the workflow. Generated source remains operator-invoked; no target request or source execution occurs during generation.

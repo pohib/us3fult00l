@@ -1187,6 +1187,7 @@ _RU = {
         "активную кампанию и её политики."
     ),
     "Generate diagnostic PoC": "Сгенерировать диагностический PoC",
+    "Generate diagnostics from Finding": "Сгенерировать проверки из Finding",
     "HTTP check template": "Шаблон HTTP-проверки",
     "HTTP status": "HTTP-статус",
     "HTTP header": "HTTP-заголовок",
@@ -3138,6 +3139,10 @@ class OperatorWorkspaceApp(App[None]):
                     with Horizontal(classes="workflow-actions"):
                         yield Button(
                             self._tr("Generate diagnostic PoC"), id="poc-generate-diagnostic"
+                        )
+                        yield Button(
+                            self._tr("Generate diagnostics from Finding"),
+                            id="poc-generate-from-finding",
                         )
                         yield Button(self._tr("Create PoC"), id="poc-create", variant="primary")
                         yield Button(self._tr("Save new revision"), id="poc-revise")
@@ -9670,6 +9675,8 @@ class OperatorWorkspaceApp(App[None]):
             self._preview_poc_context()
         elif button_id == "poc-generate-diagnostic":
             self._generate_diagnostic_poc_from_form()
+        elif button_id == "poc-generate-from-finding":
+            self._generate_diagnostics_from_finding()
         elif button_id == "poc-create":
             self._create_poc_from_form()
         elif button_id == "poc-revise":
@@ -13266,6 +13273,74 @@ class OperatorWorkspaceApp(App[None]):
             ))
         except (OSError, RuntimeError, TypeError, ValueError) as exc:
             self._set_notice(f"{self._tr('PoC generation failed')}: {exc}")
+
+    def _generate_diagnostics_from_finding(self) -> None:
+        """Generate supported diagnostic PoCs from the selected Finding's CWE context."""
+        try:
+            from vre.poc_engine import generate_diagnostic_pocs_for_finding
+
+            engagement_id = self._active_engagement_id()
+            finding_id = self.query_one("#poc-finding", Input).value.strip()
+            if not engagement_id:
+                raise ValueError("Select an active Engagement before generating from a Finding.")
+            if not finding_id:
+                raise ValueError("Enter the Finding ID to generate diagnostic PoCs.")
+            result = generate_diagnostic_pocs_for_finding(
+                engagement_id=engagement_id,
+                finding_id=finding_id,
+                author=self.query_one("#poc-author", Input).value.strip() or "operator",
+                timeout_seconds=int(
+                    self.query_one("#poc-generation-timeout", Input).value or "10"
+                ),
+                parameter_name=(
+                    self.query_one("#poc-generation-parameter", Input).value.strip() or None
+                ),
+                reflection_marker=(
+                    self.query_one("#poc-generation-reflection-marker", Input).value.strip()
+                    or None
+                ),
+            )
+            generated = result["generated"]
+            if generated:
+                first = generated[0]
+                poc = first["poc"]
+                revision = first["revision"]
+                self.selected_poc_id = str(poc["poc_id"])
+                self.query_one("#poc-name", Input).value = str(poc["title"])
+                self.query_one("#poc-purpose", Input).value = str(poc["purpose"])
+                self.query_one("#poc-origin", Select).value = "generated_diagnostic"
+                self.query_one("#poc-type", Select).value = "diagnostic"
+                self.query_one("#poc-source", TextArea).text = str(revision["source_code"])
+                self.query_one("#poc-cves", Input).value = ", ".join(
+                    result["cve_context"].get("ids", [])
+                )
+                self.query_one("#poc-cwes", Input).value = ", ".join(
+                    result["cwe_context"].get("ids", [])
+                )
+                self.query_one("#poc-validation-contract", TextArea).text = json.dumps(
+                    {
+                        "generated": generated,
+                        "skipped": result["skipped"],
+                        "execution_performed": False,
+                        "network_requests_performed": 0,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+                self._refresh_pocs()
+                self._preview_poc_context()
+            else:
+                self.query_one("#poc-validation-contract", TextArea).text = json.dumps(
+                    result, ensure_ascii=False, indent=2
+                )
+            self._set_notice(
+                f"Generated {len(generated)} diagnostic PoC(s) from Finding; "
+                "no network requests or source execution performed."
+                if generated
+                else "No supported diagnostic template could be generated; review skipped reasons."
+            )
+        except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
+            self._set_notice(f"Finding-based PoC generation failed: {exc}")
 
     def _create_poc_from_form(self) -> None:
         try:

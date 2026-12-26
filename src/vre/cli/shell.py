@@ -1448,6 +1448,8 @@ _STAGE_GUIDE_ENTRIES = {
         ("poc", "create, revise, inspect and statically validate PoC source revisions."),
         ("poc generate-diagnostic",
          "generate a deterministic HTTP diagnostic; source is never executed by APTT."),
+        ("poc generate-from-finding",
+         "generate supported diagnostics from a Finding's declared CWE context."),
         ("evidence", "append validation or review Evidence after operator assessment."),
     ),
     "poc_engineering": (
@@ -1455,6 +1457,8 @@ _STAGE_GUIDE_ENTRIES = {
         ("poc", "create/list/show/revise/validate immutable PoC source revisions."),
         ("poc generate-diagnostic",
          "generate a bounded HTTP diagnostic source; generation makes no network requests."),
+        ("poc generate-from-finding",
+         "generate supported diagnostics from the active Finding's declared CWE context."),
         ("poc start", "start an explicitly acknowledged operator-run attempt; "
          "APTT never executes source."),
         ("poc result", "record an operator-reported outcome and attempt-bound Evidence."),

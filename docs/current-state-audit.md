@@ -23,7 +23,7 @@ The roadmap remains authoritative for milestone scope, acceptance criteria and d
 | Engagement Setup | 0 | Partial — Project/Engagement workspace, Scope and assessment settings exist; Engagement Activity now records PoC start/result events with immutable Attempt/Task provenance. |
 | External Reconnaissance | 5 | Partial — Nmap, Subfinder, HTTPX and dnsx execution plus SBOM/scanner import and analysis. |
 | Vulnerability Research | 4 | Partial — NVD CVE/CPE, CISA KEV, OSV package advisories, Red Hat CSAF VEX for supported RPM identities, public exploit-reference metadata, Nuclei, and persistent CWE hypotheses exist; broad applicability, CWE coverage and validation remain open. |
-| PoC Engineering | 1 | Partial — PoC identity, immutable revisions, static validation, independent CVE/CWE context, Finding-linked operator Task lifecycle, deterministic diagnostic generation for HTTP status/header/body/reflection, browser security headers (CWE-693), cookie attributes (CWE-614/CWE-1004) and controlled CORS origin policy (CWE-942), and bounded public GitHub repository search/source inspection/import with license metadata and explicit review acknowledgements exist. Target applicability ranking, exploit generation, repair and sandboxed runtime validation remain open. |
+| PoC Engineering | 1 | Partial — PoC identity, immutable revisions, static validation, independent CVE/CWE context, Finding-linked operator Task lifecycle, deterministic diagnostic generation for HTTP status/header/body/reflection, browser security headers (CWE-693), cookie attributes (CWE-614/CWE-1004) and controlled CORS origin policy (CWE-942), and bounded public GitHub repository search/source inspection/import with license metadata and explicit review acknowledgements exist. A guided Finding workflow selects supported diagnostic templates only from scanner-declared or active finding-scoped CWE context, preserves independent CVE/Evidence provenance, and reports unsupported CWEs or missing inputs without guessing. Target applicability ranking, exploit generation, repair and sandboxed runtime validation remain open. |
 | Initial Access | 1 | Foundations only — readiness review exists; exploit execution and confirmed Access Context/session workflows remain open. |
 | Internal Reconnaissance | 6 | Partial — selected Docker/Kubernetes inventory and review exist; general session-bound discovery remains open. |
 | Privilege Escalation Research | 1 | Partial — selected Kubernetes RBAC analysis and evidence foundations exist; host-specific verification remains open. |
@@ -175,3 +175,12 @@ Validation for source base `d33458285d4d5a445f417dc23012faa68d371d67`: 1,837 tes
 - Added CWE-942 controlled CORS-origin review using one GET with the fixed test Origin `https://aptt.invalid`; response headers are diagnostic indicators, not proof of data exposure.
 - All templates require matching CWE context, produce immutable generated revisions with source SHA-256 and structured contracts/usage guides, and are exposed through API, CLI/CLI Shell and TUI.
 - All generated scripts remain operator-invoked; APTT generation performs no network requests and no source execution.
+
+
+## 2026-12-26 — Finding-context diagnostic generation
+
+- Added a shared PoC Engine workflow that resolves the selected Finding through its owning Engagement and reads scanner-declared CWE identifiers plus active finding-scoped CWE hypotheses.
+- Diagnostic template selection is explicit and deterministic: CWE-79 → reflected marker, CWE-693 → security headers, CWE-614/CWE-1004 → cookie flags, CWE-942 → controlled CORS origin.
+- CVE context remains an independent provenance track and never selects a template. Existing report/evidence references and unresolved-context warnings are retained in each generated revision's source provenance.
+- Unsupported CWEs are reported. CWE-79 generation requires an operator-supplied query parameter; the workflow never guesses a parameter name.
+- One immutable Finding-linked diagnostic PoC is persisted per supported template. API, CLI/CLI Shell and TUI expose the workflow; generated source is not executed and no target request is made.

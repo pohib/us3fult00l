@@ -6637,7 +6637,7 @@ def test_tui_reviews_public_poc_source_and_requires_both_acknowledgements(tmp_pa
     )
 
     async def scenario() -> None:
-        async with app.run_test(size=(160, 60)) as pilot:
+        async with app.run_test(size=(160, 60)):
             app.action_show_poc()
             app.query_one("#poc-source-url", Input).value = (
                 "https://github.com/acme/demo/blob/main/check.py"
@@ -6776,5 +6776,53 @@ def test_tui_exposes_cwe_specific_http_diagnostic_templates(tmp_path) -> None:
                 assert contract["validation_contract"]["weakness_context"]["cwe_ids"] == [
                     cwe_id
                 ]
+
+    asyncio.run(scenario())
+
+
+def test_tui_generates_diagnostics_from_selected_finding(tmp_path, monkeypatch) -> None:
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    context = _ContextService()
+    context.engagement = engagement
+    app = OperatorWorkspaceApp(
+        context_service=context,
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        poc_loader=lambda: [],
+    )
+    generated = {
+        "template": "http_security_headers",
+        "poc": {
+            "poc_id": "poc-from-finding",
+            "title": "HTTP finding — security headers",
+            "purpose": "Review browser security headers.",
+        },
+        "revision": {"source_code": "generated diagnostic source"},
+    }
+    monkeypatch.setattr(
+        "vre.poc_engine.generate_diagnostic_pocs_for_finding",
+        lambda **kwargs: {
+            "finding": {"finding_id": "finding-1"},
+            "cve_context": {"ids": ["CVE-2025-1234"]},
+            "cwe_context": {"ids": ["CWE-693"]},
+            "generated": [generated],
+            "skipped": [],
+            "execution_performed": False,
+            "network_requests_performed": 0,
+        },
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)):
+            app.action_show_poc()
+            app._refresh_pocs = lambda: None
+            app._preview_poc_context = lambda: None
+            app.query_one("#poc-finding", Input).value = "finding-1"
+            app._generate_diagnostics_from_finding()
+            assert app.selected_poc_id == "poc-from-finding"
+            assert app.query_one("#poc-source", TextArea).text == (
+                "generated diagnostic source"
+            )
+            assert app.query_one("#poc-cves", Input).value == "CVE-2025-1234"
+            assert app.query_one("#poc-cwes", Input).value == "CWE-693"
 
     asyncio.run(scenario())

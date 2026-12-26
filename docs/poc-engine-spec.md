@@ -171,4 +171,4 @@ aptt poc generate-diagnostic --template http_status \
 aptt poc context --engagement-id "$ENGAGEMENT_ID" --finding-id "$FINDING_ID" --json
 ```
 
-The generated record contains source, SHA-256, generator/template provenance, a diagnostic validation contract, a usage guide and independently resolved CVE/CWE context. The API equivalents are `POST /v1/pocs/generate/diagnostic` and `POST /v1/pocs/context`.
+The generated record contains source, SHA-256, generator/template provenance, a diagnostic validation contract, a usage guide and independently resolved CVE/CWE context. The API equivalents are `POST /v1/pocs/generate/diagnostic`, `POST /v1/pocs/context`, and `POST /v1/engagements/{engagement_id}/findings/{finding_id}/pocs/generate-diagnostics`. The Finding route selects only templates mapped to scanner-declared or active finding-scoped CWE identifiers, preserves independent CVE context and Evidence references, and reports unsupported CWEs or missing inputs instead of guessing. The matching CLI command is `aptt poc generate-from-finding --engagement-id ... --finding-id ...`; the TUI PoC workbench exposes the same guided action.

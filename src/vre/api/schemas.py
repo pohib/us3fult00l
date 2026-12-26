@@ -41,6 +41,15 @@ class PoCContextRequest(BaseModel):
     cwe_ids: list[str] = Field(default_factory=list, max_length=100)
 
 
+class FindingDiagnosticPoCGenerateRequest(BaseModel):
+    """Generate diagnostic PoCs from explicit Finding CWE context."""
+
+    author: str = Field(default="operator", min_length=1, max_length=256)
+    timeout_seconds: int = Field(default=10, ge=1, le=30)
+    parameter_name: str | None = Field(default=None, max_length=64)
+    reflection_marker: str | None = Field(default=None, max_length=128)
+
+
 class DiagnosticPoCGenerateRequest(BaseModel):
     """Generate a deterministic, non-executing HTTP diagnostic PoC."""
 

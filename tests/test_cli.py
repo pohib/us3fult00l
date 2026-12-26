@@ -2501,3 +2501,33 @@ def test_cli_generates_cors_diagnostic_with_cwe942_context(capsys, monkeypatch) 
     assert captured["cwe_ids"] == ["CWE-942"]
     assert captured["source_reference"]["template"] == "http_cors_origin"
     assert payload["execution_performed"] is False
+
+
+def test_cli_generates_diagnostics_from_finding_context(capsys, monkeypatch) -> None:
+    from vre.main import run
+
+    captured = {}
+
+    def generator(**kwargs):
+        captured.update(kwargs)
+        return {
+            "generated": [{"template": "http_security_headers"}],
+            "skipped": [],
+            "execution_performed": False,
+            "network_requests_performed": 0,
+            "source_code_executed": False,
+        }
+
+    monkeypatch.setattr("vre.poc_engine.generate_diagnostic_pocs_for_finding", generator)
+    run([
+        "poc", "generate-from-finding",
+        "--engagement-id", "engagement-1",
+        "--finding-id", "finding-1",
+        "--author", "cli-test",
+        "--timeout", "8",
+    ])
+    payload = json.loads(capsys.readouterr().out)
+    assert captured["engagement_id"] == "engagement-1"
+    assert captured["finding_id"] == "finding-1"
+    assert captured["timeout_seconds"] == 8
+    assert payload["execution_performed"] is False

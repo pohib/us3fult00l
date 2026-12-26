@@ -226,6 +226,16 @@ def _build_parser() -> argparse.ArgumentParser:
     poc_generate.add_argument("--parameter-name")
     poc_generate.add_argument("--reflection-marker")
     poc_generate.add_argument("--json", action="store_true")
+    poc_from_finding = poc_sub.add_parser(
+        "generate-from-finding",
+        help="Generate supported diagnostic PoCs from a Finding's declared CWE context.",
+    )
+    poc_from_finding.add_argument("--engagement-id", required=True)
+    poc_from_finding.add_argument("--finding-id", required=True)
+    poc_from_finding.add_argument("--author", default=getpass.getuser())
+    poc_from_finding.add_argument("--timeout", type=int, default=10)
+    poc_from_finding.add_argument("--parameter-name")
+    poc_from_finding.add_argument("--reflection-marker")
     poc_source = poc_sub.add_parser(
         "source", help="Inspect and import public PoC source from allowlisted GitHub URLs."
     )
@@ -1634,6 +1644,18 @@ def run(argv: Sequence[str] | None = None) -> None:
                     source_reference=source_reference,
                 )
                 emit_poc(record.model_dump(mode="json"), args.json)
+            elif args.poc_action == "generate-from-finding":
+                from vre.poc_engine import generate_diagnostic_pocs_for_finding
+
+                result = generate_diagnostic_pocs_for_finding(
+                    engagement_id=args.engagement_id,
+                    finding_id=args.finding_id,
+                    author=args.author,
+                    timeout_seconds=args.timeout,
+                    parameter_name=args.parameter_name,
+                    reflection_marker=args.reflection_marker,
+                )
+                print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
             elif args.poc_action == "generate-diagnostic":
                 from vre.poc_generation import build_diagnostic_poc_source
 

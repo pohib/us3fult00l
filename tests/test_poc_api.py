@@ -399,3 +399,35 @@ def test_api_generates_security_diagnostics_with_required_cwe_context() -> None:
         )
         assert payload["execution_performed"] is False
         assert payload["network_requests_performed"] == 0
+
+
+def test_api_generates_diagnostics_from_finding_cwe_context(monkeypatch) -> None:
+    captured = {}
+
+    def generator(**kwargs):
+        captured.update(kwargs)
+        return {
+            "generated": [{"template": "http_security_headers"}],
+            "skipped": [],
+            "execution_performed": False,
+            "network_requests_performed": 0,
+            "source_code_executed": False,
+        }
+
+    monkeypatch.setattr(
+        "vre.api.app.generate_diagnostic_pocs_for_finding", generator
+    )
+    response = client.post(
+        "/v1/engagements/engagement-1/findings/finding-1/pocs/generate-diagnostics",
+        json={"author": "api-test", "timeout_seconds": 7},
+    )
+    assert response.status_code == 200
+    assert captured == {
+        "engagement_id": "engagement-1",
+        "finding_id": "finding-1",
+        "author": "api-test",
+        "timeout_seconds": 7,
+        "parameter_name": None,
+        "reflection_marker": None,
+    }
+    assert response.json()["execution_performed"] is False

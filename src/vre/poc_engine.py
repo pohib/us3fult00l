@@ -1073,3 +1073,149 @@ def record_poc_execution_result(
     if result is None:
         raise RuntimeError("Finalized PoC execution attempt could not be loaded.")
     return result
+
+
+def generate_diagnostic_pocs_for_finding(
+    *,
+    engagement_id: str,
+    finding_id: str,
+    author: str,
+    timeout_seconds: int = 10,
+    parameter_name: str | None = None,
+    reflection_marker: str | None = None,
+) -> dict[str, object]:
+    """Generate supported diagnostic PoCs from scanner-declared or active CWE context.
+
+    CVE identifiers are retained as independent provenance only. A CVE never selects
+    a diagnostic template. Unknown CWEs and missing template inputs are reported rather
+    than guessed; generated source is persisted but never executed or sent to a target.
+    """
+    from vre.poc_generation import build_diagnostic_poc_source
+
+    context = resolve_poc_context(
+        engagement_id=engagement_id,
+        finding_id=finding_id,
+    )
+    finding = context.get("finding")
+    if not isinstance(finding, dict):
+        raise ValueError("The selected Finding has no resolvable context.")
+    cwe_context = context.get("cwe", {})
+    cve_context = context.get("cve", {})
+    cwe_ids = list(cwe_context.get("ids", [])) if isinstance(cwe_context, dict) else []
+    cve_ids = list(cve_context.get("ids", [])) if isinstance(cve_context, dict) else []
+
+    template_cwes: dict[str, set[str]] = {
+        "http_reflected_marker": {"CWE-79"},
+        "http_security_headers": {"CWE-693"},
+        "http_cookie_flags": {"CWE-614", "CWE-1004"},
+        "http_cors_origin": {"CWE-942"},
+    }
+    selected: dict[str, list[str]] = {}
+    skipped: list[dict[str, object]] = []
+    for template, supported_cwes in template_cwes.items():
+        matches = sorted(set(cwe_ids).intersection(supported_cwes))
+        if not matches:
+            continue
+        if template == "http_reflected_marker":
+            if not parameter_name:
+                skipped.append({
+                    "template": template,
+                    "cwe_ids": matches,
+                    "reason": "A query parameter name is required; APTT will not guess it.",
+                    "required_inputs": ["parameter_name"],
+                })
+                continue
+            if re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", parameter_name.strip()) is None:
+                skipped.append({
+                    "template": template,
+                    "cwe_ids": matches,
+                    "reason": "The supplied query parameter name is invalid.",
+                    "required_inputs": ["valid_parameter_name"],
+                })
+                continue
+        selected[template] = matches
+
+    supported_ids = set().union(*template_cwes.values())
+    unsupported = sorted(set(cwe_ids) - supported_ids)
+    if unsupported:
+        skipped.append({
+            "template": None,
+            "cwe_ids": unsupported,
+            "reason": "No deterministic diagnostic template is currently mapped to these CWEs.",
+        })
+    if not cwe_ids:
+        skipped.append({
+            "template": None,
+            "cwe_ids": [],
+            "reason": "The Finding has no scanner-declared or active CWE context.",
+        })
+
+    generated_records: list[dict[str, object]] = []
+    for template, matched_cwes in selected.items():
+        generated = build_diagnostic_poc_source(
+            template=template,
+            timeout_seconds=timeout_seconds,
+            parameter_name=parameter_name if template == "http_reflected_marker" else None,
+            reflection_marker=(
+                reflection_marker if template == "http_reflected_marker" else None
+            ),
+            cwe_ids=matched_cwes,
+        )
+        finding_title = str(finding.get("title") or "Finding")
+        title = f"{finding_title[:180]} — {template.replace('_', ' ')}"
+        purpose = str(generated["validation_contract"]["objective"])
+        context_snapshot = {
+            "engagement_id": engagement_id,
+            "finding_id": finding_id,
+            "cve_ids": cve_ids,
+            "cwe_ids": matched_cwes,
+            "evidence_refs": list(context.get("evidence_refs", [])),
+            "missing_context": list(context.get("missing_context", [])),
+            "relationship": context.get("relationship"),
+        }
+        record = create_poc(
+            title=title[:256],
+            purpose=purpose,
+            origin="generated_diagnostic",
+            poc_type="diagnostic",
+            language="python",
+            source_code=str(generated["source_code"]),
+            author=author,
+            engagement_id=engagement_id,
+            finding_id=finding_id,
+            cve_ids=cve_ids,
+            cwe_ids=matched_cwes,
+            source_reference={
+                "generator": generated["generator"],
+                "generator_version": generated["generator_version"],
+                "template": template,
+                "parameters": generated["parameters"],
+                "execution_note": generated["execution_note"],
+                "usage_guide": generated["usage_guide"],
+                "validation_contract": generated["validation_contract"],
+                "finding_context": context_snapshot,
+            },
+        )
+        revision = next(
+            item for item in list_poc_revisions(record.poc_id)
+            if item.revision_number == record.current_revision
+        )
+        generated_records.append({
+            "template": template,
+            "cwe_ids": matched_cwes,
+            "poc": record.model_dump(mode="json"),
+            "revision": revision.model_dump(mode="json"),
+        })
+
+    return {
+        "engagement_id": engagement_id,
+        "finding": finding,
+        "cve_context": cve_context,
+        "cwe_context": cwe_context,
+        "generation_guidance": context.get("generation_guidance"),
+        "generated": generated_records,
+        "skipped": skipped,
+        "execution_performed": False,
+        "network_requests_performed": 0,
+        "source_code_executed": False,
+    }

@@ -34,6 +34,7 @@ from vre.api.schemas import (
     EvidenceGapArtifactAttach,
     EvidenceGapStatusUpdate,
     EvidenceRecordCreateRequest,
+    FindingDiagnosticPoCGenerateRequest,
     FindingStatusUpdate,
     KubernetesAssessmentAnalysisRequest,
     KubernetesInventoryImportRequest,
@@ -95,6 +96,7 @@ from vre.network_evidence import build_network_evidence_summary
 from vre.poc_engine import (
     add_poc_revision,
     create_poc,
+    generate_diagnostic_pocs_for_finding,
     get_poc,
     get_poc_execution_attempt,
     list_poc_execution_attempts,
@@ -2658,6 +2660,28 @@ def resolve_poc_context_endpoint(request: PoCContextRequest) -> dict[str, object
     """Resolve CVE/CWE independently and describe evidence needed for generation."""
     try:
         return resolve_poc_context(**request.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post(
+    "/v1/engagements/{engagement_id}/findings/{finding_id}/pocs/generate-diagnostics"
+)
+def generate_finding_diagnostic_pocs_endpoint(
+    engagement_id: str,
+    finding_id: str,
+    request: FindingDiagnosticPoCGenerateRequest,
+) -> dict[str, object]:
+    """Generate only diagnostics supported by the Finding's declared CWE context."""
+    try:
+        return generate_diagnostic_pocs_for_finding(
+            engagement_id=engagement_id,
+            finding_id=finding_id,
+            author=request.author,
+            timeout_seconds=request.timeout_seconds,
+            parameter_name=request.parameter_name,
+            reflection_marker=request.reflection_marker,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
