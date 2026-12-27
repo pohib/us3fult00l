@@ -845,6 +845,16 @@ def main() -> int:
             parser.error("--expect-marker-for must use PRINCIPAL=MARKER syntax")
         expected_marker_by_principal.setdefault(label.strip(), []).append(marker)
 
+    configured_principals = {label for label, _token in principals}
+    unknown_expectation_principals = (
+        set(expected_status_by_principal) | set(expected_marker_by_principal)
+    ) - configured_principals
+    if unknown_expectation_principals:
+        parser.error(
+            "Expectations reference unknown principals: "
+            + ", ".join(sorted(unknown_expectation_principals))
+        )
+
     if args.body is not None:
         body_template = args.body.encode("utf-8")
     elif args.body_file:
