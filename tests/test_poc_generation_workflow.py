@@ -174,7 +174,7 @@ def test_finding_exploit_scaffold_is_editable_and_keeps_cve_cwe_evidence_separat
     assert captured[0]["source_reference"]["finding_context"]["evidence_refs"] == [
         "report:7", "scanner:artifact-1"
     ]
-    assert captured[0]["source_reference"]["template"] == "http_request_exploit"
+    assert captured[0]["source_reference"]["template"] == "http_authorization_matrix"
     assert '"--method", default="GET"' in captured[0]["source_code"]
     assert "response.read()" in captured[0]["source_code"]
     assert "--body-file" in captured[0]["source_code"]
