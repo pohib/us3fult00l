@@ -560,7 +560,7 @@ PROFILE = json.loads(__PROFILE__)
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="CWE/CVE-context PoC template")
-    parser.add_argument("--url", required=True)
+    parser.add_argument("--url")
     parser.add_argument("--method", default="GET")
     parser.add_argument("--header", action="append", default=[])
     parser.add_argument("--body")
@@ -575,6 +575,8 @@ def main() -> int:
     if args.show_plan:
         print(json.dumps(PROFILE, ensure_ascii=False, indent=2))
         return 0
+    if not args.url:
+        parser.error("--url is required unless --show-plan is selected")
     parsed = urlsplit(args.url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         parser.error("--url must be an HTTP(S) URL with a hostname")
