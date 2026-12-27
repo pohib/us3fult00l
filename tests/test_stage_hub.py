@@ -126,3 +126,46 @@ def test_assessment_wide_stage_activity_keeps_all_engagement_records():
         assert projection.plans == (plan,)
         assert projection.tasks == (task,)
         assert projection.findings == (finding,)
+
+
+
+def test_poc_operator_task_projects_its_direct_finding_link_without_report_id() -> None:
+    poc_task = SimpleNamespace(
+        task_id="poc-task",
+        tool_id="poc_operator",
+        input={"finding_ids": ["finding-poc"]},
+        result={},
+    )
+    linked_finding = SimpleNamespace(finding_id="finding-poc", last_report_id=None)
+    unrelated_finding = SimpleNamespace(finding_id="finding-other", last_report_id=None)
+
+    projection = project_stage_activity(
+        stage_id="poc_engineering",
+        operations=[{"operation_id": "poc.engineering_review"}],
+        plans=[],
+        tasks=[poc_task],
+        findings=[linked_finding, unrelated_finding],
+    )
+
+    assert projection.tasks == (poc_task,)
+    assert projection.findings == (linked_finding,)
+
+
+def test_stage_projection_accepts_singular_legacy_finding_id() -> None:
+    task = SimpleNamespace(
+        task_id="legacy-poc-task",
+        tool_id="poc_operator",
+        input={"finding_id": "finding-legacy"},
+        result={},
+    )
+    finding = SimpleNamespace(finding_id="finding-legacy", last_report_id=None)
+
+    projection = project_stage_activity(
+        stage_id="poc_engineering",
+        operations=[],
+        plans=[],
+        tasks=[task],
+        findings=[finding],
+    )
+
+    assert projection.findings == (finding,)

@@ -24,6 +24,27 @@ class StageActivityProjection:
     findings: tuple[Any, ...]
 
 
+def _task_finding_ids(task: Any) -> set[str]:
+    """Return canonical Finding IDs explicitly bound to a Task."""
+    task_input = getattr(task, "input", {})
+    if not isinstance(task_input, Mapping):
+        return set()
+    values = task_input.get("finding_ids", ())
+    if isinstance(values, str):
+        values = (values,)
+    elif not isinstance(values, Sequence):
+        values = ()
+    identifiers = {
+        value.strip()
+        for value in values
+        if isinstance(value, str) and value.strip()
+    }
+    single = task_input.get("finding_id")
+    if isinstance(single, str) and single.strip():
+        identifiers.add(single.strip())
+    return identifiers
+
+
 def project_stage_activity(
     *,
     stage_id: str,
@@ -71,9 +92,15 @@ def project_stage_activity(
             for report_id in [task.result.get("report_id")]
             if isinstance(report_id, int) and not isinstance(report_id, bool)
         }
+        finding_ids = set().union(
+            *(_task_finding_ids(task) for task in stage_tasks)
+        ) if stage_tasks else set()
         stage_findings = tuple(
             item for item in findings
-            if getattr(item, "last_report_id", None) in report_ids
+            if (
+                str(getattr(item, "finding_id", "")) in finding_ids
+                or getattr(item, "last_report_id", None) in report_ids
+            )
         )
     return StageActivityProjection(
         plans=stage_plans,

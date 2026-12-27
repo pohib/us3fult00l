@@ -1529,19 +1529,26 @@ def generate_exploit_poc_scaffold_for_finding(
     cve_context = context.get("cve", {})
     cwe_ids = list(cwe_context.get("ids", [])) if isinstance(cwe_context, dict) else []
     cve_ids = list(cve_context.get("ids", [])) if isinstance(cve_context, dict) else []
-    generated = build_exploit_poc_scaffold(cve_ids=cve_ids, cwe_ids=cwe_ids)
     finding_title = str(finding.get("title") or "Finding")
-    title = f"{finding_title[:180]} — exploit development scaffold"
-    purpose = str(generated["validation_contract"]["objective"])
     finding_context = {
         "engagement_id": engagement_id,
         "finding_id": finding_id,
+        "finding": finding,
+        "source_report": context.get("source_report"),
+        "generation_guidance": context.get("generation_guidance"),
         "cve_ids": cve_ids,
         "cwe_ids": cwe_ids,
         "evidence_refs": list(context.get("evidence_refs", [])),
         "missing_context": list(context.get("missing_context", [])),
         "relationship": context.get("relationship"),
     }
+    generated = build_exploit_poc_scaffold(
+        cve_ids=cve_ids,
+        cwe_ids=cwe_ids,
+        finding_context=finding_context,
+    )
+    title = f"{finding_title[:180]} — exploit development scaffold"
+    purpose = str(generated["validation_contract"]["objective"])
     record = create_poc(
         title=title[:256],
         purpose=purpose,

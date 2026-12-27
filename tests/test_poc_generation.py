@@ -231,6 +231,47 @@ def test_vulnerability_templates_are_specific_to_each_cwe_and_cve() -> None:
     assert cve["network_requests_performed"] == 0
 
 
+def test_exploit_generator_embeds_full_finding_context_in_editable_source() -> None:
+    import json
+
+    from vre.poc_generation import build_exploit_poc_scaffold
+
+    generated = build_exploit_poc_scaffold(
+        cwe_ids=["CWE-639"],
+        finding_context={
+            "finding": {
+                "finding_id": "finding-639",
+                "title": "Cross-account object access",
+                "description": "A second principal can access another owner's object.",
+                "host": "app.lab",
+                "port": 443,
+            },
+            "source_report": {"report_id": 17, "source_sha256": "a" * 64},
+            "evidence_refs": ["report:17", "artifact:request-1"],
+            "missing_context": ["Confirm exact product version."],
+            "generation_guidance": {
+                "required_evidence_review": ["Identify owner and alternate principals."]
+            },
+        },
+    )
+    source = generated["source_code"]
+    ast.parse(source)
+    encoded_profile = source.split("PROFILE = ", 1)[1].split("\n\n\ndef main", 1)[0]
+    profile = json.loads(encoded_profile)
+    finding = profile["finding_context"]["finding"]
+
+    assert finding["finding_id"] == "finding-639"
+    assert finding["title"] == "Cross-account object access"
+    assert "another owner's object" in finding["description"]
+    assert profile["finding_context"]["source_report"]["report_id"] == 17
+    assert profile["finding_context"]["evidence_refs"] == [
+        "report:17", "artifact:request-1"
+    ]
+    assert profile["finding_context"]["missing_context"] == [
+        "Confirm exact product version."
+    ]
+
+
 def test_cwe639_gets_editable_general_exploit_harness_without_method_restrictions() -> None:
     from vre.poc_generation import build_exploit_poc_scaffold
 

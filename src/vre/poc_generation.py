@@ -727,6 +727,7 @@ def build_exploit_poc_scaffold(
     *,
     cve_ids: list[str] | None = None,
     cwe_ids: list[str] | None = None,
+    finding_context: dict[str, object] | None = None,
 ) -> dict[str, object]:
     """Build an editable, runnable HTTP PoC harness carrying the Finding's CVE/CWE context."""
     normalized_cves = sorted({
@@ -743,6 +744,7 @@ def build_exploit_poc_scaffold(
     profile = {
         "cve_ids": normalized_cves,
         "cwe_ids": normalized_cwes,
+        "finding_context": dict(finding_context or {}),
         "template": "http_request_exploit",
         "purpose": (
             "Editable request-based reproduction harness. Configure the method, URL, "
@@ -901,7 +903,9 @@ def main() -> int:
 if __name__ == "__main__":
     raise SystemExit(main())
 '''
-    source = source.replace("__PROFILE__", json.dumps(profile, ensure_ascii=False))
+    source = source.replace(
+        "__PROFILE__", json.dumps(profile, ensure_ascii=False, default=str)
+    )
     objective = (
         "Build and verify a request-based reproduction for "
         + ", ".join([*normalized_cves, *normalized_cwes])

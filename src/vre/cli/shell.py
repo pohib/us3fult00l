@@ -1884,7 +1884,7 @@ def _list_stage_activity_plain(stage_id: str) -> None:
 def _list_stage_findings_plain(stage_id: str) -> None:
     """Show canonical findings and raw scanner observations for one stage."""
     from vre.application.context import WorkspaceContextService
-    from vre.application.stage_hub import task_matches_stage
+    from vre.application.stage_hub import project_stage_activity
     from vre.core.operations import list_stage_operations
     from vre.storage import get_engagement_findings, list_tasks
 
@@ -1893,28 +1893,18 @@ def _list_stage_findings_plain(stage_id: str) -> None:
         print("No active assessment. Open a stage or campaign first.")
         return
     engagement_id = str(engagement.engagement_id)
-    operation_ids = {
-        str(item["operation_id"]) for item in list_stage_operations(stage_id)
-    }
+    operations = list_stage_operations(stage_id)
     all_tasks = list_tasks(engagement_id, limit=500)
-    tasks = [
-        task for task in all_tasks
-        if task_matches_stage(
-            task, stage_id=stage_id, operation_ids=operation_ids
-        )
-    ]
-    report_ids = {
-        task.result.get("report_id")
-        for task in tasks
-        if isinstance(getattr(task, "result", None), dict)
-        and isinstance(task.result.get("report_id"), int)
-        and not isinstance(task.result.get("report_id"), bool)
-    }
     all_canonical = get_engagement_findings(engagement_id)
-    canonical = (
-        [item for item in all_canonical if item.last_report_id in report_ids]
-        if operation_ids else all_canonical
+    projection = project_stage_activity(
+        stage_id=stage_id,
+        operations=operations,
+        plans=(),
+        tasks=all_tasks,
+        findings=all_canonical,
     )
+    tasks = list(projection.tasks)
+    canonical = list(projection.findings)
     scanner_observations: list[tuple[Any, dict[str, object]]] = []
     for task in tasks:
         result = task.result if isinstance(task.result, dict) else {}
