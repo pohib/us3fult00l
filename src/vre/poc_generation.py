@@ -483,7 +483,8 @@ def build_vulnerability_poc_template(
             "Review the linked Finding, source report and evidence references.",
             "Confirm the affected component, product, exact version and prerequisites.",
             "Define a positive reproduction and a negative control for this weakness.",
-            "Configure the request and assertions below to match the observed application behavior.",
+            "Configure the request and assertions below to match the observed "
+            "application behavior.",
             "Compare the result with the required evidence and record alternative explanations.",
         ],
     } if cwe_id else None
