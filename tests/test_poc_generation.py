@@ -150,6 +150,7 @@ def test_exploit_generator_creates_editable_scaffold_without_payload_or_target_a
 
 def test_vulnerability_templates_are_specific_to_each_cwe_and_cve() -> None:
     import ast
+    import json
 
     from vre.poc_generation import build_vulnerability_poc_template
 
