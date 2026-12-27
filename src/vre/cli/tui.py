@@ -5617,7 +5617,7 @@ class OperatorWorkspaceApp(App[None]):
         operations: Sequence[dict[str, Any]],
     ) -> None:
         """Summarize stage plans and shared Engagement records in the Stage Hub."""
-        from vre.application.stage_hub import task_matches_stage
+        from vre.application.stage_hub import project_stage_activity
 
         panel = self.query_one("#stage-activity", Static)
         engagement_id = self._active_engagement_id()
@@ -5630,32 +5630,18 @@ class OperatorWorkspaceApp(App[None]):
         operation_ids = {str(item["operation_id"]) for item in operations}
         try:
             plans = self.operation_plan_history_loader(engagement_id, limit=100)
-            stage_plans = [
-                item for item in plans
-                if str(item.get("operation_id", "")) in operation_ids
-            ]
             all_tasks = self.task_loader(engagement_id, limit=200)
-            tasks = [
-                task for task in all_tasks
-                if task_matches_stage(
-                    task,
-                    stage_id=str(stage["stage_id"]),
-                    operation_ids=operation_ids,
-                )
-            ]
-            findings = self.finding_loader(engagement_id)
-            if operation_ids:
-                stage_report_ids = {
-                    task.result.get("report_id")
-                    for task in tasks
-                    if isinstance(getattr(task, "result", None), dict)
-                    and isinstance(task.result.get("report_id"), int)
-                    and not isinstance(task.result.get("report_id"), bool)
-                }
-                findings = [
-                    item for item in findings
-                    if item.last_report_id in stage_report_ids
-                ]
+            all_findings = self.finding_loader(engagement_id)
+            projection = project_stage_activity(
+                stage_id=str(stage["stage_id"]),
+                operations=operations,
+                plans=plans,
+                tasks=all_tasks,
+                findings=all_findings,
+            )
+            stage_plans = projection.plans
+            tasks = projection.tasks
+            findings = projection.findings
             evidence = self.evidence_record_loader(engagement_id)
         except Exception as exc:
             panel.update(f"{self._tr('Could not load stage activity')}: {exc}")

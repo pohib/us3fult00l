@@ -44,3 +44,91 @@ def test_legacy_worker_tasks_are_projected_by_tool_stage_mapping() -> None:
 def test_engagement_setup_keeps_assessment_wide_task_projection() -> None:
     task = SimpleNamespace(tool_id="custom_tool", input={})
     assert task_matches_stage(task, stage_id="engagement_setup")
+
+
+def test_stage_activity_projection_filters_empty_stage_instead_of_leaking_engagement_data():
+    from vre.application.stage_hub import project_stage_activity
+
+    unrelated_plan = {"operation_id": "network.service_inventory"}
+    stage_task = SimpleNamespace(
+        task_id="stage-task",
+        tool_id="poc_operator",
+        input={"aptt_stage": {"stage_id": "initial_access"}},
+        result={"report_id": 41},
+    )
+    unrelated_task = SimpleNamespace(
+        task_id="other-task",
+        tool_id="nmap",
+        input={"aptt_stage": {"stage_id": "external_reconnaissance"}},
+        result={"report_id": 42},
+    )
+    stage_finding = SimpleNamespace(last_report_id=41)
+    unrelated_finding = SimpleNamespace(last_report_id=42)
+
+    projection = project_stage_activity(
+        stage_id="initial_access",
+        operations=[],
+        plans=[unrelated_plan],
+        tasks=[stage_task, unrelated_task],
+        findings=[stage_finding, unrelated_finding],
+    )
+
+    assert projection.plans == ()
+    assert projection.tasks == (stage_task,)
+    assert projection.findings == (stage_finding,)
+
+
+def test_stage_activity_projection_uses_operation_and_report_lineage():
+    from vre.application.stage_hub import project_stage_activity
+
+    operation = {"operation_id": "network.service_inventory"}
+    matching_plan = {"operation_id": "network.service_inventory"}
+    unrelated_plan = {"operation_id": "web.vulnerability_scan"}
+    matching_task = SimpleNamespace(
+        tool_id="nmap",
+        input={"aptt_core_operation": {"operation_id": "network.service_inventory"}},
+        result={"report_id": 51},
+    )
+    unrelated_task = SimpleNamespace(
+        tool_id="nuclei",
+        input={"aptt_core_operation": {"operation_id": "web.vulnerability_scan"}},
+        result={"report_id": 52},
+    )
+    matching_finding = SimpleNamespace(last_report_id=51)
+    unrelated_finding = SimpleNamespace(last_report_id=52)
+
+    projection = project_stage_activity(
+        stage_id="external_reconnaissance",
+        operations=[operation],
+        plans=[matching_plan, unrelated_plan],
+        tasks=[matching_task, unrelated_task],
+        findings=[matching_finding, unrelated_finding],
+    )
+
+    assert projection.plans == (matching_plan,)
+    assert projection.tasks == (matching_task,)
+    assert projection.findings == (matching_finding,)
+
+
+def test_assessment_wide_stage_activity_keeps_all_engagement_records():
+    from vre.application.stage_hub import project_stage_activity
+
+    plan = {"operation_id": "network.service_inventory"}
+    task = SimpleNamespace(
+        tool_id="nmap",
+        input={"aptt_stage": {"stage_id": "external_reconnaissance"}},
+        result={"report_id": 61},
+    )
+    finding = SimpleNamespace(last_report_id=61)
+
+    for stage_id in ("engagement_setup", "reporting"):
+        projection = project_stage_activity(
+            stage_id=stage_id,
+            operations=[],
+            plans=[plan],
+            tasks=[task],
+            findings=[finding],
+        )
+        assert projection.plans == (plan,)
+        assert projection.tasks == (task,)
+        assert projection.findings == (finding,)

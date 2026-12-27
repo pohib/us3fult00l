@@ -1740,7 +1740,7 @@ def _print_stage_help(stage_id: str, topic: str | None = None) -> None:
 def _list_stage_activity_plain(stage_id: str) -> None:
     """Summarize one stage's plans and its shared Engagement activity."""
     from vre.application.context import WorkspaceContextService
-    from vre.application.stage_hub import task_matches_stage
+    from vre.application.stage_hub import project_stage_activity
     from vre.core.operations import list_stage_operations
     from vre.storage import (
         get_engagement_findings,
@@ -1760,32 +1760,18 @@ def _list_stage_activity_plain(stage_id: str) -> None:
         all_plans = list_core_operation_plans(
             str(engagement.engagement_id), limit=100
         )
-        plans = (
-            [
-                item for item in all_plans
-                if str(item.get("operation_id", "")) in operation_ids
-            ]
-            if operation_ids else all_plans
-        )
         all_tasks = list_tasks(str(engagement.engagement_id), limit=500)
-        tasks = [
-            item for item in all_tasks
-            if task_matches_stage(
-                item, stage_id=stage_id, operation_ids=operation_ids
-            )
-        ]
-        stage_report_ids = {
-            item.result.get("report_id")
-            for item in tasks
-            if isinstance(item.result, dict)
-            and isinstance(item.result.get("report_id"), int)
-            and not isinstance(item.result.get("report_id"), bool)
-        }
         all_findings = get_engagement_findings(str(engagement.engagement_id))
-        findings = (
-            [item for item in all_findings if item.last_report_id in stage_report_ids]
-            if operation_ids else all_findings
+        projection = project_stage_activity(
+            stage_id=stage_id,
+            operations=stage_operations,
+            plans=all_plans,
+            tasks=all_tasks,
+            findings=all_findings,
         )
+        plans = list(projection.plans)
+        tasks = list(projection.tasks)
+        findings = list(projection.findings)
         evidence = list_engagement_evidence_records(
             str(engagement.engagement_id), limit=None
         )
