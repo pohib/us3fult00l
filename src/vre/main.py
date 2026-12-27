@@ -798,14 +798,6 @@ def _build_parser() -> argparse.ArgumentParser:
     stages_sub = stages.add_subparsers(dest="stage_action")
     stages_list = stages_sub.add_parser("list", help="List all twelve lifecycle stages.")
     stages_list.add_argument("--json", action="store_true")
-    stages_open = stages_sub.add_parser(
-        "open", help="Open a standalone stage and prepare its internal assessment context."
-    )
-    stages_open.add_argument(
-        "stage_id",
-        help="1–12 in the Stage Hub list, or an exact canonical stage ID.",
-    )
-    stages_open.add_argument("--json", action="store_true")
     stage_id_choices = (
         "engagement_setup", "external_reconnaissance", "vulnerability_research",
         "poc_engineering", "initial_access", "internal_reconnaissance",
@@ -813,6 +805,15 @@ def _build_parser() -> argparse.ArgumentParser:
         "post_exploitation_research", "lateral_movement_pivot_research",
         "cleanup_recovery", "reporting",
     )
+    stages_open = stages_sub.add_parser(
+        "open", help="Open a standalone stage by number or canonical stage ID."
+    )
+    stages_open.add_argument(
+        "stage_id",
+        choices=(*stage_id_choices, *(str(index) for index in range(1, 13))),
+        help="1–12 in the Stage Hub list, or an exact canonical stage ID.",
+    )
+    stages_open.add_argument("--json", action="store_true")
     stages_progress = stages_sub.add_parser(
         "progress", help="Show persisted progress for all campaign stages."
     )
