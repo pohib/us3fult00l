@@ -218,3 +218,5 @@ aptt poc source import https://github.com/owner/repo/blob/commit/path.py \
   --expected-source-sha256 <sha256-from-inspection> \
   --expected-license-spdx-id MIT
 ```
+
+PoC runtime execution uses a dedicated process group on POSIX. If an operator-configured timeout expires, APTT terminates the process group and collects the final output before persisting the attempt result. Runtime source filenames are normalized to remain inside the temporary execution directory. Omitting a timeout remains supported; a supplied timeout must be finite and positive.
