@@ -1756,7 +1756,6 @@ def _list_stage_activity_plain(stage_id: str) -> None:
             print("No active assessment. Open a stage or campaign first.")
             return
         stage_operations = list_stage_operations(stage_id)
-        operation_ids = {str(item["operation_id"]) for item in stage_operations}
         all_plans = list_core_operation_plans(
             str(engagement.engagement_id), limit=100
         )
