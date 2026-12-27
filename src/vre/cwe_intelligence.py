@@ -1289,6 +1289,43 @@ def validation_guidance_for_cwe_ids(values: Sequence[str]) -> list[str]:
         guidance_by_id[item] for item in sorted(identifiers) if item in guidance_by_id
     ))
 
+def cwe_template_profiles(values: Sequence[str]) -> list[dict[str, object]]:
+    """Build a generation profile for every supplied CWE, including uncatalogued IDs.
+
+    Curated records reuse the same reviewed CWE intelligence rules as the Planner.
+    Unknown but syntactically valid CWE identifiers still receive an editable
+    generic template profile rather than being dropped from generation.
+    """
+    identifiers = sorted({
+        item for value in values
+        if (item := normalize_cwe_id(str(value))) is not None
+    })
+    rules = {rule.cwe_id: rule for rule in _RULES}
+    profiles: list[dict[str, object]] = []
+    for identifier in identifiers:
+        rule = rules.get(identifier)
+        profiles.append({
+            "cwe_id": identifier,
+            "template_id": identifier.lower().replace("-", "_"),
+            "label": rule.label if rule else f"{identifier} weakness",
+            "knowledge_base_ref": rule.kb_ref if rule else None,
+            "domain": classify_cwe_domain(identifier),
+            "catalog_status": "curated" if rule else "generic",
+            "validation_guidance": (
+                rule.guidance if rule else
+                "Use the authoritative CWE definition and supplied target evidence "
+                "to define a reproducible positive and negative test."
+            ),
+            "required_evidence": (
+                list(rule.missing) if rule else [
+                    "Attach the authoritative CWE definition and affected component.",
+                    "Record the exact product, version, platform and prerequisites.",
+                    "Define a repeatable test with positive, negative and inconclusive outcomes.",
+                ]
+            ),
+        })
+    return profiles
+
 
 @dataclass(frozen=True, slots=True)
 class CweEvidenceCorrelation:

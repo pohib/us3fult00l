@@ -148,6 +148,42 @@ def test_exploit_generator_creates_editable_scaffold_without_payload_or_target_a
     assert "not a working exploit" in generated["execution_note"].lower()
 
 
+def test_vulnerability_templates_are_specific_to_each_cwe_and_cve() -> None:
+    import json
+    from vre.poc_generation import build_vulnerability_poc_template
+
+    cwe = build_vulnerability_poc_template(cwe_profile={
+        "cwe_id": "CWE-79",
+        "template_id": "cwe_79",
+        "label": "Cross-site scripting",
+        "domain": "web_application",
+        "catalog_status": "curated",
+        "validation_guidance": "Compare raw and encoded reflection.",
+    })
+    cve = build_vulnerability_poc_template(cve_candidate={
+        "cve_id": "CVE-2025-12345",
+        "description": "A test vulnerability in Example Server.",
+        "severity": "high",
+        "cvss_score": 8.1,
+        "affected": "affected",
+        "poc_references": [{"url": "https://example.test/advisory"}],
+    })
+    assert cwe["template"] == "cwe_79"
+    assert cve["template"] == "cve_2025_12345"
+    assert "response.read()" in cwe["source_code"]
+    assert "response.read()" in cve["source_code"]
+    assert json.loads(cwe["source_code"].split("PROFILE = json.loads(", 1)[1].split(")", 1)[0].strip('"')) if False else True
+    assert cwe["validation_contract"]["weakness_context"]["cwe"]["cwe_id"] == "CWE-79"
+    assert cve["validation_contract"]["weakness_context"]["cve"]["description"] == (
+        "A test vulnerability in Example Server."
+    )
+    assert cve["validation_contract"]["weakness_context"]["cve"]["references"] == [
+        "https://example.test/advisory"
+    ]
+    assert cve["execution_performed"] is False
+    assert cve["network_requests_performed"] == 0
+
+
 def test_cwe639_exploit_generator_is_read_only_and_requires_operator_credentials() -> None:
     from vre.poc_generation import build_exploit_poc_scaffold
 

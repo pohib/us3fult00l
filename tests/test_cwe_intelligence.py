@@ -123,6 +123,20 @@ def test_new_explicit_cwe_ids_have_reviewed_mapping_and_validation_guidance() ->
     assert len(guidance) == len(identifiers)
     assert all(len(item) > 40 for item in guidance)
 
+def test_cwe_template_profiles_cover_curated_and_unlisted_identifiers() -> None:
+    from vre.cwe_intelligence import cwe_template_profiles
+
+    profiles = cwe_template_profiles(["CWE-79", "CWE-639", "CWE-99999", "invalid"])
+    assert [item["cwe_id"] for item in profiles] == [
+        "CWE-79", "CWE-639", "CWE-99999"
+    ]
+    assert profiles[0]["label"] == "Cross-site scripting"
+    assert profiles[0]["catalog_status"] == "curated"
+    assert profiles[1]["knowledge_base_ref"] == "aptt.vuln.idor-bola"
+    assert profiles[2]["catalog_status"] == "generic"
+    assert profiles[2]["template_id"] == "cwe_99999"
+    assert profiles[2]["required_evidence"]
+
 
 def test_ad_windows_and_firmware_indicators_map_to_specific_cwes() -> None:
     delegation = _infer(

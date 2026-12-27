@@ -447,6 +447,193 @@ if __name__ == "__main__":
     }
 
 
+
+def build_vulnerability_poc_template(
+    *,
+    cwe_profile: dict[str, object] | None = None,
+    cve_candidate: dict[str, object] | None = None,
+) -> dict[str, object]:
+    """Build one editable executable request template for a specific CWE or CVE.
+
+    The profile is embedded into the generated source and retained as provenance.
+    CVE candidates enrich the template with the exact advisory description,
+    severity, affected state and references supplied by APTT research.
+    """
+    if cwe_profile is None and cve_candidate is None:
+        raise ValueError("A CWE profile or CVE candidate is required.")
+    cwe = dict(cwe_profile or {})
+    cve = dict(cve_candidate or {})
+    cwe_id = str(cwe.get("cwe_id") or "")
+    cve_id = str(cve.get("cve_id") or "")
+    if cwe_id and re.fullmatch(r"CWE-\\d+", cwe_id) is None:
+        raise ValueError("CWE template profile has an invalid identifier.")
+    if cve_id and re.fullmatch(r"CVE-\\d{4}-\\d{4,}", cve_id) is None:
+        raise ValueError("CVE candidate has an invalid identifier.")
+    template_id = (
+        str(cwe.get("template_id")) if cwe_id
+        else cve_id.lower().replace("-", "_")
+    )
+    profile = {
+        "template_id": template_id,
+        "cwe": cwe,
+        "cve": {
+            "cve_id": cve_id or None,
+            "description": str(cve.get("description") or ""),
+            "severity": cve.get("severity"),
+            "cvss_score": cve.get("cvss_score"),
+            "cvss_vector": cve.get("cvss_vector"),
+            "affected": cve.get("affected", "unknown"),
+            "references": [
+                str(item.get("url") or item.get("source_url") or item)
+                for item in cve.get("poc_references", [])
+                if item
+            ] if isinstance(cve.get("poc_references"), list) else [],
+        } if cve_id else None,
+    }
+    encoded_profile = json.dumps(profile, ensure_ascii=False, sort_keys=True)
+    source = '''"""Editable APTT CWE/CVE-context PoC request template.
+
+The profile below is generated from the selected CWE/CVE research context.
+Edit the request, assertions and cleanup for the actual target and reproduction.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+
+PROFILE = json.loads(__PROFILE__)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="CWE/CVE-context PoC template")
+    parser.add_argument("--url", required=True)
+    parser.add_argument("--method", default="GET")
+    parser.add_argument("--header", action="append", default=[])
+    parser.add_argument("--body")
+    parser.add_argument("--expect-status", type=int, action="append", default=[])
+    parser.add_argument("--expect-marker")
+    parser.add_argument("--timeout", type=float, default=10)
+    args = parser.parse_args()
+    parsed = urlsplit(args.url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        parser.error("--url must be an HTTP(S) URL with a hostname")
+    if args.timeout <= 0:
+        parser.error("--timeout must be positive")
+    headers = {}
+    for value in args.header:
+        name, separator, content = value.partition(":")
+        if not separator or not name.strip():
+            parser.error("--header must use 'Name: value' syntax")
+        headers[name.strip()] = content.strip()
+    request = Request(
+        args.url,
+        data=args.body.encode("utf-8") if args.body is not None else None,
+        headers=headers,
+        method=args.method.upper(),
+    )
+    try:
+        try:
+            with urlopen(request, timeout=args.timeout) as response:
+                status = int(response.status)
+                response_headers = dict(response.headers.items())
+                response_body = response.read()
+        except HTTPError as exc:
+            status = int(exc.code)
+            response_headers = dict(exc.headers.items()) if exc.headers else {}
+            response_body = exc.read()
+            exc.close()
+    except (URLError, TimeoutError, OSError) as exc:
+        print(json.dumps({
+            "template": PROFILE["template_id"],
+            "outcome": "inconclusive",
+            "error": type(exc).__name__,
+        }))
+        return 2
+    checks = {
+        "expected_status": (
+            status in args.expect_status if args.expect_status else None
+        ),
+        "expected_marker": (
+            args.expect_marker.encode("utf-8") in response_body
+            if args.expect_marker is not None else None
+        ),
+    }
+    evaluated = [value for value in checks.values() if value is not None]
+    outcome = (
+        "matched" if evaluated and all(evaluated)
+        else "not_matched" if evaluated
+        else "response_observed"
+    )
+    print(json.dumps({
+        "template": PROFILE["template_id"],
+        "profile": PROFILE,
+        "outcome": outcome,
+        "request_method": args.method.upper(),
+        "http_status": status,
+        "response_headers": response_headers,
+        "response_body_bytes": len(response_body),
+        "response_body_sha256": hashlib.sha256(response_body).hexdigest(),
+        "response_body_excerpt": response_body[:4096].decode("utf-8", errors="replace"),
+        "checks": checks,
+    }, ensure_ascii=False))
+    return 0 if outcome != "not_matched" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+'''
+    source = source.replace("__PROFILE", json.dumps(encoded_profile, ensure_ascii=False))
+    objective = (
+        str(cwe.get("validation_guidance") or cwe.get("label") or cwe_id)
+        if cwe_id else str(cve.get("description") or cve_id)
+    )
+    return {
+        "source_code": source,
+        "generator": "aptt-vulnerability-template",
+        "generator_version": "1.0.0",
+        "template": template_id,
+        "parameters": {
+            "cwe_id": cwe_id or None,
+            "cve_id": cve_id or None,
+        },
+        "validation_contract": {
+            "kind": "diagnostic",
+            "objective": objective,
+            "weakness_context": profile,
+            "success_criteria": [
+                "The configured positive and negative request assertions are reproducible.",
+                "Observed response evidence is retained with the exact PoC revision.",
+            ],
+            "failure_criteria": [
+                "The expected response assertions do not match or the request is inconclusive."
+            ],
+            "max_impact": "operator_configured",
+            "cleanup": "Describe and implement cleanup for any state-changing request before use.",
+        },
+        "usage_guide": {
+            "language": "python",
+            "prerequisites": [
+                "Python 3.11 or newer.",
+                "An operator-selected target and reproduction request.",
+                "Edit the generated request and assertions for the actual CWE/CVE behavior.",
+            ],
+            "invocation": "python generated_poc.py --url https://target.example/path",
+            "expected_output": "JSON with response metadata, digest, excerpt and assertion results.",
+            "cleanup": "Define cleanup in the editable source when the test changes target state.",
+        },
+        "execution_note": (
+            "The generated template is editable and can be executed as a PoC revision. "
+            "Generation itself performs no target requests."
+        ),
+        "execution_performed": False,
+        "network_requests_performed": 0,
+    }
+
+
 def build_exploit_poc_scaffold(
     *,
     cve_ids: list[str] | None = None,
