@@ -1,10 +1,10 @@
 # APTT current-state audit
 
-**Audit date:** 2026-12-26  
+**Audit date:** 2026-12-27  
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
-**Source audit base:** `05b7c0653a7f22a2c3ea0fae83f49a9766f677dc`  
-**CI:** run [51836269398](https://github.com/pohib/us3fult00l/actions/runs/51836269398) is the verification run for source base `c8984f72c74080864c27cba2e188d75ad2a5e8f3`; its full quality, PostgreSQL, installer and fuzz jobs are being checked. The previous fully successful baseline remains run [51831776776](https://github.com/pohib/us3fult00l/actions/runs/51831776776) for `fa8965087619fd45ec136ab050de385077e89bd4`. GUI build jobs remain intentionally skipped.
+**Audited code base:** `564e93e0da70e6b2de2a48923b958bff665f5367`  
+**CI:** PostgreSQL schema, Ruff, Windows installer and fuzz-smoke have passed on the recent runs. The full quality test job for the audited base is still being verified; no full-suite success is claimed here.
 
 The roadmap remains authoritative for milestone scope, acceptance criteria and delivery order. This document reports implementation evidence and must not redefine milestone gates.
 
@@ -248,3 +248,30 @@ Generated and imported diagnostic/exploit source can be edited in the TUI, the c
 - Static validation findings remain advisory and do not gate execution. The `written` PoC type can create an execution attempt; the operator may supply a runtime suitable for its source language.
 - Remaining gaps: Worker-mediated execution and sandboxing; structured artifact export for large stdout/stderr; explicit output redaction before Evidence persistence; richer exploit generation from arbitrary Finding context; final end-to-end verification across every interface.
 - CI verification for this source base is pending; this entry records implementation state, not a successful CI claim.
+
+## 2026-12-27 audit delta — PoC templates and Workbench
+
+The source-level audit and implementation now cover the following additional path:
+
+- A reusable CWE template profile is derived from the same curated rules as CWE Intelligence and the Planner: identifier, label, knowledge-base reference, domain, validation guidance and required evidence.
+- Every syntactically valid CWE identifier on a Finding receives its own template profile. Identifiers not present in the curated rules receive an explicit generic profile instead of being silently dropped.
+- Every CVE identifier on a Finding receives its own template. Linked report candidates enrich it with description, severity, CVSS score/vector, affected state and public PoC references; an unresolved CVE still gets a distinct template carrying its identifier.
+- The generator emits an editable Python request/reproduction harness with configurable URL, method, headers, body, expected statuses, response marker and timeout. It embeds the exact CWE/CVE profile, reads the response body and stores response metadata, digest and excerpt when run.
+- Shared PoC Engine persistence creates a distinct editable revision for each identifier, with Finding/report/Evidence provenance, usage guide and static validation. CVE and CWE tracks remain independent.
+- CLI command `poc generate-templates-from-finding`, CLI Shell stage guidance, API route `POST /v1/engagements/{engagement_id}/findings/{finding_id}/pocs/generate-templates`, and the TUI PoC Workbench expose the same workflow. The TUI loads the first generated revision into the editor and retains the complete generated-template list and validation results in the workbench metadata panel; remaining revisions are selectable from the PoC table.
+- The README now has a standalone PoC template generation subsection with the CLI and API entry points.
+
+The generated request harness is an executable, editable starting point, not a claim that an arbitrary CVE exploit has been reconstructed from an identifier. Curated CWE guidance is reused; unknown CWE identifiers still receive a profile, but domain-specific proof logic for every possible CWE and CVE remains future work. Public PoC source discovery/import continues to be a separate reviewed workflow.
+
+### CI findings carried forward
+
+The completed run for `e1c6f037` had 1,972 passing tests and seven failures: five Shell workbench fixtures exposed an optional `engagement_id` attribute assumption, and two generator tests expected the authorization proof to inspect its response body. The Shell filter now uses a safe optional-field lookup; the generated proof reads the response body and reports its digest/excerpt. Ruff and the PostgreSQL schema job passed on subsequent snapshots. The latest full quality run must still be confirmed before treating this delta as fully verified.
+
+### Remaining product-wide gaps confirmed in this audit
+
+- Only five Worker-backed adapters are executable (Nmap, Subfinder, HTTPX, dnsx and Nuclei); catalog entries for other tools do not constitute integrations.
+- Full vulnerability-specific exploit mechanics for all CWE/CVE classes, broad target/version applicability ranking, dependency/runtime validation, multi-forge source discovery and Worker-mediated/sandboxed PoC execution remain incomplete.
+- Post-access stages (sessions, privilege escalation, persistence, post-exploitation, lateral movement and cleanup execution) remain foundations/research workflows rather than complete operational lifecycles.
+- GUI remains intentionally deferred; no GUI readiness is credited.
+- The 12-stage Stage Hub provides entry and navigation but does not make every stage's operational workflow complete.
+
