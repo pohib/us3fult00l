@@ -1289,6 +1289,7 @@ def validation_guidance_for_cwe_ids(values: Sequence[str]) -> list[str]:
         guidance_by_id[item] for item in sorted(identifiers) if item in guidance_by_id
     ))
 
+
 def cwe_template_profiles(values: Sequence[str]) -> list[dict[str, object]]:
     """Build a generation profile for every supplied CWE, including uncatalogued IDs.
 

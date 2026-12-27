@@ -465,9 +465,9 @@ def build_vulnerability_poc_template(
     cve = dict(cve_candidate or {})
     cwe_id = str(cwe.get("cwe_id") or "")
     cve_id = str(cve.get("cve_id") or "")
-    if cwe_id and re.fullmatch(r"CWE-\\d+", cwe_id) is None:
+    if cwe_id and re.fullmatch(r"CWE-\d+", cwe_id) is None:
         raise ValueError("CWE template profile has an invalid identifier.")
-    if cve_id and re.fullmatch(r"CVE-\\d{4}-\\d{4,}", cve_id) is None:
+    if cve_id and re.fullmatch(r"CVE-\d{4}-\d{4,}", cve_id) is None:
         raise ValueError("CVE candidate has an invalid identifier.")
     template_id = (
         str(cwe.get("template_id")) if cwe_id
@@ -586,7 +586,7 @@ def main() -> int:
 if __name__ == "__main__":
     raise SystemExit(main())
 '''
-    source = source.replace("__PROFILE", json.dumps(encoded_profile, ensure_ascii=False))
+    source = source.replace("__PROFILE__", json.dumps(encoded_profile, ensure_ascii=False))
     objective = (
         str(cwe.get("validation_guidance") or cwe.get("label") or cwe_id)
         if cwe_id else str(cve.get("description") or cve_id)

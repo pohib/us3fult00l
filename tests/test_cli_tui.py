@@ -7058,7 +7058,9 @@ def test_tui_assesses_source_applicability_without_claiming_confirmation(tmp_pat
 
     asyncio.run(scenario())
 
-def test_tui_generates_cwe_and_cve_templates_into_editable_poc_workbench(tmp_path, monkeypatch) -> None:
+def test_tui_generates_cwe_and_cve_templates_into_editable_poc_workbench(
+    tmp_path, monkeypatch
+) -> None:
     from types import SimpleNamespace
 
     engagement = SimpleNamespace(
