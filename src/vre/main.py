@@ -803,13 +803,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     stages_open.add_argument(
         "stage_id",
-        choices=(
-            "engagement_setup", "external_reconnaissance", "vulnerability_research",
-            "poc_engineering", "initial_access", "internal_reconnaissance",
-            "privilege_escalation_research", "persistence_research",
-            "post_exploitation_research", "lateral_movement_pivot_research",
-            "cleanup_recovery", "reporting",
-        ),
+        help="1–12 in the Stage Hub list, or an exact canonical stage ID.",
     )
     stages_open.add_argument("--json", action="store_true")
     stage_id_choices = (
@@ -3807,6 +3801,20 @@ def run(argv: Sequence[str] | None = None) -> None:
             return
         if args.stage_action == "open":
             try:
+                stage_selector = str(args.stage_id).strip()
+                if stage_selector.isdecimal():
+                    stage_index = int(stage_selector)
+                    stage_ids = tuple(stage_titles)
+                    if not 1 <= stage_index <= len(stage_ids):
+                        raise ValueError(
+                            f"Unknown stage number {stage_selector}; choose 1–{len(stage_ids)}."
+                        )
+                    args.stage_id = stage_ids[stage_index - 1]
+                if args.stage_id not in stage_titles:
+                    raise ValueError(
+                        f"Unknown stage '{args.stage_id}'. "
+                        "Use 'aptt stages list' to see valid stages."
+                    )
                 context_service = WorkspaceContextService()
                 current = context_service.restore()
                 prepared = prepare_standalone_assessment_context(
