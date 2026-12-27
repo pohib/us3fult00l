@@ -541,3 +541,38 @@ def test_authorization_harness_rejects_expectations_for_unknown_principals(tmp_p
 
     assert result.returncode == 2
     assert "unknown principals: missing-user" in result.stderr
+
+
+def test_authorization_harness_rejects_duplicate_principal_labels(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    from vre.poc_generation import build_exploit_poc_scaffold
+
+    generated = build_exploit_poc_scaffold(cwe_ids=["CWE-639"])
+    source_path = tmp_path / "authorization_poc.py"
+    source_path.write_text(generated["source_code"], encoding="utf-8")
+    environment = os.environ | {
+        "APTT_OWNER_ONE": "owner-one",
+        "APTT_OWNER_TWO": "owner-two",
+    }
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(source_path),
+            "--url",
+            "http://127.0.0.1:1/objects/1",
+            "--principal",
+            "owner=APTT_OWNER_ONE",
+            "--principal",
+            "owner=APTT_OWNER_TWO",
+        ],
+        capture_output=True,
+        text=True,
+        env=environment,
+        check=False,
+    )
+
+    assert result.returncode == 2
+    assert "--principal labels must be unique" in result.stderr
