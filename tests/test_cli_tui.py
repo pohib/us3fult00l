@@ -3548,7 +3548,8 @@ def test_explicit_cli_command_families_have_tui_coverage() -> None:
         "tools": {"list", "status", "options", "configure", "preview", "presets"},
         "poc": {
             "create", "generate-diagnostic", "generate-from-finding",
-            "generate-exploit-from-finding", "list", "show", "context", "revise",
+            "generate-exploit-from-finding", "generate-templates-from-finding",
+            "list", "show", "context", "revise",
             "edit", "source", "validate", "start", "run", "result",
         },
         "context": {"show", "use", "clear"},
@@ -6323,6 +6324,9 @@ def test_tui_runs_selected_poc_revision_and_displays_process_output(
             assert attempts[0]["risk_acknowledged"] is True
             assert results[0][0] == "attempt-tui-run"
             assert results[0][1]["outcome"] == "succeeded"
+            output = str(app.query_one("#poc-execution-output", Static).render())
+            assert "Exit code: 0" in output
+            assert "ran" in output
             monkeypatch.setattr(
                 "vre.poc_runtime.execute_poc_source",
                 lambda **_kwargs: {
@@ -6339,8 +6343,8 @@ def test_tui_runs_selected_poc_revision_and_displays_process_output(
             assert results[1][1]["outcome"] == "inconclusive"
             assert "stdout:" not in results[1][1]["summary"].lower()
             output = str(app.query_one("#poc-execution-output", Static).render())
-            assert "Exit code: 0" in output
-            assert "ran" in output
+            assert "missing-runtime" in output
+            assert "runtime executable not found" in output
             app._select_poc_execution_attempt("attempt-tui-run")
             restored_output = str(
                 app.query_one("#poc-execution-output", Static).render()
@@ -6941,6 +6945,12 @@ def test_tui_generates_diagnostics_from_selected_finding(tmp_path, monkeypatch) 
         context_service=context,
         preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
         poc_loader=lambda: [],
+        finding_loader=lambda _engagement_id: [
+            SimpleNamespace(
+                finding_id="finding-1",
+                finding=SimpleNamespace(title="Test Finding"),
+            )
+        ],
     )
     generated = {
         "template": "http_security_headers",
@@ -6993,6 +7003,12 @@ def test_tui_exploit_generation_displays_static_validation_and_editable_source(
         context_service=context,
         preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
         poc_loader=lambda: [],
+        finding_loader=lambda _engagement_id: [
+            SimpleNamespace(
+                finding_id="finding-1",
+                finding=SimpleNamespace(title="Test Finding"),
+            )
+        ],
     )
     generated = {
         "poc": {
@@ -7089,6 +7105,12 @@ def test_tui_generates_cwe_and_cve_templates_into_editable_poc_workbench(
         context_service=context,
         preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
         poc_loader=lambda: [],
+        finding_loader=lambda _engagement_id: [
+            SimpleNamespace(
+                finding_id="finding-1",
+                finding=SimpleNamespace(title="Test Finding"),
+            )
+        ],
     )
     generated = {
         "generated_count": 2,

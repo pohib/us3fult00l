@@ -1297,10 +1297,13 @@ def cwe_template_profiles(values: Sequence[str]) -> list[dict[str, object]]:
     Unknown but syntactically valid CWE identifiers still receive an editable
     generic template profile rather than being dropped from generation.
     """
-    identifiers = sorted({
-        item for value in values
-        if (item := normalize_cwe_id(str(value))) is not None
-    })
+    identifiers = sorted(
+        {
+            item for value in values
+            if (item := normalize_cwe_id(str(value))) is not None
+        },
+        key=lambda item: int(item.split("-", 1)[1]),
+    )
     rules = {rule.cwe_id: rule for rule in _RULES}
     profiles: list[dict[str, object]] = []
     for identifier in identifiers:

@@ -1910,14 +1910,14 @@ def test_help_output_preserves_multiword_commands_and_aligns_columns():
     from vre.cli.shell import _format_help_output
 
     rendered = _format_help_output(
-        "APTT CLI SHELL\\n"
+        "APTT CLI SHELL\n"
         "  poc generate-templates-from-finding  Generate templates for a Finding.\\n"
         "  stage open                            Open a lifecycle stage.\\n"
         "  help                                  Show help.\\n"
     )
-    plain = re.sub(r"\\x1b\\[[0-9;]*m", "", rendered)
-    assert "\\x1b[38;5;114mpoc generate-templates-from-finding\\x1b[0m" in rendered
-    assert "\\x1b[38;5;114mstage open\\x1b[0m" in rendered
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", rendered)
+    assert "\x1b[38;5;114mpoc generate-templates-from-finding\x1b[0m" in rendered
+    assert "\x1b[38;5;114mstage open\x1b[0m" in rendered
     assert "\\x1b[38;5;223mGenerate templates for a Finding." in rendered
     descriptions = [
         line.index(description)
@@ -1940,10 +1940,10 @@ def test_stage_help_colors_complete_multiword_commands_and_aligns_columns():
     with redirect_stdout(output):
         _print_stage_help_plain("poc_engineering")
     rendered = _format_help_output(output.getvalue())
-    plain = re.sub(r"\\x1b\\[[0-9;]*m", "", rendered)
+    plain = re.sub(r"\x1b\[[0-9;]*m", "", rendered)
 
-    assert "\\x1b[38;5;114mpoc generate-templates\\x1b[0m" in rendered
-    assert "\\x1b[38;5;114moperations configure\\x1b[0m" in rendered
+    assert "\x1b[38;5;114mpoc generate-templates\x1b[0m" in rendered
+    assert "\x1b[38;5;114moperations configure\x1b[0m" in rendered
     assert "\\x1b[38;5;223mSelect a Finding by number" in rendered
     description_columns = [
         line.index(description)
@@ -3528,7 +3528,7 @@ def test_shell_root_help_uses_stage_open_instead_of_removed_use_command(
 
     output = capsys.readouterr().out
     plain_output = re.sub(r"\x1b\[[0-9;]*m", "", output)
-    assert "stage open <stage_id>" in plain_output
+    assert "stage open <number|stage_id>" in plain_output
     assert "use [stage_id" not in plain_output
     assert "config          Configure local language" in plain_output
 

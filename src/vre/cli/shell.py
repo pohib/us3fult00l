@@ -5112,7 +5112,7 @@ def run_shell(
             if stage_arguments[:1] == ["open"]:
                 if len(stage_arguments) == 1:
                     run_shell_action(dispatch, ["stages", "list"])
-                elif len(stage_arguments) == 2:
+                elif len(stage_arguments) >= 2:
                     stage_id = _resolve_stage_selector(stage_arguments[1])
                     if stage_id is None:
                         print(
@@ -5406,10 +5406,10 @@ def run_shell(
                 continue
             if help_arguments[:2] == ["poc", "generate-templates"]:
                 _print_help_output(
-                    "APTT CLI SHELL // poc generate-templates\\n"
+                    "APTT CLI SHELL // poc generate-templates\n"
                     "Select a Finding by its displayed number in the active Engagement, "
-                    "then generate one editable PoC revision for every declared CWE and CVE.\\n"
-                    "Usage: poc generate-templates\\n"
+                    "then generate one editable PoC revision for every declared CWE and CVE.\n"
+                    "Usage: poc generate-templates\n"
                 )
                 continue
             if active_stage_id is not None and len(help_arguments) >= 2:
