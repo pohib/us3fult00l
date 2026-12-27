@@ -5780,9 +5780,9 @@ class OperatorWorkspaceApp(App[None]):
             )
             return False
 
-        self.active_project = selected_context.project
-        self.active_engagement = selected_context.engagement
-        self.selected_engagement_id = str(selected_context.engagement.engagement_id)
+        self.active_project = selected_context.project or prepared.project
+        self.active_engagement = selected_context.engagement or prepared.engagement
+        self.selected_engagement_id = str(self.active_engagement.engagement_id)
         self.selected_assessment_stage_id = str(stage["stage_id"])
         self._update_context_label()
         self._refresh_dashboard()
