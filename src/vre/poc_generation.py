@@ -827,6 +827,9 @@ def main() -> int:
         principals.append((label.strip(), token))
     if not principals:
         principals = [("anonymous", None)]
+    principal_labels = [label for label, _token in principals]
+    if len(principal_labels) != len(set(principal_labels)):
+        parser.error("--principal labels must be unique")
 
     expected_status_by_principal = {}
     for value in args.expect_status_for:
