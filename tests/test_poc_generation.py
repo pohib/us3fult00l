@@ -250,14 +250,15 @@ def test_exploit_generator_embeds_full_finding_context_in_editable_source() -> N
             "evidence_refs": ["report:17", "artifact:request-1"],
             "missing_context": ["Confirm exact product version."],
             "generation_guidance": {
-                "required_evidence_review": ["Identify owner and alternate principals."]
+                "required_evidence_review": ["Identify owner and alternate principals."],
+                "finding_bound": True
             },
         },
     )
     source = generated["source_code"]
     ast.parse(source)
     encoded_profile = source.split("PROFILE = ", 1)[1].split("\n\n\ndef main", 1)[0]
-    profile = json.loads(encoded_profile)
+    profile = json.loads(ast.literal_eval(encoded_profile))
     finding = profile["finding_context"]["finding"]
 
     assert finding["finding_id"] == "finding-639"
@@ -272,38 +273,148 @@ def test_exploit_generator_embeds_full_finding_context_in_editable_source() -> N
     ]
 
 
-def test_cwe639_gets_editable_general_exploit_harness_without_method_restrictions() -> None:
+def test_cwe639_gets_editable_multi_principal_authorization_harness() -> None:
     from vre.poc_generation import build_exploit_poc_scaffold
 
     generated = build_exploit_poc_scaffold(cwe_ids=["CWE-639"])
     source = generated["source_code"]
     ast.parse(source)
-    assert generated["template"] == "http_request_exploit"
+    assert generated["template"] == "http_authorization_matrix"
     assert generated["validation_contract"]["weakness_context"]["cwe_ids"] == ["CWE-639"]
-    assert '"--method", default="GET"' in source
-    assert "POST, PUT, PATCH, DELETE" in source
+    assert "--principal" in source
+    assert "--object-id" in source
+    assert "--method" in source
+    assert "Any HTTP method" in source
     assert "--body-file" in source
-    assert "response.read()" in source
-    assert "--authorization-env" in source
+    assert "response_equal_to_baseline" in source
+    assert "differential_observed" in source
     assert generated["validation_contract"]["max_impact"] == "operator_configured"
     assert generated["execution_performed"] is False
     assert generated["network_requests_performed"] == 0
 
 
-def test_cwe863_gets_editable_general_exploit_harness_without_method_restrictions() -> None:
+def test_cwe863_gets_editable_multi_principal_authorization_harness() -> None:
     from vre.poc_generation import build_exploit_poc_scaffold
 
     generated = build_exploit_poc_scaffold(cwe_ids=["CWE-863"])
     ast.parse(generated["source_code"])
-    assert generated["template"] == "http_request_exploit"
-    assert generated["validation_contract"]["weakness_context"]["cwe_ids"] == [
-        "CWE-863"
-    ]
-    assert '"--method", default="GET"' in generated["source_code"]
+    assert generated["template"] == "http_authorization_matrix"
+    assert generated["validation_contract"]["weakness_context"]["cwe_ids"] == ["CWE-863"]
+    assert "--principal" in generated["source_code"]
+    assert "--method" in generated["source_code"]
     assert "--body" in generated["source_code"]
     assert "--header" in generated["source_code"]
     assert generated["execution_performed"] is False
     assert generated["network_requests_performed"] == 0
+
+
+def test_authorization_matrix_harness_runs_arbitrary_method_for_multiple_principals(
+    tmp_path,
+) -> None:
+    import json
+    import os
+    import subprocess
+    import sys
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from vre.poc_generation import build_exploit_poc_scaffold
+
+    generated = build_exploit_poc_scaffold(cwe_ids=["CWE-639"])
+    source_path = tmp_path / "authorization_poc.py"
+    source_path.write_text(generated["source_code"], encoding="utf-8")
+    body_path = tmp_path / "request.json"
+    body_path.write_text(
+        '{"object":"{object_id}","actor":"{principal}"}', encoding="utf-8"
+    )
+    observed = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_PATCH(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            body = self.rfile.read(length)
+            principal = self.headers.get("Authorization", "")
+            observed.append({
+                "method": self.command,
+                "path": self.path,
+                "principal": principal,
+                "header_label": self.headers.get("X-Principal", ""),
+                "body": body.decode("utf-8"),
+            })
+            response = json.dumps({
+                "principal": principal,
+                "path": self.path,
+                "body": body.decode("utf-8"),
+            }).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(response)))
+            self.end_headers()
+            self.wfile.write(response)
+
+        def log_message(self, *_args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(source_path),
+                "--url",
+                f"http://127.0.0.1:{server.server_port}/objects/{{object_id}}",
+                "--method",
+                "PATCH",
+                "--header",
+                "X-Principal: {principal}",
+                "--principal",
+                "owner=APTT_OWNER_TOKEN",
+                "--principal",
+                "other=APTT_OTHER_TOKEN",
+                "--object-id",
+                "record-7",
+                "--body-file",
+                str(body_path),
+                "--expect-status",
+                "200",
+                "--expect-marker",
+                "record-7",
+                "--timeout",
+                "3",
+            ],
+            env={
+                **os.environ,
+                "APTT_OWNER_TOKEN": "owner-token",
+                "APTT_OTHER_TOKEN": "other-token",
+            },
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    finally:
+        server.shutdown()
+        thread.join(timeout=3)
+        server.server_close()
+
+    assert result.returncode == 0, result.stderr + result.stdout
+    payload = json.loads(result.stdout)
+    assert payload["template"] == "http_authorization_matrix"
+    assert payload["outcome"] == "checks_matched"
+    assert payload["comparison"]["differential_observed"] is True
+    assert [item["principal"] for item in payload["principal_results"]] == [
+        "owner", "other"
+    ]
+    assert len(observed) == 2
+    assert {item["method"] for item in observed} == {"PATCH"}
+    assert {item["principal"] for item in observed} == {
+        "owner-token", "other-token"
+    }
+    assert {item["header_label"] for item in observed} == {"owner", "other"}
+    assert all("/objects/record-7" in item["path"] for item in observed)
+    assert all("record-7" in item["body"] for item in observed)
 
 
 def test_vulnerability_template_exposes_identifier_specific_plan_without_network_access():

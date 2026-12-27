@@ -723,6 +723,209 @@ if __name__ == "__main__":
     }
 
 
+def _build_authorization_matrix_source() -> str:
+    """Return a flexible multi-principal HTTP authorization proof harness."""
+    return '''"""Editable APTT authorization-matrix PoC generated from Finding context.
+
+Configure the target request and principals for the actual authorization rule.
+Any HTTP method, custom headers, authentication values and request bodies are
+supported. Response differences are observations, not an automatic verdict.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+
+
+PROFILE = json.loads(__PROFILE__)
+
+
+def _expand(value: str, object_id: str, principal: str) -> str:
+    return value.replace("{object_id}", object_id).replace("{principal}", principal)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="APTT multi-principal authorization PoC")
+    parser.add_argument("--show-plan", action="store_true")
+    parser.add_argument("--url", help="Target URL with optional {object_id}/{principal} placeholders")
+    parser.add_argument("--method", default="GET", help="Any HTTP method supported by the target")
+    parser.add_argument("--header", action="append", default=[], help="Request header Name: value; repeatable")
+    parser.add_argument("--principal", action="append", default=[], help="Principal label=ENV_VAR; repeatable")
+    parser.add_argument("--authorization-header", default="Authorization")
+    parser.add_argument("--object-id", default="")
+    parser.add_argument("--body", default=None)
+    parser.add_argument("--body-file", default=None)
+    parser.add_argument("--expect-status", action="append", type=int, default=[])
+    parser.add_argument("--expect-marker", action="append", default=[])
+    parser.add_argument("--timeout", type=float, default=None)
+    args = parser.parse_args()
+
+    if args.show_plan:
+        print(json.dumps({
+            "profile": PROFILE,
+            "request": {
+                "method": args.method.upper(),
+                "url": args.url,
+                "header_names": [item.partition(":")[0].strip() for item in args.header],
+                "principal_labels": [item.partition("=")[0].strip() for item in args.principal],
+                "object_id_supplied": bool(args.object_id),
+                "body_supplied": args.body is not None or bool(args.body_file),
+                "expected_statuses": args.expect_status,
+                "expected_markers": args.expect_marker,
+                "timeout_seconds": args.timeout,
+            },
+        }, ensure_ascii=False, indent=2))
+        return 0
+
+    if not args.url:
+        parser.error("--url is required unless --show-plan is selected")
+    parsed = urlsplit(args.url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        parser.error("--url must be an HTTP(S) URL with a hostname")
+    if args.timeout is not None and args.timeout <= 0:
+        parser.error("--timeout must be positive")
+    if args.body is not None and args.body_file is not None:
+        parser.error("--body and --body-file cannot be supplied together")
+    if not args.authorization_header.strip():
+        parser.error("--authorization-header cannot be empty")
+
+    header_templates = []
+    for value in args.header:
+        name, separator, content = value.partition(":")
+        if not separator or not name.strip():
+            parser.error("--header must use 'Name: value' syntax")
+        header_templates.append((name.strip(), content.strip()))
+
+    principals = []
+    for value in args.principal:
+        label, separator, environment_name = value.partition("=")
+        if not separator or not label.strip() or not environment_name.strip():
+            parser.error("--principal must use 'label=ENV_VAR' syntax")
+        token = os.environ.get(environment_name.strip())
+        if token is None:
+            parser.error("Environment variable for principal " + label.strip() + " is not set")
+        principals.append((label.strip(), token))
+    if not principals:
+        principals = [("anonymous", None)]
+
+    if args.body is not None:
+        body_template = args.body.encode("utf-8")
+    elif args.body_file:
+        body_template = Path(args.body_file).read_bytes()
+    else:
+        body_template = None
+
+    baseline_status = None
+    baseline_digest = None
+    baseline_principal = None
+    differential_observed = False
+    request_errors = False
+    all_checks_passed = True
+    principal_results = []
+
+    for label, token in principals:
+        request_url = _expand(args.url, args.object_id, label)
+        request_headers = {
+            _expand(name, args.object_id, label): _expand(value, args.object_id, label)
+            for name, value in header_templates
+        }
+        if token is not None:
+            request_headers[args.authorization_header] = token
+        request_body = body_template
+        if request_body is not None:
+            request_body = request_body.replace(
+                b"{object_id}", args.object_id.encode("utf-8")
+            ).replace(b"{principal}", label.encode("utf-8"))
+
+        request = Request(
+            request_url, data=request_body, headers=request_headers,
+            method=args.method.upper(),
+        )
+        try:
+            try:
+                with urlopen(request, timeout=args.timeout) as response:
+                    status = int(response.status)
+                    response_headers = dict(response.headers.items())
+                    response_body = response.read()
+            except HTTPError as exc:
+                status = int(exc.code)
+                response_headers = dict(exc.headers.items()) if exc.headers else {}
+                response_body = exc.read()
+                exc.close()
+        except (URLError, TimeoutError, OSError) as exc:
+            request_errors = True
+            all_checks_passed = False
+            principal_results.append({
+                "principal": label, "outcome": "request_error",
+                "error": type(exc).__name__,
+            })
+            continue
+
+        digest = hashlib.sha256(response_body).hexdigest()
+        status_check = status in args.expect_status if args.expect_status else None
+        marker_checks = {
+            marker: marker.encode("utf-8") in response_body
+            for marker in args.expect_marker
+        }
+        evaluated = ([status_check] if status_check is not None else []) + list(marker_checks.values())
+        checks_passed = all(evaluated) if evaluated else True
+        all_checks_passed = all_checks_passed and checks_passed
+
+        if baseline_status is None:
+            baseline_status, baseline_digest, baseline_principal = status, digest, label
+            equal_to_baseline = None
+        else:
+            equal_to_baseline = status == baseline_status and digest == baseline_digest
+            if not equal_to_baseline:
+                differential_observed = True
+
+        principal_results.append({
+            "principal": label,
+            "outcome": "checks_matched" if checks_passed else "checks_not_matched",
+            "request_method": args.method.upper(),
+            "request_url": request_url,
+            "request_header_names": sorted(request_headers),
+            "request_body_bytes": len(request_body or b""),
+            "request_body_sha256": hashlib.sha256(request_body).hexdigest() if request_body is not None else None,
+            "http_status": status,
+            "response_headers": response_headers,
+            "response_body_bytes": len(response_body),
+            "response_body_sha256": digest,
+            "response_body_excerpt": response_body[:4096].decode("utf-8", errors="replace"),
+            "checks": {"expected_status": status_check, "expected_markers": marker_checks},
+            "checks_passed": checks_passed,
+            "response_equal_to_baseline": equal_to_baseline,
+        })
+
+    outcome = "inconclusive" if request_errors else "checks_matched" if all_checks_passed else "checks_not_matched"
+    print(json.dumps({
+        "template": PROFILE["template"],
+        "profile": PROFILE,
+        "outcome": outcome,
+        "comparison": {
+            "baseline_principal": baseline_principal,
+            "differential_observed": differential_observed,
+            "interpretation": (
+                "Compare each response with the application's documented authorization policy. "
+                "A difference or match is an observation, not an automatic vulnerability verdict."
+            ),
+        },
+        "principal_results": principal_results,
+    }, ensure_ascii=False))
+    return 2 if request_errors else 0 if all_checks_passed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+'''
+
+
 def build_exploit_poc_scaffold(
     *,
     cve_ids: list[str] | None = None,
@@ -741,18 +944,29 @@ def build_exploit_poc_scaffold(
     if any(re.fullmatch(r"CWE-\d+", item) is None for item in normalized_cwes):
         raise ValueError("Exploit scaffold CWE identifiers must use CWE-N format.")
 
+    authorization_cwes = {
+        "CWE-284", "CWE-285", "CWE-639", "CWE-862", "CWE-863"
+    }
+    authorization_template = bool(authorization_cwes.intersection(normalized_cwes))
+    template_id = (
+        "http_authorization_matrix" if authorization_template else "http_request_exploit"
+    )
     profile = {
         "cve_ids": normalized_cves,
         "cwe_ids": normalized_cwes,
         "finding_context": dict(finding_context or {}),
-        "template": "http_request_exploit",
+        "template": template_id,
         "purpose": (
-            "Editable request-based reproduction harness. Configure the method, URL, "
-            "headers, credentials, body, assertions and any follow-up logic for the "
-            "specific vulnerability and target."
+            "Compare operator-configured requests across multiple principals for authorization behavior."
+            if authorization_template
+            else (
+                "Editable request-based reproduction harness. Configure the method, URL, "
+                "headers, credentials, body, assertions and any follow-up logic for the "
+                "specific vulnerability and target."
+            )
         ),
     }
-    source = '''"""Editable APTT request-based PoC generated from Finding context.
+    generic_source = '''"""Editable APTT request-based PoC generated from Finding context.
 
 Configure the request and assertions for the actual vulnerability. This source is
 ordinary operator-editable Python: it supports arbitrary HTTP methods, headers,
@@ -771,7 +985,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 
-PROFILE = __PROFILE__
+PROFILE = json.loads(__PROFILE__)
 
 
 def main() -> int:
@@ -903,20 +1117,31 @@ def main() -> int:
 if __name__ == "__main__":
     raise SystemExit(main())
 '''
-    source = source.replace(
-        "__PROFILE__", json.dumps(profile, ensure_ascii=False, default=str)
+    source = (
+        _build_authorization_matrix_source()
+        if authorization_template
+        else generic_source
     )
+    encoded_profile = json.dumps(profile, ensure_ascii=False, default=str)
+    source = source.replace(
+        "__PROFILE__", json.dumps(encoded_profile, ensure_ascii=False)
+    )
+    identifiers = ", ".join([*normalized_cves, *normalized_cwes])
     objective = (
-        "Build and verify a request-based reproduction for "
-        + ", ".join([*normalized_cves, *normalized_cwes])
-        if normalized_cves or normalized_cwes
+        (
+            "Compare operator-configured request outcomes across principals for "
+            if authorization_template
+            else "Build and verify a request-based reproduction for "
+        )
+        + identifiers
+        if identifiers
         else "Build and verify the reproduction described by the selected Finding."
     )
     return {
         "source_code": source,
         "generator": "aptt-exploit-http",
         "generator_version": "2.0.0",
-        "template": "http_request_exploit",
+        "template": template_id,
         "parameters": profile,
         "validation_contract": {
             "kind": "exploit",
@@ -948,6 +1173,14 @@ if __name__ == "__main__":
                 "Response status, header and body assertions.",
                 "Default redirect handling with editable source.",
                 "Optional request timeout and working-directory-independent file inputs.",
+                *(
+                    [
+                        "Multiple principals configured through environment variables.",
+                        "Object-ID and principal placeholders in URLs, headers and bodies.",
+                        "Per-principal response comparison for authorization review.",
+                    ]
+                    if authorization_template else []
+                ),
             ],
             "required_operator_work": [
                 "Configure the request for the exact affected component and vulnerability.",
@@ -973,14 +1206,31 @@ if __name__ == "__main__":
                 "Any request body file referenced by the command.",
             ],
             "invocation": (
-                "python exploit_poc.py --show-plan\n"
-                "python exploit_poc.py --url https://target.example/path "
-                "--method POST --header 'Content-Type: application/json' "
-                "--body '{\"id\":1}' --expect-status 200"
+                (
+                    "python exploit_poc.py --show-plan\n"
+                    "python exploit_poc.py --url "
+                    "'https://target.example/objects/{object_id}' --method PATCH "
+                    "--principal owner=OWNER_TOKEN --principal other=OTHER_TOKEN "
+                    "--object-id 42 --body-file request.json"
+                )
+                if authorization_template
+                else (
+                    "python exploit_poc.py --show-plan\n"
+                    "python exploit_poc.py --url https://target.example/path "
+                    "--method POST --header 'Content-Type: application/json' "
+                    "--body '{\"id\":1}' --expect-status 200"
+                )
             ),
             "expected_output": (
-                "JSON containing the selected CVE/CWE context, request method, "
-                "response status and headers, body size/digest/excerpt, and assertions."
+                (
+                    "JSON containing the Finding context, each principal's response, "
+                    "status/body digest, configured assertions and response comparison."
+                )
+                if authorization_template
+                else (
+                    "JSON containing the selected CVE/CWE context, request method, "
+                    "response status and headers, body size/digest/excerpt, and assertions."
+                )
             ),
             "limitations": [
                 "The initial request and assertions are a configurable harness; "

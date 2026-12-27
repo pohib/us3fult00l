@@ -7020,7 +7020,7 @@ def test_tui_exploit_generation_displays_static_validation_and_editable_source(
             "revision_number": 1,
             "source_code": "def check():\\n    return None\\n",
         },
-        "generation": {"template": "http_request_exploit"},
+        "generation": {"template": "http_authorization_matrix"},
         "validation": {"status": "passed", "checks": []},
         "cve_context": {"ids": ["CVE-2025-1234"]},
         "cwe_context": {"ids": ["CWE-639"]},
