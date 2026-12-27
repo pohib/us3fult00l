@@ -257,8 +257,16 @@ def test_exploit_generator_embeds_full_finding_context_in_editable_source() -> N
     )
     source = generated["source_code"]
     ast.parse(source)
-    encoded_profile = source.split("PROFILE = ", 1)[1].split("\n\n\ndef main", 1)[0]
-    profile = json.loads(ast.literal_eval(encoded_profile))
+    module = ast.parse(source)
+    profile_assignment = next(
+        node for node in module.body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "PROFILE"
+                for target in node.targets)
+    )
+    profile_call = profile_assignment.value
+    assert isinstance(profile_call, ast.Call)
+    profile = json.loads(ast.literal_eval(profile_call.args[0]))
     finding = profile["finding_context"]["finding"]
 
     assert finding["finding_id"] == "finding-639"
