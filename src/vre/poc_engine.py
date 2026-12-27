@@ -69,7 +69,7 @@ def _redact_poc_output(value: str) -> str:
 def _poc_execution_process_payload(
     process_result: dict[str, object] | None,
 ) -> dict[str, object]:
-    """Preserve full process streams plus redacted excerpts and integrity digests."""
+    """Persist redacted process streams while retaining raw-output integrity digests."""
     if process_result is None:
         return {}
     stdout = str(process_result.get("stdout") or "")
@@ -85,10 +85,16 @@ def _poc_execution_process_payload(
     return {
         "process": {
             "performed": bool(process_result.get("performed")),
-            "runtime_argv": process_result.get("runtime_argv") or [],
+            "runtime_argv": [
+                _redact_poc_output(str(item))
+                for item in (process_result.get("runtime_argv") or [])
+            ],
             "arguments_sha256": argument_digest,
             "exit_code": process_result.get("exit_code"),
-            "error": process_result.get("error"),
+            "error": (
+                _redact_poc_output(str(process_result.get("error")))
+                if process_result.get("error") else None
+            ),
             "stdout": redacted_stdout,
             "stderr": redacted_stderr,
             "stdout_excerpt": stdout_excerpt,
