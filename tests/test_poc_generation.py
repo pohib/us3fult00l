@@ -320,3 +320,24 @@ def test_cve_template_preserves_advisory_evidence_and_exploitation_metadata():
     assert plan["confidence"] == "high"
     assert plan["references"] == ["https://example.test/source"]
     assert generated["source_code"].count("CVE-2025-98765") >= 1
+
+
+def test_every_curated_cwe_gets_a_distinct_embedded_reproduction_plan():
+    from vre.cwe_intelligence import _RULES, cwe_template_profiles
+    from vre.poc_generation import build_vulnerability_poc_template
+
+    profiles = cwe_template_profiles([rule.cwe_id for rule in _RULES])
+    generated_sources = set()
+    assert len(profiles) == len(_RULES)
+
+    for profile in profiles:
+        generated = build_vulnerability_poc_template(cwe_profile=profile)
+        plan = generated["validation_contract"]["test_plan"]
+        assert plan["title"] == profile["label"]
+        assert plan["domain"] == profile["domain"]
+        assert plan["objective"] == profile["validation_guidance"]
+        assert plan["required_evidence"] == profile["required_evidence"]
+        assert profile["cwe_id"] in generated["source_code"]
+        generated_sources.add(generated["source_code"])
+
+    assert len(generated_sources) == len(profiles)
