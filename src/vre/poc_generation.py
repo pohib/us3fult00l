@@ -473,6 +473,58 @@ def build_vulnerability_poc_template(
         str(cwe.get("template_id")) if cwe_id
         else cve_id.lower().replace("-", "_")
     )
+    cwe_plan = {
+        "title": str(cwe.get("label") or cwe_id or ""),
+        "objective": str(cwe.get("validation_guidance") or ""),
+        "domain": str(cwe.get("domain") or "general"),
+        "catalog_status": str(cwe.get("catalog_status") or "generic"),
+        "required_evidence": list(cwe.get("required_evidence") or []),
+        "steps": [
+            "Review the linked Finding, source report and evidence references.",
+            "Confirm the affected component, product, exact version and prerequisites.",
+            "Define a positive reproduction and a negative control for this weakness.",
+            "Configure the request and assertions below to match the observed application behavior.",
+            "Compare the result with the required evidence and record alternative explanations.",
+        ],
+    } if cwe_id else None
+    cve_references = [
+        str(item.get("url") or item.get("source_url") or item)
+        for item in cve.get("poc_references", [])
+        if item
+    ] if isinstance(cve.get("poc_references"), list) else []
+    cve_plan = {
+        "title": f"Reproduction plan for {cve_id}",
+        "objective": str(cve.get("description") or ""),
+        "affected": cve.get("affected", "unknown"),
+        "severity": cve.get("severity"),
+        "cvss_score": cve.get("cvss_score"),
+        "cvss_vector": cve.get("cvss_vector"),
+        "published": cve.get("published"),
+        "last_modified": cve.get("last_modified"),
+        "kev": bool(cve.get("kev", False)),
+        "public_poc": bool(cve.get("public_poc", bool(cve_references))),
+        "poc_validated": bool(cve.get("poc_validated", False)),
+        "exploitation_status": cve.get("exploitation_status", "unknown"),
+        "confidence": cve.get("confidence", "unverified"),
+        "references": cve_references,
+        "steps": [
+            "Confirm the exact vendor, product, version, platform and configuration.",
+            "Review the advisory and each linked public PoC reference.",
+            "Identify the vulnerable entry point and documented preconditions.",
+            "Configure the request and assertions to reproduce the documented behavior.",
+            "Compare the result with an unaffected or fixed version when available.",
+        ],
+    } if cve_id else None
+    test_plan = cwe_plan or cve_plan or {
+        "title": "Finding-context reproduction plan",
+        "objective": "Reproduce the observed behavior from the linked Finding evidence.",
+        "steps": [
+            "Review the Finding and its source report.",
+            "Confirm the affected component and prerequisites.",
+            "Define positive and negative reproduction cases.",
+            "Configure the request and assertions below.",
+        ],
+    }
     profile = {
         "template_id": template_id,
         "cwe": cwe,
@@ -483,12 +535,9 @@ def build_vulnerability_poc_template(
             "cvss_score": cve.get("cvss_score"),
             "cvss_vector": cve.get("cvss_vector"),
             "affected": cve.get("affected", "unknown"),
-            "references": [
-                str(item.get("url") or item.get("source_url") or item)
-                for item in cve.get("poc_references", [])
-                if item
-            ] if isinstance(cve.get("poc_references"), list) else [],
+            "references": cve_references,
         } if cve_id else None,
+        "test_plan": test_plan,
     }
     encoded_profile = json.dumps(profile, ensure_ascii=False, sort_keys=True)
     source = '''"""Editable APTT CWE/CVE-context PoC request template.
@@ -517,7 +566,14 @@ def main() -> int:
     parser.add_argument("--expect-status", type=int, action="append", default=[])
     parser.add_argument("--expect-marker")
     parser.add_argument("--timeout", type=float, default=10)
+    parser.add_argument(
+        "--show-plan", action="store_true",
+        help="Print the CWE/CVE-specific reproduction plan without sending a request",
+    )
     args = parser.parse_args()
+    if args.show_plan:
+        print(json.dumps(PROFILE, ensure_ascii=False, indent=2))
+        return 0
     parsed = urlsplit(args.url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         parser.error("--url must be an HTTP(S) URL with a hostname")
@@ -594,7 +650,7 @@ if __name__ == "__main__":
     return {
         "source_code": source,
         "generator": "aptt-vulnerability-template",
-        "generator_version": "1.0.0",
+        "generator_version": "1.1.0",
         "template": template_id,
         "parameters": {
             "cwe_id": cwe_id or None,
@@ -604,6 +660,7 @@ if __name__ == "__main__":
             "kind": "diagnostic",
             "objective": objective,
             "weakness_context": profile,
+            "test_plan": test_plan,
             "success_criteria": [
                 "The configured positive and negative request assertions are reproducible.",
                 "Observed response evidence is retained with the exact PoC revision.",
@@ -622,9 +679,13 @@ if __name__ == "__main__":
                 "An operator-selected target and reproduction request.",
                 "Edit the generated request and assertions for the actual CWE/CVE behavior.",
             ],
-            "invocation": "python generated_poc.py --url https://target.example/path",
+            "invocation": (
+                "python generated_poc.py --show-plan  # inspect the generated plan\n"
+                "python generated_poc.py --url https://target.example/path  # run the request"
+            ),
             "expected_output": (
-                "JSON with response metadata, digest, excerpt and assertion results."
+                "The first command prints the identifier-specific plan. The request command "
+                "emits JSON with the profile, response metadata, digest, excerpt and assertions."
             ),
             "cleanup": "Define cleanup in the editable source when the test changes target state.",
         },
