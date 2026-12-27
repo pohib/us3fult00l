@@ -768,7 +768,15 @@ def main() -> int:
     parser.add_argument("--body", default=None)
     parser.add_argument("--body-file", default=None)
     parser.add_argument("--expect-status", action="append", type=int, default=[])
+    parser.add_argument(
+        "--expect-status-for", action="append", default=[], metavar="PRINCIPAL=CODE",
+        help="Expected HTTP status for one principal; repeatable",
+    )
     parser.add_argument("--expect-marker", action="append", default=[])
+    parser.add_argument(
+        "--expect-marker-for", action="append", default=[], metavar="PRINCIPAL=MARKER",
+        help="Expected response marker for one principal; repeatable",
+    )
     parser.add_argument("--timeout", type=float, default=None)
     args = parser.parse_args()
 
@@ -819,6 +827,23 @@ def main() -> int:
         principals.append((label.strip(), token))
     if not principals:
         principals = [("anonymous", None)]
+
+    expected_status_by_principal = {}
+    for value in args.expect_status_for:
+        label, separator, raw_status = value.partition("=")
+        if not separator or not label.strip():
+            parser.error("--expect-status-for must use PRINCIPAL=CODE syntax")
+        try:
+            expected_status_by_principal.setdefault(label.strip(), []).append(int(raw_status))
+        except ValueError:
+            parser.error("--expect-status-for requires an integer HTTP status")
+
+    expected_marker_by_principal = {}
+    for value in args.expect_marker_for:
+        label, separator, marker = value.partition("=")
+        if not separator or not label.strip() or not marker:
+            parser.error("--expect-marker-for must use PRINCIPAL=MARKER syntax")
+        expected_marker_by_principal.setdefault(label.strip(), []).append(marker)
 
     if args.body is not None:
         body_template = args.body.encode("utf-8")
@@ -874,10 +899,16 @@ def main() -> int:
             continue
 
         digest = hashlib.sha256(response_body).hexdigest()
-        status_check = status in args.expect_status if args.expect_status else None
+        expected_statuses = (
+            args.expect_status + expected_status_by_principal.get(label, [])
+        )
+        status_check = status in expected_statuses if expected_statuses else None
+        expected_markers = (
+            args.expect_marker + expected_marker_by_principal.get(label, [])
+        )
         marker_checks = {
             marker: marker.encode("utf-8") in response_body
-            for marker in args.expect_marker
+            for marker in expected_markers
         }
         evaluated = (
             ([status_check] if status_check is not None else [])
@@ -911,7 +942,11 @@ def main() -> int:
             "response_body_bytes": len(response_body),
             "response_body_sha256": digest,
             "response_body_excerpt": response_body[:4096].decode("utf-8", errors="replace"),
-            "checks": {"expected_status": status_check, "expected_markers": marker_checks},
+            "checks": {
+                "expected_status": status_check,
+                "expected_statuses": expected_statuses,
+                "expected_markers": marker_checks,
+            },
             "checks_passed": checks_passed,
             "response_equal_to_baseline": equal_to_baseline,
         })
