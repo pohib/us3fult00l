@@ -3236,13 +3236,14 @@ class OperatorWorkspaceApp(App[None]):
                             self._tr("Generate exploit PoC from Finding"),
                             id="poc-generate-exploit-from-finding",
                         )
+                        yield Button(self._tr("Create PoC"), id="poc-create", variant="primary")
+                        yield Button(self._tr("Save new revision"), id="poc-revise")
+                        yield Button(self._tr("Validate selected revision"), id="poc-validate")
+                    with Horizontal(classes="workflow-actions"):
                         yield Button(
                             self._tr("Generate CWE/CVE templates from Finding"),
                             id="poc-generate-vulnerability-templates",
                         )
-                        yield Button(self._tr("Create PoC"), id="poc-create", variant="primary")
-                        yield Button(self._tr("Save new revision"), id="poc-revise")
-                        yield Button(self._tr("Validate selected revision"), id="poc-validate")
                     yield Static("", id="poc-validation-result", classes="view-panel")
                     yield Label(
                         self._tr("Operator execution acknowledgement"),

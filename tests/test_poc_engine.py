@@ -539,8 +539,8 @@ def test_poc_execution_output_redacts_common_credentials() -> None:
 def test_generate_vulnerability_templates_creates_one_editable_revision_per_identifier(
     monkeypatch,
 ) -> None:
-    from types import SimpleNamespace
     from vre import poc_engine
+    from types import SimpleNamespace
 
     monkeypatch.setattr(poc_engine, "resolve_poc_context", lambda **_kwargs: {
         "finding": {"title": "Mixed weakness", "source": "scanner"},
