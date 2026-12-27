@@ -1219,6 +1219,51 @@ def test_scoped_engagement_without_policy_records_advisory_decision() -> None:
 
 
 
+def test_task_creation_persists_stage_attribution_and_replays_across_stage_changes() -> None:
+    project = create_project("Stage-attributed Task")
+    engagement = create_engagement(project.project_id, "Stage-attributed Task")
+    set_engagement_active_stage(engagement.engagement_id, "external_reconnaissance")
+    first = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.66",
+        action=ScopeAction.ACTIVE_SCANNING,
+        tool_id="nmap",
+        idempotency_key="stage-attribution-idempotency",
+        created_by="stage-hub-test",
+    )
+    assert first.input["aptt_stage"] == {"stage_id": "external_reconnaissance"}
+
+    set_engagement_active_stage(engagement.engagement_id, "vulnerability_research")
+    replay = create_task(
+        engagement_id=engagement.engagement_id,
+        task_type="network_discovery",
+        target="198.51.100.66",
+        action=ScopeAction.ACTIVE_SCANNING,
+        tool_id="nmap",
+        idempotency_key="stage-attribution-idempotency",
+        created_by="stage-hub-test",
+    )
+    assert replay.task_id == first.task_id
+    assert replay.input["aptt_stage"] == {"stage_id": "external_reconnaissance"}
+
+
+def test_task_input_cannot_spoof_server_stage_attribution() -> None:
+    project = create_project("Reserved stage metadata")
+    engagement = create_engagement(project.project_id, "Reserved stage metadata")
+    with pytest.raises(ValueError, match="reserved for server attribution"):
+        create_task(
+            engagement_id=engagement.engagement_id,
+            task_type="network_discovery",
+            target="198.51.100.67",
+            action=ScopeAction.ACTIVE_SCANNING,
+            tool_id="nmap",
+            idempotency_key="spoof-stage-attribution",
+            created_by="stage-hub-test",
+            input_data={"aptt_stage": {"stage_id": "reporting"}},
+        )
+
+
 def test_task_creation_does_not_block_on_out_of_scope_advisory_decision() -> None:
     project = create_project("Advisory Scope task creation")
     engagement = create_engagement(project.project_id, "Operator-selected scan")

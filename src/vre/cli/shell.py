@@ -1694,6 +1694,7 @@ def _print_stage_help(stage_id: str, topic: str | None = None) -> None:
 def _list_stage_activity_plain(stage_id: str) -> None:
     """Summarize one stage's plans and its shared Engagement activity."""
     from vre.application.context import WorkspaceContextService
+    from vre.application.stage_hub import task_matches_stage
     from vre.core.operations import list_stage_operations
     from vre.storage import (
         get_engagement_findings,
@@ -1721,15 +1722,12 @@ def _list_stage_activity_plain(stage_id: str) -> None:
             if operation_ids else all_plans
         )
         all_tasks = list_tasks(str(engagement.engagement_id), limit=500)
-        tasks = (
-            [
-                item for item in all_tasks
-                if isinstance(item.input.get("aptt_core_operation"), dict)
-                and str(item.input["aptt_core_operation"].get("operation_id", ""))
-                in operation_ids
-            ]
-            if operation_ids else all_tasks
-        )
+        tasks = [
+            item for item in all_tasks
+            if task_matches_stage(
+                item, stage_id=stage_id, operation_ids=operation_ids
+            )
+        ]
         stage_report_ids = {
             item.result.get("report_id")
             for item in tasks
@@ -1849,6 +1847,7 @@ def _list_stage_activity_plain(stage_id: str) -> None:
 def _list_stage_findings_plain(stage_id: str) -> None:
     """Show canonical findings and raw scanner observations for one stage."""
     from vre.application.context import WorkspaceContextService
+    from vre.application.stage_hub import task_matches_stage
     from vre.core.operations import list_stage_operations
     from vre.storage import get_engagement_findings, list_tasks
 
@@ -1861,16 +1860,12 @@ def _list_stage_findings_plain(stage_id: str) -> None:
         str(item["operation_id"]) for item in list_stage_operations(stage_id)
     }
     all_tasks = list_tasks(engagement_id, limit=500)
-    tasks = (
-        [
-            task for task in all_tasks
-            if isinstance(getattr(task, "input", None), dict)
-            and isinstance(task.input.get("aptt_core_operation"), dict)
-            and str(task.input["aptt_core_operation"].get("operation_id", ""))
-            in operation_ids
-        ]
-        if operation_ids else all_tasks
-    )
+    tasks = [
+        task for task in all_tasks
+        if task_matches_stage(
+            task, stage_id=stage_id, operation_ids=operation_ids
+        )
+    ]
     report_ids = {
         task.result.get("report_id")
         for task in tasks

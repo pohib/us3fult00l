@@ -3982,12 +3982,18 @@ def _validate_task_idempotency_match(
     priority: int,
 ) -> None:
     """Reject reuse of one idempotency key for a different task payload."""
+    existing_input = dict(existing.input or {})
+    requested_input = dict(input_data or {})
+    # Stage attribution is server-derived display metadata, not part of the
+    # caller's idempotent Task request.
+    existing_input.pop("aptt_stage", None)
+    requested_input.pop("aptt_stage", None)
     if (
         existing.task_type != task_type
         or existing.target != target
         or existing.action != action.value
         or existing.tool_id != tool_id
-        or existing.input != (input_data or {})
+        or existing_input != requested_input
         or existing.approval_required != approval_required
         or existing.priority != priority
     ):
@@ -4079,6 +4085,8 @@ def create_task(
     if input_data is not None and not isinstance(input_data, dict):
         raise ValueError("Task input must be a JSON object.")
     normalized_input, linked_finding_ids = _normalize_task_finding_links(input_data)
+    if "aptt_stage" in normalized_input:
+        raise ValueError("Task input key 'aptt_stage' is reserved for server attribution.")
     action = ScopeAction(action)
     existing_id: str | None = None
     with _connect() as connection:
@@ -4108,6 +4116,9 @@ def create_task(
     engagement = get_engagement(engagement_id)
     if engagement is None or engagement.status != "active":
         raise ValueError("Task creation requires an active engagement.")
+    active_stage_id = getattr(engagement, "active_stage_id", None)
+    if isinstance(active_stage_id, str) and active_stage_id:
+        normalized_input["aptt_stage"] = {"stage_id": active_stage_id}
     if linked_finding_ids:
         with _connect() as connection:
             for linked_finding_id in linked_finding_ids:
@@ -4260,6 +4271,7 @@ def create_task(
                             "stealth_profile": task.stealth_strategy.profile,
                             "stealth_strategy_version": task.stealth_strategy_version,
                             "stealth_execution_mode": task.stealth_strategy.execution_mode,
+                            "stage_id": active_stage_id,
                         },
                         ensure_ascii=False,
                     ),
