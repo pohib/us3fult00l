@@ -1243,6 +1243,15 @@ _RU = {
     ),
     "Finding-based PoC generation failed": "Не удалось сгенерировать PoC из Finding",
     "Generate exploit PoC from Finding": "Сгенерировать exploit PoC из Finding",
+    "Generate CWE/CVE templates from Finding": "Сгенерировать шаблоны CWE/CVE из Finding",
+    "Enter the Finding ID to generate PoC templates.": (
+        "Укажите ID Finding для генерации шаблонов PoC."
+    ),
+    "Generated {count} editable CWE/CVE PoC template(s).": (
+        "Сгенерировано редактируемых шаблонов PoC CWE/CVE: {count}."
+    ),
+    "PoC template generation failed": "Не удалось сгенерировать шаблоны PoC",
+
     "Enter a Finding ID to generate an exploit PoC.": (
         "Укажите ID Finding для генерации exploit PoC."
     ),
@@ -13681,8 +13690,12 @@ class OperatorWorkspaceApp(App[None]):
                 self.query_one("#poc-type", Select).value = "diagnostic"
                 self.query_one("#poc-language", Select).value = "python"
                 self.query_one("#poc-source", TextArea).text = str(revision["source_code"])
-                self.query_one("#poc-cves", Input).value = ", ".join(first["cve_ids"])
-                self.query_one("#poc-cwes", Input).value = ", ".join(first["cwe_ids"])
+                self.query_one("#poc-cves", Input).value = ", ".join(
+                    result["cve_context"].get("ids", [])
+                )
+                self.query_one("#poc-cwes", Input).value = ", ".join(
+                    result["cwe_context"].get("ids", [])
+                )
                 if validation:
                     self.query_one("#poc-validation-result", Static).update(
                         f"{str(validation.get('status', 'unknown')).upper()} · "

@@ -1484,6 +1484,8 @@ def generate_vulnerability_poc_templates_for_finding(
     return {
         "engagement_id": engagement_id,
         "finding": finding,
+        "cve_context": cve_context,
+        "cwe_context": cwe_context,
         "generation_guidance": context.get("generation_guidance"),
         "generated": generated_records,
         "generated_count": len(generated_records),

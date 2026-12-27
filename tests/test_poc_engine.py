@@ -588,4 +588,6 @@ def test_generate_vulnerability_templates_creates_one_editable_revision_per_iden
         item["source_reference"]["finding_context"]["evidence_refs"] == ["report:1"]
         for item in created
     )
+    assert result["cve_context"]["ids"] == ["CVE-2025-12345"]
+    assert result["cwe_context"]["ids"] == ["CWE-79", "CWE-99999"]
     assert result["execution_performed"] is False

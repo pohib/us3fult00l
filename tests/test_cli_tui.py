@@ -7075,6 +7075,8 @@ def test_tui_generates_cwe_and_cve_templates_into_editable_poc_workbench(
     )
     generated = {
         "generated_count": 2,
+        "cve_context": {"ids": ["CVE-2025-12345"]},
+        "cwe_context": {"ids": ["CWE-79"]},
         "generated": [{
             "template": "cwe_79",
             "cwe_ids": ["CWE-79"],
