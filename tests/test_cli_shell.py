@@ -631,6 +631,70 @@ def test_shell_stage_open_accepts_number_and_rejects_unknown_stage(
     assert "Unknown stage 'random_stage'" in capsys.readouterr().out
 
 
+def test_shell_poc_template_generation_selects_finding_by_number(
+    monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    from vre.application import context
+    from vre.cli import shell as shell_module
+    from vre import poc_engine
+    from vre import storage
+
+    records = [
+        SimpleNamespace(
+            finding_id="finding-1",
+            finding=SimpleNamespace(
+                title="SQL injection", severity="high",
+                cve_ids=["CVE-2025-12345"], cwe_ids=["CWE-89"],
+            ),
+        ),
+        SimpleNamespace(
+            finding_id="finding-2",
+            finding=SimpleNamespace(
+                title="Authorization issue", severity="medium",
+                cve_ids=[], cwe_ids=["CWE-639"],
+            ),
+        ),
+    ]
+    monkeypatch.setattr(
+        context, "WorkspaceContextService",
+        lambda: SimpleNamespace(restore=lambda: SimpleNamespace(
+            engagement=SimpleNamespace(engagement_id="engagement-1")
+        )),
+    )
+    monkeypatch.setattr(storage, "get_engagement_findings", lambda _id: records)
+    captured = {}
+    monkeypatch.setattr(
+        poc_engine,
+        "generate_vulnerability_poc_templates_for_finding",
+        lambda **kwargs: captured.update(kwargs) or {
+            "generated_count": 2,
+            "generated": [
+                {"template": "cwe_89", "poc": {"title": "SQL injection — CWE-89"},
+                 "validation": {"status": "passed"}},
+                {"template": "cve_2025_12345", "poc": {"title": "SQL injection — CVE"},
+                 "validation": {"status": "passed"}},
+            ],
+        },
+    )
+
+    class FakeSession:
+        def prompt(self, *_args, **_kwargs):
+            return "1"
+
+    shell_module._guided_poc_template_generation(FakeSession())
+    output = capsys.readouterr().out
+    assert captured == {
+        "engagement_id": "engagement-1",
+        "finding_id": "finding-1",
+        "author": "operator",
+    }
+    assert "01. SQL injection" in output
+    assert "cwe_89" in output
+    assert "cve_2025_12345" in output
+
+
 def test_shell_stage_open_explicit_form_dispatches_stage_id(monkeypatch, tmp_path):
     from vre.cli import shell as shell_module
 

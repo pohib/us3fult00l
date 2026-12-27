@@ -1491,6 +1491,8 @@ _STAGE_GUIDE_ENTRIES = {
          "generate a bounded HTTP diagnostic source; generation makes no network requests."),
         ("poc generate-from-finding",
          "generate supported diagnostics from the active Finding's declared CWE context."),
+        ("poc generate-templates",
+         "select a Finding by number and generate a separate editable template for each CWE/CVE."),
         ("poc generate-templates-from-finding",
          "generate a separate editable template for every CWE and CVE on the selected Finding."),
         ("poc generate-exploit-from-finding",
@@ -1621,6 +1623,9 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
         "poc show": (
             "Select a PoC by its displayed number and inspect source, revision history, "
             "static validation and execution attempts."
+        ),
+        "poc generate-templates": (
+            "Select a Finding by number and generate a separate editable template for each CWE/CVE."
         ),
         "poc generate-templates-from-finding": (
             "Generate editable CWE-specific and CVE-specific templates from the active Finding."
@@ -2228,6 +2233,69 @@ def _list_stage_activity(stage_id: str) -> None:
     with redirect_stdout(output):
         _list_stage_activity_plain(stage_id)
     _print_task_output(output.getvalue())
+
+
+def _guided_poc_template_generation(session) -> None:
+    """Select an active Finding by number and generate its per-CWE/per-CVE templates."""
+    from vre.application.context import WorkspaceContextService
+    from vre.poc_engine import generate_vulnerability_poc_templates_for_finding
+    from vre.storage import get_engagement_findings
+
+    try:
+        engagement = WorkspaceContextService().restore().engagement
+        if engagement is None:
+            print("Open an active Engagement before generating PoC templates.")
+            return
+        findings = get_engagement_findings(str(engagement.engagement_id))
+    except (OSError, RuntimeError, TypeError, ValueError) as exc:
+        print(f"Could not load Engagement Findings: {exc}")
+        return
+    if not findings:
+        print("No Findings are available in the active Engagement.")
+        return
+
+    print("FINDING SELECTION // POC TEMPLATE GENERATION")
+    for index, record in enumerate(findings, start=1):
+        finding = getattr(record, "finding", None)
+        title = str(getattr(finding, "title", None) or "Untitled Finding")
+        severity = str(getattr(finding, "severity", None) or "unknown")
+        cves = ", ".join(getattr(finding, "cve_ids", []) or []) or "no CVE"
+        cwes = ", ".join(getattr(finding, "cwe_ids", []) or []) or "no CWE"
+        print(f"  {index:02d}. {title} · {severity} · {cves} · {cwes}")
+
+    selection = session.prompt("Select Finding number (or 'q' to cancel): ").strip()
+    if selection.casefold() in {"q", "quit", "exit"}:
+        print("PoC template generation cancelled.")
+        return
+    if not selection.isdecimal() or not 1 <= int(selection) <= len(findings):
+        print("Select a valid Finding number from the displayed list.")
+        return
+    record = findings[int(selection) - 1]
+    finding_id = str(getattr(record, "finding_id", "") or "")
+    if not finding_id:
+        print("The selected Finding has no persistent identifier.")
+        return
+
+    try:
+        result = generate_vulnerability_poc_templates_for_finding(
+            engagement_id=str(engagement.engagement_id),
+            finding_id=finding_id,
+            author="operator",
+        )
+    except (OSError, RuntimeError, TypeError, ValueError) as exc:
+        print(f"PoC template generation failed: {exc}")
+        return
+    generated = result.get("generated", [])
+    print(f"Generated {result.get('generated_count', len(generated))} editable PoC template(s):")
+    for item in generated:
+        if not isinstance(item, dict):
+            continue
+        poc = item.get("poc", {})
+        validation = item.get("validation", {})
+        title = poc.get("title", item.get("template", "PoC template"))
+        status = str(validation.get("status", "unknown")).upper()
+        print(f"  {item.get('template', 'template')} · {title} · static validation {status}")
+    print("Use 'poc edit' or 'poc run' to select and work with a generated revision.")
 
 
 def _guided_poc_workbench(session, *, action: str = "list") -> None:
@@ -5030,7 +5098,16 @@ def run_shell(
                         _guided_poc_workbench, session, action=action
                     )
                 continue
-            if action in {"generate-from-finding", "generate-exploit-from-finding"}:
+            if action == "generate-templates":
+                if len(poc_arguments) != 1:
+                    print("Usage: poc generate-templates")
+                else:
+                    run_shell_action(_guided_poc_template_generation, session)
+                continue
+            if action in {
+                "generate-from-finding", "generate-exploit-from-finding",
+                "generate-templates-from-finding",
+            }:
                 run_shell_action(dispatch, ["poc", *poc_arguments])
                 continue
         if command.startswith(("stage ", "stages ")):
