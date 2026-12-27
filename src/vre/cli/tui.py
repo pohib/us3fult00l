@@ -13801,7 +13801,7 @@ class OperatorWorkspaceApp(App[None]):
                 f"{check.status.upper()} · {check.check_id}: {check.summary}"
                 for check in validation.checks
             )
-            self.query_one("#poc-validation-result", Static).update("\\n".join(rendered))
+            self.query_one("#poc-validation-result", Static).update("\n".join(rendered))
             self._refresh_pocs()
             self._set_notice(
                 f"{self._tr('PoC revision saved')}: {revision.revision_number} · "
@@ -13858,7 +13858,7 @@ class OperatorWorkspaceApp(App[None]):
                         f"· {event.get('from_status') or '—'} → {event.get('to_status') or '—'}"
                     )
             self.query_one("#poc-execution-history", Static).update(
-                "\\n".join(rendered) if rendered else self._tr("No execution attempts recorded.")
+                "\n".join(rendered) if rendered else self._tr("No execution attempts recorded.")
             )
         except (OSError, RuntimeError, ValueError) as exc:
             self.query_one("#poc-execution-history", Static).update(
@@ -13875,7 +13875,7 @@ class OperatorWorkspaceApp(App[None]):
                 for event in events
             ]
             self.query_one("#poc-execution-history", Static).update(
-                "\\n".join(rendered) if rendered else self._tr("No execution events recorded.")
+                "\n".join(rendered) if rendered else self._tr("No execution events recorded.")
             )
             attempts = (
                 self.poc_execution_attempt_loader(self.selected_poc_id)
@@ -13888,11 +13888,11 @@ class OperatorWorkspaceApp(App[None]):
             process = result.get("process") if isinstance(result, dict) else None
             if isinstance(process, dict):
                 self.query_one("#poc-execution-output", Static).update(
-                    f"Runtime: {' '.join(process.get('runtime_argv') or [])}\\n"
-                    f"Exit code: {process.get('exit_code')}\\n"
-                    f"Error: {process.get('error') or '—'}\\n"
-                    f"STDOUT:\\n{process.get('stdout', process.get('stdout_excerpt')) or ''}\\n"
-                    f"STDERR:\\n{process.get('stderr', process.get('stderr_excerpt')) or ''}"
+                    f"Runtime: {' '.join(process.get('runtime_argv') or [])}\n"
+                    f"Exit code: {process.get('exit_code')}\n"
+                    f"Error: {process.get('error') or '—'}\n"
+                    f"STDOUT:\n{process.get('stdout', process.get('stdout_excerpt')) or ''}\n"
+                    f"STDERR:\n{process.get('stderr', process.get('stderr_excerpt')) or ''}"
                 )
             else:
                 self.query_one("#poc-execution-output", Static).update(

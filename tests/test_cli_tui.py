@@ -6330,6 +6330,7 @@ def test_tui_runs_selected_poc_revision_and_displays_process_output(
             )
             assert "complete process output" in restored_output
             assert "complete stderr" in restored_output
+            assert "\\nSTDERR:" in restored_output
 
     import asyncio
     asyncio.run(exercise())
