@@ -636,10 +636,9 @@ def test_shell_poc_template_generation_selects_finding_by_number(
 ):
     from types import SimpleNamespace
 
+    from vre import poc_engine, storage
     from vre.application import context
     from vre.cli import shell as shell_module
-    from vre import poc_engine
-    from vre import storage
 
     records = [
         SimpleNamespace(
