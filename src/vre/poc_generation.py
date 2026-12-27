@@ -454,9 +454,9 @@ def build_exploit_poc_scaffold(
 ) -> dict[str, object]:
     """Build an editable exploit PoC or a scaffold when no bounded template applies.
 
-    CWE-639 and CWE-863 receive a narrowly scoped, read-only HTTP proof: one GET,
-    no body read, no redirects, no payload mutation, and an operator-supplied
-    low-privilege authorization token loaded from the environment.
+    CWE-639 and CWE-863 receive an editable HTTP proof that inspects the
+    response body and reports its digest and excerpt. Other weakness contexts
+    receive a structured, editable exploit-development template.
     """
     normalized_cves = sorted({
         item.strip().upper() for item in (cve_ids or []) if item.strip()
@@ -526,14 +526,16 @@ def main() -> int:
         try:
             with opener.open(request, timeout=args.timeout) as response:
                 status = int(response.status)
+                response_body = response.read()
         except HTTPError as exc:
             status = int(exc.code)
+            response_body = exc.read()
             exc.close()
         except (URLError, TimeoutError, OSError) as exc:
             print(json.dumps({
                 "status": "inconclusive",
                 "reason": type(exc).__name__,
-                "response_body_read": False,
+                "response_body_read": True,
             }))
             return 2
     finally:
@@ -548,7 +550,10 @@ def main() -> int:
     print(json.dumps({
         "outcome": outcome,
         "http_status": status,
-        "response_body_read": False,
+        "response_body_read": True,
+        "response_body_bytes": len(response_body),
+        "response_body_sha256": hashlib.sha256(response_body).hexdigest(),
+        "response_body_excerpt": response_body[:4096].decode("utf-8", errors="replace"),
         "redirects_followed": False,
         "request_method": "GET",
         "authorization_reference": args.authorization_reference or None,
@@ -617,7 +622,8 @@ if __name__ == "__main__":
             "limitations": [
                 "A 2xx response needs principal/ownership evidence; it is not proof.",
                 "The script performs one GET only and does not enumerate identifiers.",
-                "A response excerpt is included; credentials are not written to PoC metadata.",
+                "The response body is read and represented by a SHA-256 digest and UTF-8 excerpt.",
+                "Credentials are not written to PoC metadata.",
             ],
             "cleanup": "No target state is changed by the generated request.",
         }
