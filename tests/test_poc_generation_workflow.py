@@ -174,9 +174,11 @@ def test_finding_exploit_scaffold_is_editable_and_keeps_cve_cwe_evidence_separat
     assert captured[0]["source_reference"]["finding_context"]["evidence_refs"] == [
         "report:7", "scanner:artifact-1"
     ]
-    assert captured[0]["source_reference"]["template"] == "http_bola_read_only"
-    assert "method=\"GET\"" in captured[0]["source_code"]
-    assert "response.read(" not in captured[0]["source_code"]
+    assert captured[0]["source_reference"]["template"] == "http_request_exploit"
+    assert '"--method", default="GET"' in captured[0]["source_code"]
+    assert "response.read()" in captured[0]["source_code"]
+    assert "--body-file" in captured[0]["source_code"]
+    assert "--expect-marker" in captured[0]["source_code"]
 
 
 def test_exploit_poc_template_executes_operator_configured_post_request(tmp_path):
