@@ -488,11 +488,29 @@ def build_vulnerability_poc_template(
             "Compare the result with the required evidence and record alternative explanations.",
         ],
     } if cwe_id else None
-    cve_references = [
-        str(item.get("url") or item.get("source_url") or item)
+    cve_reference_records = [
+        {
+            "source": str(item.get("source") or ""),
+            "url": str(item.get("url") or ""),
+            "title": str(item.get("title") or ""),
+            "description": item.get("description"),
+            "confidence": str(item.get("confidence") or "unverified"),
+            "validated": bool(item.get("validated", False)),
+        }
         for item in cve.get("poc_references", [])
-        if item
+        if isinstance(item, dict)
     ] if isinstance(cve.get("poc_references"), list) else []
+    cve_references = [item["url"] for item in cve_reference_records if item["url"]]
+    cve_evidence = [
+        {
+            "source": str(item.get("source") or ""),
+            "url": str(item.get("url") or ""),
+            "retrieved_at": item.get("retrieved_at"),
+            "note": item.get("note"),
+        }
+        for item in cve.get("evidence", [])
+        if isinstance(item, dict)
+    ] if isinstance(cve.get("evidence"), list) else []
     cve_plan = {
         "title": f"Reproduction plan for {cve_id}",
         "objective": str(cve.get("description") or ""),
@@ -508,6 +526,8 @@ def build_vulnerability_poc_template(
         "exploitation_status": cve.get("exploitation_status", "unknown"),
         "confidence": cve.get("confidence", "unverified"),
         "references": cve_references,
+        "public_poc_sources": cve_reference_records,
+        "source_evidence": cve_evidence,
         "steps": [
             "Confirm the exact vendor, product, version, platform and configuration.",
             "Review the advisory and each linked public PoC reference.",
@@ -537,6 +557,8 @@ def build_vulnerability_poc_template(
             "cvss_vector": cve.get("cvss_vector"),
             "affected": cve.get("affected", "unknown"),
             "references": cve_references,
+            "public_poc_sources": cve_reference_records,
+            "source_evidence": cve_evidence,
         } if cve_id else None,
         "test_plan": test_plan,
     }
