@@ -200,6 +200,18 @@ def test_vulnerability_templates_are_specific_to_each_cwe_and_cve() -> None:
     assert 'if args.show_plan:' in cwe["source_code"]
     assert cwe["validation_contract"]["test_plan"]["title"] == "Cross-site scripting"
     assert cwe["validation_contract"]["timeout_seconds"] == 10
+
+    import subprocess
+    import sys
+
+    inspected = subprocess.run(
+        [sys.executable, "-c", cwe["source_code"], "--show-plan"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    displayed_plan = json.loads(inspected.stdout)
+    assert displayed_plan["test_plan"]["title"] == "Cross-site scripting"
     assert cve["validation_contract"]["timeout_seconds"] == 10
     assert cve["validation_contract"]["weakness_context"]["cve"]["description"] == (
         "A test vulnerability in Example Server."
