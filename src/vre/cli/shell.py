@@ -5333,7 +5333,8 @@ def run_shell(
                     print("  clear           Clear the terminal.")
                     print("  back            Return from a lifecycle stage to the global Shell.")
                     print(
-                        "  stage open <number|stage_id> [--json]  Open one of the 12 lifecycle stages."
+                        "  stage open <number|stage_id> [--json]  "
+                        "Open one of the 12 lifecycle stages."
                     )
                     print("  exit / quit     Close CLI Shell.")
                     print(
@@ -5421,7 +5422,7 @@ def run_shell(
                 }:
                     _print_stage_help(active_stage_id, stage_topic)
                     continue
-                        if help_arguments and help_arguments[0] == "task":
+            if help_arguments and help_arguments[0] == "task":
                 _print_task_help(help_arguments[1] if len(help_arguments) > 1 else None)
                 continue
             if help_arguments and help_arguments[0] in {"status", "watch"}:
