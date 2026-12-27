@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 _STAGE_TOOL_IDS = {
@@ -10,6 +11,76 @@ _STAGE_TOOL_IDS = {
     "vulnerability_research": frozenset({"nuclei"}),
     "poc_engineering": frozenset({"poc_operator"}),
 }
+
+_ASSESSMENT_WIDE_STAGES = frozenset({"engagement_setup", "reporting"})
+
+
+@dataclass(frozen=True, slots=True)
+class StageActivityProjection:
+    """Stage-filtered plans, Tasks and Findings for both operator interfaces."""
+
+    plans: tuple[Any, ...]
+    tasks: tuple[Any, ...]
+    findings: tuple[Any, ...]
+
+
+def project_stage_activity(
+    *,
+    stage_id: str,
+    operations: Sequence[Mapping[str, Any]],
+    plans: Sequence[Any],
+    tasks: Sequence[Any],
+    findings: Sequence[Any],
+) -> StageActivityProjection:
+    """Project shared Engagement records without leaking unrelated stage data."""
+    operation_ids = {
+        str(item.get("operation_id", ""))
+        for item in operations
+        if item.get("operation_id")
+    }
+    assessment_wide = stage_id in _ASSESSMENT_WIDE_STAGES
+    stage_plans = (
+        tuple(plans)
+        if assessment_wide
+        else tuple(
+            item for item in plans
+            if str(
+                item.get("operation_id", "")
+                if isinstance(item, Mapping)
+                else getattr(item, "operation_id", "")
+            ) in operation_ids
+        )
+    )
+    stage_tasks = (
+        tuple(tasks)
+        if assessment_wide
+        else tuple(
+            item for item in tasks
+            if task_matches_stage(
+                item, stage_id=stage_id, operation_ids=operation_ids
+            )
+        )
+    )
+    if assessment_wide:
+        stage_findings = tuple(findings)
+    else:
+        report_ids = {
+            report_id
+            for task in stage_tasks
+            if isinstance(getattr(task, "result", None), Mapping)
+            for report_id in [task.result.get("report_id")]
+            if isinstance(report_id, int) and not isinstance(report_id, bool)
+        }
+        stage_findings = tuple(
+            item for item in findings
+            if getattr(item, "last_report_id", None) in report_ids
+        )
+    return StageActivityProjection(
+        plans=stage_plans,
+        tasks=stage_tasks,
+        findings=stage_findings,
+    )
+
 
 
 def task_matches_stage(
@@ -24,6 +95,9 @@ def task_matches_stage(
     are matched by their immutable operation ID; pre-Stage-Hub scanner Tasks use
     the known Worker tool-to-stage mapping.
     """
+    if stage_id in _ASSESSMENT_WIDE_STAGES:
+        return True
+
     task_input = getattr(task, "input", {})
     if not isinstance(task_input, Mapping):
         task_input = {}
@@ -39,9 +113,6 @@ def task_matches_stage(
         operation_id = lineage.get("operation_id")
         if isinstance(operation_id, str):
             return operation_id in (operation_ids or set())
-
-    if stage_id == "engagement_setup":
-        return True
 
     return str(getattr(task, "tool_id", "")) in _STAGE_TOOL_IDS.get(
         stage_id, frozenset()
