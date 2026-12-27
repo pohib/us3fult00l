@@ -78,8 +78,10 @@ def _poc_execution_process_payload(
     argument_digest = hashlib.sha256(
         json.dumps(arguments, ensure_ascii=False, default=str).encode("utf-8")
     ).hexdigest()
-    stdout_excerpt = _redact_poc_output(stdout[:6000])
-    stderr_excerpt = _redact_poc_output(stderr[:6000])
+    redacted_stdout = _redact_poc_output(stdout)
+    redacted_stderr = _redact_poc_output(stderr)
+    stdout_excerpt = redacted_stdout[:6000]
+    stderr_excerpt = redacted_stderr[:6000]
     return {
         "process": {
             "performed": bool(process_result.get("performed")),
@@ -87,16 +89,18 @@ def _poc_execution_process_payload(
             "arguments_sha256": argument_digest,
             "exit_code": process_result.get("exit_code"),
             "error": process_result.get("error"),
-            "stdout": stdout,
-            "stderr": stderr,
+            "stdout": redacted_stdout,
+            "stderr": redacted_stderr,
             "stdout_excerpt": stdout_excerpt,
             "stderr_excerpt": stderr_excerpt,
             "stdout_sha256": hashlib.sha256(stdout.encode("utf-8")).hexdigest(),
             "stderr_sha256": hashlib.sha256(stderr.encode("utf-8")).hexdigest(),
-            "stdout_redacted": stdout_excerpt != stdout[:6000],
-            "stderr_redacted": stderr_excerpt != stderr[:6000],
-            "stdout_truncated": len(stdout) > 6000,
-            "stderr_truncated": len(stderr) > 6000,
+            "stdout_redacted": redacted_stdout != stdout,
+            "stderr_redacted": redacted_stderr != stderr,
+            "stdout_bytes": len(stdout.encode("utf-8")),
+            "stderr_bytes": len(stderr.encode("utf-8")),
+            "stdout_truncated": len(redacted_stdout) > 6000,
+            "stderr_truncated": len(redacted_stderr) > 6000,
         }
     }
 

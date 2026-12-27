@@ -535,6 +535,26 @@ def test_poc_execution_output_redacts_common_credentials() -> None:
     assert "session-secret-value" not in redacted
     assert redacted.count("[REDACTED]") == 3
 
+    import hashlib
+
+    from vre.poc_engine import _poc_execution_process_payload
+
+    payload = _poc_execution_process_payload({
+        "performed": True,
+        "runtime_argv": ["python"],
+        "arguments": [],
+        "exit_code": 0,
+        "stdout": output,
+        "stderr": output,
+    })["process"]
+    assert "bearer-secret-value" not in payload["stdout"]
+    assert "plain-secret-value" not in payload["stderr"]
+    assert payload["stdout_redacted"] is True
+    assert payload["stderr_redacted"] is True
+    assert payload["stdout_sha256"] == hashlib.sha256(output.encode()).hexdigest()
+    assert payload["stdout_bytes"] == len(output.encode())
+
+
 
 def test_generate_vulnerability_templates_creates_one_editable_revision_per_identifier(
     monkeypatch,

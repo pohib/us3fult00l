@@ -6323,6 +6323,21 @@ def test_tui_runs_selected_poc_revision_and_displays_process_output(
             assert attempts[0]["risk_acknowledged"] is True
             assert results[0][0] == "attempt-tui-run"
             assert results[0][1]["outcome"] == "succeeded"
+            monkeypatch.setattr(
+                "vre.poc_runtime.execute_poc_source",
+                lambda **_kwargs: {
+                    "performed": False,
+                    "runtime_argv": ["missing-runtime"],
+                    "arguments": [],
+                    "exit_code": None,
+                    "error": "runtime executable not found",
+                    "stdout": "",
+                    "stderr": "",
+                },
+            )
+            app._run_selected_poc_revision()
+            assert results[1][1]["outcome"] == "inconclusive"
+            assert "stdout:" not in results[1][1]["summary"].lower()
             output = str(app.query_one("#poc-execution-output", Static).render())
             assert "Exit code: 0" in output
             assert "ran" in output

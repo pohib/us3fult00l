@@ -14070,12 +14070,16 @@ class OperatorWorkspaceApp(App[None]):
                 timeout_seconds=timeout,
                 filename_stem=record.poc_id,
             )
-            outcome = "succeeded" if result["exit_code"] == 0 else "failed"
+            outcome = (
+                "inconclusive" if not result["performed"]
+                else "succeeded" if result["exit_code"] == 0
+                else "failed"
+            )
             summary = (
                 f"Runtime: {' '.join(result['runtime_argv'])}; "
-                f"exit code: {result['exit_code']}; error: {result['error']}; "
-                f"stdout: {result['stdout']}; stderr: {result['stderr']}"
-            )[:3900]
+                f"performed: {result['performed']}; exit code: {result['exit_code']}; "
+                f"error: {result['error'] or '—'}"
+            )
             finalized = self.poc_execution_recorder(
                 attempt.attempt_id,
                 outcome=outcome,
