@@ -3958,3 +3958,8 @@ def test_shell_routes_poc_edit_to_guided_revision_editor(monkeypatch, tmp_path) 
     shell_module.run_shell(_build_parser(), lambda _arguments: None)
 
     assert actions == ["edit"]
+
+def test_poc_cwe_cve_template_command_is_available_in_cli() -> None:
+    tree = _command_tree(_build_parser())
+    assert "generate-templates-from-finding" in tree["poc"]
+    assert "--finding-id" in tree["poc"]["generate-templates-from-finding"]

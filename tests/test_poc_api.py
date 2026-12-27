@@ -749,3 +749,29 @@ def test_poc_source_applicability_api_rejects_malformed_dimensions() -> None:
         json={"source_claims": {"cve_ids": "CVE-2025-12345"}, "target_evidence": {}},
     )
     assert response.status_code == 422
+
+def test_api_generates_one_template_per_finding_cwe_and_cve(monkeypatch) -> None:
+    import vre.api.app as app_module
+
+    captured = {}
+    def generate(**kwargs):
+        captured.update(kwargs)
+        return {
+            "generated_count": 2,
+            "generated": [{"template": "cwe_79"}, {"template": "cve_2025_12345"}],
+        }
+    monkeypatch.setattr(
+        app_module, "generate_vulnerability_poc_templates_for_finding", generate,
+    )
+    response = client.post(
+        "/v1/engagements/00000000-0000-4000-8000-000000000001/"
+        "findings/finding-123456789012345678901234/pocs/generate-templates",
+        json={"author": "operator"},
+    )
+    assert response.status_code == 200
+    assert response.json()["generated_count"] == 2
+    assert captured == {
+        "engagement_id": "00000000-0000-4000-8000-000000000001",
+        "finding_id": "finding-123456789012345678901234",
+        "author": "operator",
+    }

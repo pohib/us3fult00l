@@ -459,6 +459,22 @@ Engagement-scoped Core evidence resolution currently supports reviewed Task Mana
 
 The planned product includes a GUI and CLI backed by the same Core and database; engagement and scope management; multi-tool orchestration; external and internal reconnaissance; vulnerability and attack-path research; PoC discovery, generation, debugging and repair; initial access and access-context tracking; privilege-escalation, persistence and post-exploitation research; lateral movement and pivot analysis; cleanup/recovery; and reporting. See [docs/roadmap.md](docs/roadmap.md) for the full lifecycle, architecture, acceptance criteria, and implementation order. See [docs/implementation-audit.md](docs/implementation-audit.md) for the current implementation baseline, fixes made during the audit, and confirmed gaps.
 
+## PoC template generation
+
+APTT generates a separate, editable PoC template for every CWE and CVE declared by an Engagement Finding. CWE templates reuse the curated CWE Intelligence catalogue (label, domain, validation guidance and evidence requirements); syntactically valid CWE identifiers without a curated rule still receive their own identifier-specific template profile. CVE templates embed the exact CVE description, severity, CVSS data, affected-state and public PoC references available in the linked research report. CVE and CWE identities remain independent: APTT never invents a relationship between them.
+
+Generate templates from the active Finding in CLI Shell or CLI:
+
+```bash
+aptt poc generate-templates-from-finding --finding-id <finding-id>
+```
+
+The same workflow is available through the API:
+
+`POST /v1/engagements/{engagement_id}/findings/{finding_id}/pocs/generate-templates`
+
+Each generated source is a normal editable PoC revision with its own template identity, Finding/report provenance, usage guide and validation contract. Operators can revise the request, parameters, assertions and cleanup logic, then run the selected revision from the PoC Workbench. A generated template is a starting point for a reproducible test, not a claim that the vulnerability has been confirmed or that an unreviewed public PoC is valid. Generation itself does not contact the target.
+
 ## Design principles
 
 - Accept original scan text; do not require the LLM to normalize it first.
@@ -468,7 +484,7 @@ The planned product includes a GUI and CLI backed by the same Core and database;
 - Distinguish a CVE record, a public PoC, a validated PoC, and confirmed exploitation in the wild.
 - Never infer vulnerability from a banner/version string alone.
 - Generate narrowly scoped follow-up reconnaissance commands from explicit evidence gaps; recommendations are never executed by APTT.
-- Never automatically execute PoCs or exploit code.
+- Keep PoC generation and source editing separate from execution; operators can execute the selected revision through the PoC Workbench.
 - Keep source connectors replaceable; no paid intelligence provider is required for the initial version.
 
 ## Planned data sources

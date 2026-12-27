@@ -535,3 +535,56 @@ def test_poc_execution_output_redacts_common_credentials() -> None:
     assert "session-secret-value" not in redacted
     assert redacted.count("[REDACTED]") == 3
 
+
+def test_generate_vulnerability_templates_creates_one_editable_revision_per_identifier(
+    monkeypatch,
+) -> None:
+    from types import SimpleNamespace
+    from vre import poc_engine
+
+    monkeypatch.setattr(poc_engine, "resolve_poc_context", lambda **_kwargs: {
+        "finding": {"title": "Mixed weakness", "source": "scanner"},
+        "cve": {"ids": ["CVE-2025-12345"], "candidates": [{
+            "cve_id": "CVE-2025-12345", "description": "Example vulnerability",
+            "severity": "high", "poc_references": [{"url": "https://example.test/poc"}],
+        }]},
+        "cwe": {"ids": ["CWE-79", "CWE-99999"]},
+        "evidence_refs": ["report:1"], "missing_context": [],
+        "generation_guidance": {"status": "context_available_review_required"},
+    })
+    created = []
+    def create(**kwargs):
+        created.append(kwargs)
+        identifier = f"poc-{len(created)}"
+        return SimpleNamespace(
+            poc_id=identifier, current_revision=1,
+            model_dump=lambda **_options: {"poc_id": identifier},
+        )
+    monkeypatch.setattr(poc_engine, "create_poc", create)
+    monkeypatch.setattr(poc_engine, "list_poc_revisions", lambda identifier: [
+        SimpleNamespace(
+            revision_number=1,
+            model_dump=lambda **_options: {"poc_id": identifier, "revision_number": 1},
+        )
+    ])
+    monkeypatch.setattr(
+        poc_engine, "validate_poc",
+        lambda identifier, **_kwargs: SimpleNamespace(
+            model_dump=lambda **_options: {"poc_id": identifier, "status": "passed"},
+        ),
+    )
+    result = poc_engine.generate_vulnerability_poc_templates_for_finding(
+        engagement_id="engagement-1", finding_id="finding-1", author="operator",
+    )
+    assert result["generated_count"] == 3
+    assert {item["template"] for item in result["generated"]} == {
+        "cwe_79", "cwe_99999", "cve_2025_12345",
+    }
+    assert len(created) == 3
+    assert all(item["poc_type"] == "diagnostic" for item in created)
+    assert all(item["finding_id"] == "finding-1" for item in created)
+    assert all(
+        item["source_reference"]["finding_context"]["evidence_refs"] == ["report:1"]
+        for item in created
+    )
+    assert result["execution_performed"] is False
