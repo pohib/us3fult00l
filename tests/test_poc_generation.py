@@ -191,7 +191,7 @@ def test_vulnerability_templates_are_specific_to_each_cwe_and_cve() -> None:
     cve_profile = embedded_profile(cve["source_code"])
     assert cwe_profile["cwe"]["cwe_id"] == "CWE-79"
     assert cwe_profile["test_plan"]["title"] == "Cross-site scripting"
-    assert "rendering sink" in cwe_profile["test_plan"]["steps"][0]
+    assert "Compare raw and encoded reflection." in cwe_profile["test_plan"]["objective"]
     assert cve_profile["test_plan"]["title"] == "Reproduction plan for CVE-2025-12345"
     assert cve_profile["test_plan"]["affected"] == "affected"
     assert cve_profile["test_plan"]["cvss_score"] == 8.1
@@ -248,6 +248,8 @@ def test_cwe863_uses_the_bounded_object_authorization_proof() -> None:
 
 
 def test_vulnerability_template_exposes_identifier_specific_plan_without_network_access():
+    import ast
+
     from vre.poc_generation import build_vulnerability_poc_template
 
     profile = {
