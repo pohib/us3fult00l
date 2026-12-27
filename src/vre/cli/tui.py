@@ -5627,7 +5627,6 @@ class OperatorWorkspaceApp(App[None]):
                 "existing records will then appear here."
             ))
             return
-        operation_ids = {str(item["operation_id"]) for item in operations}
         try:
             plans = self.operation_plan_history_loader(engagement_id, limit=100)
             all_tasks = self.task_loader(engagement_id, limit=200)

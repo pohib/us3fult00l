@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from vre.application.stage_hub import task_matches_stage
+from vre.application.stage_hub import project_stage_activity, task_matches_stage
 
 
 def test_task_stage_attribution_takes_precedence_over_legacy_tool_mapping() -> None:
@@ -47,8 +47,6 @@ def test_engagement_setup_keeps_assessment_wide_task_projection() -> None:
 
 
 def test_stage_activity_projection_filters_empty_stage_instead_of_leaking_engagement_data():
-    from vre.application.stage_hub import project_stage_activity
-
     unrelated_plan = {"operation_id": "network.service_inventory"}
     stage_task = SimpleNamespace(
         task_id="stage-task",
@@ -79,8 +77,6 @@ def test_stage_activity_projection_filters_empty_stage_instead_of_leaking_engage
 
 
 def test_stage_activity_projection_uses_operation_and_report_lineage():
-    from vre.application.stage_hub import project_stage_activity
-
     operation = {"operation_id": "network.service_inventory"}
     matching_plan = {"operation_id": "network.service_inventory"}
     unrelated_plan = {"operation_id": "web.vulnerability_scan"}
@@ -111,8 +107,6 @@ def test_stage_activity_projection_uses_operation_and_report_lineage():
 
 
 def test_assessment_wide_stage_activity_keeps_all_engagement_records():
-    from vre.application.stage_hub import project_stage_activity
-
     plan = {"operation_id": "network.service_inventory"}
     task = SimpleNamespace(
         tool_id="nmap",
