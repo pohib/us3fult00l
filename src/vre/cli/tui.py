@@ -1247,6 +1247,16 @@ _RU = {
     "Enter the Finding ID to generate PoC templates.": (
         "Укажите ID Finding для генерации шаблонов PoC."
     ),
+    "Finding number or ID (optional)": "Номер или ID Finding (необязательно)",
+    "Select a Finding in the Findings workspace or enter its displayed number.": (
+        "Выберите Finding в разделе Findings или укажите его отображаемый номер."
+    ),
+    "No Findings are available in the active Engagement.": (
+        "В активном Engagement пока нет Findings."
+    ),
+    "The selected Finding is no longer available in this Engagement.": (
+        "Выбранный Finding больше недоступен в этом Engagement."
+    ),
     "Generated {count} editable CWE/CVE PoC template(s).": (
         "Сгенерировано редактируемых шаблонов PoC CWE/CVE: {count}."
     ),
@@ -3164,7 +3174,8 @@ class OperatorWorkspaceApp(App[None]):
                         id="poc-cwes",
                     )
                     yield Input(
-                        placeholder=self._tr("Finding ID (optional)"), id="poc-finding"
+                        placeholder=self._tr("Finding number or ID (optional)"),
+                        id="poc-finding",
                     )
                     yield Button(
                         self._tr("Preview CVE/CWE context"),
@@ -13631,21 +13642,53 @@ class OperatorWorkspaceApp(App[None]):
             self._set_notice(f"{self._tr('Finding-based PoC generation failed')}: {exc}")
 
 
+    def _resolve_poc_finding_id(self, engagement_id: str) -> str:
+        """Resolve a Finding from the selected row, displayed number, ID or title."""
+        records = self.finding_loader(engagement_id)
+        if not records:
+            raise ValueError(self._tr("No Findings are available in the active Engagement."))
+        entered = self.query_one("#poc-finding", Input).value.strip()
+        selected_id = self.selected_finding_id
+        if entered.isdecimal():
+            index = int(entered)
+            if not 1 <= index <= len(records):
+                raise ValueError(
+                    self._tr("Select a Finding in the Findings workspace or enter its displayed number.")
+                )
+            return str(records[index - 1].finding_id)
+        if entered:
+            matches = [
+                item for item in records
+                if str(item.finding_id) == entered
+                or str(getattr(item.finding, "title", "")).casefold() == entered.casefold()
+            ]
+            if len(matches) == 1:
+                return str(matches[0].finding_id)
+            if len(matches) > 1:
+                raise ValueError("The Finding title is ambiguous; use its displayed number.")
+            raise ValueError(
+                self._tr("The selected Finding is no longer available in this Engagement.")
+            )
+        if selected_id:
+            if any(str(item.finding_id) == str(selected_id) for item in records):
+                return str(selected_id)
+        if len(records) == 1:
+            return str(records[0].finding_id)
+        raise ValueError(
+            self._tr("Select a Finding in the Findings workspace or enter its displayed number.")
+        )
+
     def _generate_vulnerability_templates_from_finding(self) -> None:
         """Generate and load the separate CWE/CVE templates for the active Finding."""
         try:
             from vre.poc_engine import generate_vulnerability_poc_templates_for_finding
 
             engagement_id = self._active_engagement_id()
-            finding_id = self.query_one("#poc-finding", Input).value.strip()
             if not engagement_id:
                 raise ValueError(
                     self._tr("Select an active Engagement before generating from a Finding.")
                 )
-            if not finding_id:
-                raise ValueError(
-                    self._tr("Enter the Finding ID to generate PoC templates.")
-                )
+            finding_id = self._resolve_poc_finding_id(engagement_id)
             result = generate_vulnerability_poc_templates_for_finding(
                 engagement_id=engagement_id,
                 finding_id=finding_id,
