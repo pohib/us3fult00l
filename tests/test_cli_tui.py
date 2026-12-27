@@ -4188,6 +4188,7 @@ def test_tui_exposes_all_twelve_stages_and_prepares_standalone_context(monkeypat
                 "lifecycle_entry_point": "external_reconnaissance",
             }
             assert app.active_engagement.engagement_id == engagement.engagement_id
+            assert context.stage_id == "external_reconnaissance"
             stage_activity = str(app.query_one("#stage-activity", Static).render())
             assert "Stage plans: 0" in stage_activity
             assert "Tasks: 0" in stage_activity
@@ -4402,6 +4403,7 @@ def test_tui_routes_poc_engineering_stage_to_poc_workbench_with_standalone_conte
             assert app.query_one("#poc-view").display
             assert app.query_one("#poc-table", DataTable).row_count == 0
             assert app.active_engagement.engagement_id == "poc-standalone-engagement"
+            assert context.stage_id == "poc_engineering"
             assert engagements[0][1]["lifecycle_entry_point"] == "exploit_poc"
             context_text = str(app.query_one("#poc-workbench-context", Static).render())
             assert "poc-standalone-engagement" in context_text
