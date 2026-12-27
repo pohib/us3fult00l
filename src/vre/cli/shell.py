@@ -109,9 +109,12 @@ def _command_tree(
         stages = result.get("stages")
         if isinstance(stages, dict):
             open_tree = stages.get("open")
-            stage_ids = tuple(
+            open_stage_selectors = tuple(
                 name for name in open_tree if not name.startswith("-")
             ) if isinstance(open_tree, dict) else ()
+            stage_ids = tuple(
+                name for name in open_stage_selectors if not name.isdecimal()
+            )
             result["stage"] = {
                 "list": None,
                 "progress": {"--engagement-id": None, "--json": None},
@@ -127,7 +130,7 @@ def _command_tree(
                         option: value for option, value in open_tree.items()
                         if option.startswith("-")
                     }
-                    for name in stage_ids
+                    for name in open_stage_selectors
                 },
                 **{
                     name: {
@@ -1696,11 +1699,12 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
         print("Use 'help' to list commands available in this stage.")
         return
 
+    command_width = max((len(name) for name in commands), default=0)
     print(f"APTT STAGE // {stage_id}")
     print("Available commands:")
     for name, description in commands.items():
         if topic is None or topic == name:
-            print(f"  {name:<10} {description}")
+            print(f"  {name:<{command_width}}  {description}")
     if topic is None:
         print("\nExamples:")
         print("  settings      Configure profile, mode, Scope and Stealth Strategy")
@@ -5131,10 +5135,13 @@ def run_shell(
                             "Use 'stages' to list the 12 available stages."
                         )
                         continue
-                    if run_shell_action(dispatch, ["stages", "open", stage_id]):
+                    normalized_arguments = [
+                        "stages", "open", stage_id, *stage_arguments[2:]
+                    ]
+                    if run_shell_action(dispatch, normalized_arguments):
                         open_stage_workspace(stage_id)
                 else:
-                    print("Usage: stage open <stage-number|stage-id>")
+                    print("Usage: stage open <stage-number|stage-id> [--json]")
                 continue
             if stage_arguments and stage_arguments[0] not in {
                 "progress", "history", "start", "complete", "skip"
@@ -5340,7 +5347,7 @@ def run_shell(
                     print("  clear           Clear the terminal.")
                     print("  back            Return from a lifecycle stage to the global Shell.")
                     print(
-                        "  stage open <number|stage_id>  Open one of the 12 lifecycle stages."
+                        "  stage open <number|stage_id> [--json]  Open one of the 12 lifecycle stages."
                     )
                     print("  exit / quit     Close CLI Shell.")
                     print(
@@ -5411,7 +5418,24 @@ def run_shell(
                     "No Task is created or executed automatically.\n"
                 )
                 continue
-            if help_arguments and help_arguments[0] == "task":
+            if help_arguments[:2] == ["poc", "generate-templates"]:
+                _print_help_output(
+                    "APTT CLI SHELL // poc generate-templates\\n"
+                    "Select a Finding by its displayed number in the active Engagement, "
+                    "then generate one editable PoC revision for every declared CWE and CVE.\\n"
+                    "Usage: poc generate-templates\\n"
+                )
+                continue
+            if active_stage_id is not None and len(help_arguments) >= 2:
+                stage_topic = " ".join(help_arguments[:2])
+                if stage_topic in {
+                    "poc generate-templates",
+                    "poc generate-templates-from-finding",
+                    "poc generate-diagnostic",
+                }:
+                    _print_stage_help(active_stage_id, stage_topic)
+                    continue
+                        if help_arguments and help_arguments[0] == "task":
                 _print_task_help(help_arguments[1] if len(help_arguments) > 1 else None)
                 continue
             if help_arguments and help_arguments[0] in {"status", "watch"}:

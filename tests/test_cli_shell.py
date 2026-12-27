@@ -216,6 +216,7 @@ def test_shell_completion_includes_argparse_options_and_enum_values() -> None:
     assert "--json" in tree["stages"]["open"]["external_reconnaissance"]
     assert "--json" in tree["stages"]["open"]["4"]
     assert "4" in tree["stage"]["open"]
+    assert "4" not in tree["stage"]["history"]
     assert _build_parser().parse_args(["stages", "open", "4"]).stage_id == "4"
     preview = tree["tools"]["preview"]["nmap"]
     assert "--target" in preview
@@ -611,7 +612,9 @@ def test_shell_stage_open_accepts_number_and_rejects_unknown_stage(
 ):
     from vre.cli import shell as shell_module
 
-    commands = iter(["stage open 4", "stage open random_stage", "exit"])
+    commands = iter([
+        "stage open 4 --json", "stage 4", "stage open random_stage", "exit"
+    ])
 
     class FakeSession:
         def __init__(self, **_kwargs):
@@ -630,7 +633,10 @@ def test_shell_stage_open_accepts_number_and_rejects_unknown_stage(
         lambda arguments: dispatched.append(list(arguments or [])),
     )
 
-    assert dispatched == [["stages", "open", "poc_engineering"]]
+    assert dispatched == [
+        ["stages", "open", "poc_engineering", "--json"],
+        ["stages", "open", "poc_engineering"],
+    ]
     assert "Unknown stage 'random_stage'" in capsys.readouterr().out
 
 
@@ -1921,6 +1927,36 @@ def test_help_output_preserves_multiword_commands_and_aligns_columns():
     ]
     assert len(descriptions) == 3
     assert len(set(descriptions)) == 1
+
+
+def test_stage_help_colors_complete_multiword_commands_and_aligns_columns():
+    import re
+    from contextlib import redirect_stdout
+    from io import StringIO
+
+    from vre.cli.shell import _format_help_output, _print_stage_help_plain
+
+    output = StringIO()
+    with redirect_stdout(output):
+        _print_stage_help_plain("poc_engineering")
+    rendered = _format_help_output(output.getvalue())
+    plain = re.sub(r"\\x1b\\[[0-9;]*m", "", rendered)
+
+    assert "\\x1b[38;5;114mpoc generate-templates\\x1b[0m" in rendered
+    assert "\\x1b[38;5;114moperations configure\\x1b[0m" in rendered
+    assert "\\x1b[38;5;223mSelect a Finding by number" in rendered
+    description_columns = [
+        line.index(description)
+        for line in plain.splitlines()
+        for description in (
+            "Select a Finding by number",
+            "Choose an operation and configure",
+            "Execute a selected editable PoC revision",
+        )
+        if description in line
+    ]
+    assert len(description_columns) == 3
+    assert len(set(description_columns)) == 1
 
 
 def test_stage_selector_resolves_only_registered_stages():
