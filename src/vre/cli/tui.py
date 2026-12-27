@@ -13565,15 +13565,11 @@ class OperatorWorkspaceApp(App[None]):
             from vre.poc_engine import generate_diagnostic_pocs_for_finding
 
             engagement_id = self._active_engagement_id()
-            finding_id = self.query_one("#poc-finding", Input).value.strip()
             if not engagement_id:
                 raise ValueError(
                     self._tr("Select an active Engagement before generating from a Finding.")
                 )
-            if not finding_id:
-                raise ValueError(
-                    self._tr("Enter the Finding ID to generate diagnostic PoCs.")
-                )
+            finding_id = self._resolve_poc_finding_id(engagement_id)
             result = generate_diagnostic_pocs_for_finding(
                 engagement_id=engagement_id,
                 finding_id=finding_id,
@@ -13653,7 +13649,9 @@ class OperatorWorkspaceApp(App[None]):
             index = int(entered)
             if not 1 <= index <= len(records):
                 raise ValueError(
-                    self._tr("Select a Finding in the Findings workspace or enter its displayed number.")
+                    self._tr(
+                        "Select a Finding in the Findings workspace or enter its displayed number."
+                    )
                 )
             return str(records[index - 1].finding_id)
         if entered:
@@ -13755,15 +13753,11 @@ class OperatorWorkspaceApp(App[None]):
             from vre.poc_engine import generate_exploit_poc_scaffold_for_finding
 
             engagement_id = self._active_engagement_id()
-            finding_id = self.query_one("#poc-finding", Input).value.strip()
             if not engagement_id:
                 raise ValueError(
                     self._tr("Select an active Engagement before generating from a Finding.")
                 )
-            if not finding_id:
-                raise ValueError(
-                    self._tr("Enter the Finding ID to generate diagnostic PoCs.")
-                )
+            finding_id = self._resolve_poc_finding_id(engagement_id)
             result = generate_exploit_poc_scaffold_for_finding(
                 engagement_id=engagement_id,
                 finding_id=finding_id,
