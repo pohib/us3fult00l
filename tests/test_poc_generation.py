@@ -158,7 +158,7 @@ def test_cwe639_exploit_generator_is_read_only_and_requires_operator_credentials
     assert "method=\"GET\"" in source
     assert "response_body_read" in source
     assert "response.read()" in source
-    assert '"response_body_read": True' in generated["validation_contract"]["execution_policy"]
+    assert generated["validation_contract"]["execution_policy"]["response_body_read"] is True
     assert "HTTPRedirectHandler" in source
     assert "--acknowledge-risk" not in source
     assert "choices=range(1, 16)" not in source
