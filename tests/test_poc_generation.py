@@ -123,7 +123,7 @@ def test_security_diagnostic_templates_reject_unrelated_cwe_context(
         build_diagnostic_poc_source(template=template, cwe_ids=cwe_ids)
 
 
-def test_exploit_generator_creates_editable_scaffold_without_payload_or_target_activity() -> None:
+def test_exploit_generator_creates_editable_request_harness_without_target_activity() -> None:
     from vre.poc_generation import build_exploit_poc_scaffold
 
     generated = build_exploit_poc_scaffold(
@@ -132,20 +132,24 @@ def test_exploit_generator_creates_editable_scaffold_without_payload_or_target_a
     )
     source = generated["source_code"]
     ast.parse(source)
-    assert generated["generator"] == "aptt-exploit-scaffold"
-    assert generated["template"] == "operator_exploit_scaffold"
-    assert "class ExploitPoC" in source
-    assert "NotImplementedError" in source
-    assert "socket" not in source
-    assert "subprocess" not in source
-    assert "urllib.request" not in source
+    assert generated["generator"] == "aptt-exploit-http"
+    assert generated["template"] == "http_request_exploit"
+    assert "urlopen" in source
+    assert '"--method", default="GET"' in source
+    assert "--header" in source
+    assert "--authorization-env" in source
+    assert "--body-file" in source
+    assert "--expect-status" in source
+    assert "--expect-marker" in source
+    assert "NotImplementedError" not in source
+    assert "GET-only" in source
     assert generated["validation_contract"]["weakness_context"] == {
         "cve_ids": ["CVE-2025-1234"],
         "cwe_ids": ["CWE-79"],
     }
     assert generated["execution_performed"] is False
     assert generated["network_requests_performed"] == 0
-    assert "not a working exploit" in generated["execution_note"].lower()
+    assert "operator-selected HTTP methods" in generated["execution_note"]
 
 
 def test_vulnerability_templates_are_specific_to_each_cwe_and_cve() -> None:
