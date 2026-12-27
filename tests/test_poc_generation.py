@@ -175,7 +175,20 @@ def test_vulnerability_templates_are_specific_to_each_cwe_and_cve() -> None:
     assert "response.read()" in cve["source_code"]
     ast.parse(cwe["source_code"])
     ast.parse(cve["source_code"])
+    def embedded_profile(source: str) -> dict[str, object]:
+        assignment = next(
+            item for item in ast.parse(source).body
+            if isinstance(item, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "PROFILE"
+                    for target in item.targets)
+        )
+        return json.loads(ast.literal_eval(assignment.value.args[0]))
+
+    assert embedded_profile(cwe["source_code"])["cwe"]["cwe_id"] == "CWE-79"
+    assert embedded_profile(cve["source_code"])["cve"]["cve_id"] == "CVE-2025-12345"
     assert cwe["validation_contract"]["weakness_context"]["cwe"]["cwe_id"] == "CWE-79"
+    assert cwe["validation_contract"]["timeout_seconds"] == 10
+    assert cve["validation_contract"]["timeout_seconds"] == 10
     assert cve["validation_contract"]["weakness_context"]["cve"]["description"] == (
         "A test vulnerability in Example Server."
     )

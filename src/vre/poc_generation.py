@@ -612,6 +612,7 @@ if __name__ == "__main__":
                 "The expected response assertions do not match or the request is inconclusive."
             ],
             "max_impact": "operator_configured",
+            "timeout_seconds": 10,
             "cleanup": "Describe and implement cleanup for any state-changing request before use.",
         },
         "usage_guide": {
