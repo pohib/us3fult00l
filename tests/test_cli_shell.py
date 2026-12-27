@@ -4131,3 +4131,57 @@ def test_poc_cwe_cve_template_command_is_available_in_cli() -> None:
     tree = _command_tree(_build_parser())
     assert "generate-templates-from-finding" in tree["poc"]
     assert "--finding-id" in tree["poc"]["generate-templates-from-finding"]
+
+
+def test_guided_poc_exploit_generation_selects_finding_by_number(monkeypatch, capsys):
+    from types import SimpleNamespace
+
+    from vre.cli import shell as shell_module
+
+    engagement = SimpleNamespace(engagement_id="engagement-1")
+    finding = SimpleNamespace(
+        finding_id="finding-1",
+        finding=SimpleNamespace(
+            title="Authorization issue",
+            severity="high",
+            cve_ids=["CVE-2025-12345"],
+            cwe_ids=["CWE-639"],
+        ),
+    )
+    monkeypatch.setattr(
+        "vre.application.context.WorkspaceContextService",
+        lambda: SimpleNamespace(
+            restore=lambda: SimpleNamespace(engagement=engagement)
+        ),
+    )
+    monkeypatch.setattr(
+        "vre.storage.get_engagement_findings",
+        lambda _engagement_id: [finding],
+    )
+    captured = {}
+    monkeypatch.setattr(
+        "vre.poc_engine.generate_exploit_poc_scaffold_for_finding",
+        lambda **kwargs: (
+            captured.update(kwargs)
+            or {
+                "poc": {"poc_id": "poc-1", "title": "Authorization exploit"},
+                "revision": {"revision_number": 1},
+                "validation": {"status": "warning"},
+            }
+        ),
+    )
+
+    class Session:
+        def prompt(self, *_args, **_kwargs):
+            return "1"
+
+    shell_module._guided_poc_exploit_generation(Session())
+    output = capsys.readouterr().out
+    assert captured == {
+        "engagement_id": "engagement-1",
+        "finding_id": "finding-1",
+        "author": "operator",
+    }
+    assert "FINDING SELECTION // EXPLOIT POC GENERATION" in output
+    assert "Generated editable exploit PoC" in output
+    assert "poc edit" in output

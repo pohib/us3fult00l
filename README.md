@@ -463,10 +463,11 @@ The planned product includes a GUI and CLI backed by the same Core and database;
 
 APTT generates a separate, editable PoC template for every CWE and CVE declared by an Engagement Finding. CWE templates reuse the curated CWE Intelligence catalogue (label, domain, validation guidance and evidence requirements); syntactically valid CWE identifiers without a curated rule still receive their own identifier-specific template profile. CVE templates embed the exact CVE description, severity, CVSS data, affected-state and public PoC references available in the linked research report. CVE and CWE identities remain independent: APTT never invents a relationship between them.
 
-From Stage Hub / CLI Shell, run `poc generate-templates` and select the Finding by its displayed number. The direct CLI form is also available:
+From Stage Hub / CLI Shell, run `poc generate-templates` and select the Finding by its displayed number. For an exploit-oriented editable request harness, run `poc generate-exploit` and select the Finding by number. The direct CLI forms are also available:
 
 ```bash
 aptt poc generate-templates-from-finding --finding-id <finding-id>
+aptt poc generate-exploit-from-finding --finding-id <finding-id>
 ```
 
 The same workflow is available through the API:

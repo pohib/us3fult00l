@@ -981,7 +981,8 @@ if __name__ == "__main__":
             "limitations": [
                 "The initial request and assertions are a configurable harness; "
                 "operator edits provide the target-specific vulnerability logic.",
-                "A matching response is evidence for review, not by itself a vulnerability verdict.",
+                "A matching response is evidence for review, not by itself "
+                "a vulnerability verdict.",
             ],
             "cleanup": (
                 "Document and implement cleanup for any state-changing request "

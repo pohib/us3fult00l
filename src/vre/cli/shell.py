@@ -1633,6 +1633,12 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
         "poc generate-templates-from-finding": (
             "Generate editable CWE-specific and CVE-specific templates from the active Finding."
         ),
+        "poc generate-exploit": (
+            "Select a Finding by number and create an editable exploit PoC revision."
+        ),
+        "poc generate-exploit-from-finding": (
+            "Create an editable exploit PoC from a Finding ID and its CVE/CWE context."
+        ),
         "poc generate-diagnostic": (
             "Generate a deterministic HTTP diagnostic source; it does not contact or "
             "execute against a target."
@@ -2285,6 +2291,71 @@ def _guided_poc_template_generation(session) -> None:
         status = str(validation.get("status", "unknown")).upper()
         print(f"  {item.get('template', 'template')} · {title} · static validation {status}")
     print("Use 'poc edit' or 'poc run' to select and work with a generated revision.")
+
+
+
+
+def _guided_poc_exploit_generation(session) -> None:
+    """Select an active Finding by number and create an editable exploit PoC."""
+    from vre.application.context import WorkspaceContextService
+    from vre.poc_engine import generate_exploit_poc_scaffold_for_finding
+    from vre.storage import get_engagement_findings
+
+    try:
+        engagement = WorkspaceContextService().restore().engagement
+        if engagement is None:
+            print("Open an active Engagement before generating an exploit PoC.")
+            return
+        findings = get_engagement_findings(str(engagement.engagement_id))
+    except (OSError, RuntimeError, TypeError, ValueError) as exc:
+        print(f"Could not load Engagement Findings: {exc}")
+        return
+    if not findings:
+        print("No Findings are available in the active Engagement.")
+        return
+
+    print("FINDING SELECTION // EXPLOIT POC GENERATION")
+    for index, record in enumerate(findings, start=1):
+        finding = getattr(record, "finding", None)
+        title = str(getattr(finding, "title", None) or "Untitled Finding")
+        severity = str(getattr(finding, "severity", None) or "unknown")
+        cves = ", ".join(getattr(finding, "cve_ids", []) or []) or "no CVE"
+        cwes = ", ".join(getattr(finding, "cwe_ids", []) or []) or "no CWE"
+        print(f"  {index:02d}. {title} · {severity} · {cves} · {cwes}")
+
+    selection = session.prompt("Select Finding number (or 'q' to cancel): ").strip()
+    if selection.casefold() in {"q", "quit", "exit"}:
+        print("Exploit PoC generation cancelled.")
+        return
+    if not selection.isdecimal() or not 1 <= int(selection) <= len(findings):
+        print("Select a valid Finding number from the displayed list.")
+        return
+    record = findings[int(selection) - 1]
+    finding_id = str(getattr(record, "finding_id", "") or "")
+    if not finding_id:
+        print("The selected Finding has no persistent identifier.")
+        return
+
+    try:
+        result = generate_exploit_poc_scaffold_for_finding(
+            engagement_id=str(engagement.engagement_id),
+            finding_id=finding_id,
+            author="operator",
+        )
+    except (OSError, RuntimeError, TypeError, ValueError) as exc:
+        print(f"Exploit PoC generation failed: {exc}")
+        return
+    poc = result.get("poc", {})
+    revision = result.get("revision", {})
+    validation = result.get("validation", {})
+    print(
+        f"Generated editable exploit PoC: {poc.get('title', poc.get('poc_id', 'PoC'))}"
+    )
+    print(
+        f"  Revision {revision.get('revision_number', '?')} · "
+        f"static validation {str(validation.get('status', 'unknown')).upper()}"
+    )
+    print("Use 'poc edit' to modify the source or 'poc run' to execute the selected revision.")
 
 
 def _guided_poc_workbench(session, *, action: str = "list") -> None:
@@ -4865,6 +4936,7 @@ def run_shell(
     })
     tree.setdefault("settings", {})
     tree.setdefault("config", None)
+    tree.setdefault("poc", {})["generate-exploit"] = None
     command_names = set(tree)
     from vre.application.context import WorkspaceContextService
 
@@ -5092,6 +5164,12 @@ def run_shell(
                     print("Usage: poc generate-templates")
                 else:
                     run_shell_action(_guided_poc_template_generation, session)
+                continue
+            if action in {"generate-exploit", "generate-exploit-from-finding"}:
+                if len(poc_arguments) == 1:
+                    run_shell_action(_guided_poc_exploit_generation, session)
+                else:
+                    run_shell_action(dispatch, ["poc", *poc_arguments])
                 continue
             if action in {
                 "generate-from-finding", "generate-exploit-from-finding",
@@ -5402,6 +5480,17 @@ def run_shell(
                     "continue through the normal Task/Scope lifecycle.\n"
                     "Usage: followups (global) or followups (inside a stage).\n"
                     "No Task is created or executed automatically.\n"
+                )
+                continue
+            if help_arguments[:2] in (
+                ["poc", "generate-exploit"],
+                ["poc", "generate-exploit-from-finding"],
+            ):
+                _print_help_output(
+                    "APTT CLI SHELL // poc generate-exploit\\n"
+                    "Select a Finding by its displayed number and create an editable "
+                    "exploit PoC revision.\\n"
+                    "Usage: poc generate-exploit\\n"
                 )
                 continue
             if help_arguments[:2] == ["poc", "generate-templates"]:
