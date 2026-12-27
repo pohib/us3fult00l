@@ -55,6 +55,12 @@ class FindingExploitPoCGenerateRequest(BaseModel):
 
     author: str = Field(default="operator", min_length=1, max_length=256)
 
+class FindingVulnerabilityPoCTemplateRequest(BaseModel):
+    """Generate editable CWE/CVE-specific PoC templates for a Finding."""
+
+    author: str = Field(default="operator", min_length=1, max_length=256)
+
+
 
 class DiagnosticPoCGenerateRequest(BaseModel):
     """Generate a deterministic, non-executing HTTP diagnostic PoC."""

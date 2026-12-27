@@ -236,6 +236,15 @@ def _build_parser() -> argparse.ArgumentParser:
     poc_from_finding.add_argument("--timeout", type=int, default=10)
     poc_from_finding.add_argument("--parameter-name")
     poc_from_finding.add_argument("--reflection-marker")
+
+    poc_templates_from_finding = poc_sub.add_parser(
+        "generate-templates-from-finding",
+        help="Generate editable PoC templates for every CWE and CVE declared by a Finding.",
+    )
+    poc_templates_from_finding.add_argument("--engagement-id")
+    poc_templates_from_finding.add_argument("--finding-id", required=True)
+    poc_templates_from_finding.add_argument("--author", default=getpass.getuser())
+    poc_templates_from_finding.add_argument("--json", action="store_true")
     poc_exploit_from_finding = poc_sub.add_parser(
         "generate-exploit-from-finding",
         help="Create an editable exploit-development scaffold from Finding provenance.",
@@ -1722,6 +1731,28 @@ def run(argv: Sequence[str] | None = None) -> None:
                     timeout_seconds=args.timeout,
                     parameter_name=args.parameter_name,
                     reflection_marker=args.reflection_marker,
+                )
+                print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+
+            elif args.poc_action == "generate-templates-from-finding":
+                from vre.poc_engine import generate_vulnerability_poc_templates_for_finding
+
+                engagement_id = args.engagement_id
+                if not engagement_id:
+                    from vre.application.context import WorkspaceContextService
+
+                    active = WorkspaceContextService().restore().engagement
+                    engagement_id = (
+                        str(active.engagement_id) if active is not None else None
+                    )
+                if not engagement_id:
+                    raise ValueError(
+                        "Select an active Engagement or pass --engagement-id."
+                    )
+                result = generate_vulnerability_poc_templates_for_finding(
+                    engagement_id=engagement_id,
+                    finding_id=args.finding_id,
+                    author=args.author,
                 )
                 print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
             elif args.poc_action == "generate-exploit-from-finding":

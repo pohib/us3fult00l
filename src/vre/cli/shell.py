@@ -1459,6 +1459,8 @@ _STAGE_GUIDE_ENTRIES = {
          "generate a bounded HTTP diagnostic source; generation makes no network requests."),
         ("poc generate-from-finding",
          "generate supported diagnostics from the active Finding's declared CWE context."),
+        ("poc generate-templates-from-finding",
+         "generate a separate editable template for every CWE and CVE on the selected Finding."),
         ("poc generate-exploit-from-finding",
          "create an editable exploit-source scaffold from Finding evidence and context."),
         ("poc edit", "edit the selected PoC source and save a new revision."),
@@ -1587,6 +1589,9 @@ def _print_stage_help_plain(stage_id: str, topic: str | None = None) -> None:
         "poc show": (
             "Select a PoC by its displayed number and inspect source, revision history, "
             "static validation and execution attempts."
+        ),
+        "poc generate-templates-from-finding": (
+            "Generate editable CWE-specific and CVE-specific templates from the active Finding."
         ),
         "poc generate-diagnostic": (
             "Generate a deterministic HTTP diagnostic source; it does not contact or "

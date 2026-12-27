@@ -1383,6 +1383,115 @@ def generate_diagnostic_pocs_for_finding(
     }
 
 
+
+def generate_vulnerability_poc_templates_for_finding(
+    *, engagement_id: str, finding_id: str, author: str,
+) -> dict[str, object]:
+    """Generate one editable, context-specific template per Finding CWE and CVE."""
+    from vre.cwe_intelligence import cwe_template_profiles
+    from vre.poc_generation import build_vulnerability_poc_template
+
+    context = resolve_poc_context(engagement_id=engagement_id, finding_id=finding_id)
+    finding = context.get("finding")
+    if not isinstance(finding, dict):
+        raise ValueError("The selected Finding has no resolvable context.")
+    cve_context = context.get("cve", {})
+    cwe_context = context.get("cwe", {})
+    cve_ids = list(cve_context.get("ids", [])) if isinstance(cve_context, dict) else []
+    cwe_ids = list(cwe_context.get("ids", [])) if isinstance(cwe_context, dict) else []
+    candidates = {
+        str(item.get("cve_id")): item
+        for item in (cve_context.get("candidates", []) if isinstance(cve_context, dict) else [])
+        if isinstance(item, dict) and item.get("cve_id")
+    }
+    templates: list[tuple[str, dict[str, object] | None, dict[str, object] | None]] = [
+        (str(profile["template_id"]), profile, None)
+        for profile in cwe_template_profiles(cwe_ids)
+    ]
+    templates.extend(
+        (cve_id.lower().replace("-", "_"), None, candidates.get(cve_id, {"cve_id": cve_id}))
+        for cve_id in cve_ids
+    )
+    if not templates:
+        templates.append((
+            "finding_context",
+            {
+                "template_id": "finding_context",
+                "label": str(finding.get("title") or "Finding context"),
+                "domain": "general",
+                "catalog_status": "finding_context",
+                "validation_guidance": (
+                    "Define the exact reproduction request and expected behavior "
+                    "from the Finding's evidence."
+                ),
+                "required_evidence": list(context.get("missing_context", [])),
+            },
+            None,
+        ))
+    finding_context = {
+        "engagement_id": engagement_id,
+        "finding_id": finding_id,
+        "finding": finding,
+        "cve_ids": cve_ids,
+        "cwe_ids": cwe_ids,
+        "evidence_refs": list(context.get("evidence_refs", [])),
+        "missing_context": list(context.get("missing_context", [])),
+        "source_report": context.get("source_report"),
+    }
+    generated_records: list[dict[str, object]] = []
+    for template_id, cwe_profile, cve_candidate in templates:
+        generated = build_vulnerability_poc_template(
+            cwe_profile=cwe_profile, cve_candidate=cve_candidate,
+        )
+        record_cwes = [str(cwe_profile["cwe_id"])] if cwe_profile else []
+        record_cves = [str(cve_candidate["cve_id"])] if cve_candidate else []
+        record = create_poc(
+            title=f"{str(finding.get('title') or 'Finding')[:160]} — {template_id}"[:256],
+            purpose=str(generated["validation_contract"]["objective"]),
+            origin="generated_diagnostic",
+            poc_type="diagnostic",
+            language="python",
+            source_code=str(generated["source_code"]),
+            author=author,
+            engagement_id=engagement_id,
+            finding_id=finding_id,
+            cve_ids=record_cves,
+            cwe_ids=record_cwes,
+            source_reference={
+                "generator": generated["generator"],
+                "generator_version": generated["generator_version"],
+                "template": generated["template"],
+                "parameters": generated["parameters"],
+                "execution_note": generated["execution_note"],
+                "usage_guide": generated["usage_guide"],
+                "validation_contract": generated["validation_contract"],
+                "finding_context": finding_context,
+            },
+        )
+        revision = next(
+            item for item in list_poc_revisions(record.poc_id)
+            if item.revision_number == record.current_revision
+        )
+        validation = validate_poc(record.poc_id, revision_number=record.current_revision)
+        generated_records.append({
+            "template": template_id,
+            "cve_ids": record_cves,
+            "cwe_ids": record_cwes,
+            "poc": record.model_dump(mode="json"),
+            "revision": revision.model_dump(mode="json"),
+            "validation": validation.model_dump(mode="json"),
+        })
+    return {
+        "engagement_id": engagement_id,
+        "finding": finding,
+        "generation_guidance": context.get("generation_guidance"),
+        "generated": generated_records,
+        "generated_count": len(generated_records),
+        "execution_performed": False,
+        "network_requests_performed": 0,
+    }
+
+
 def generate_exploit_poc_scaffold_for_finding(
     *,
     engagement_id: str,
