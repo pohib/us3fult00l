@@ -725,7 +725,7 @@ def main() -> int:
             print(json.dumps({
                 "status": "inconclusive",
                 "reason": type(exc).__name__,
-                "response_body_read": True,
+                "response_body_read": False,
             }))
             return 2
     finally:
@@ -781,7 +781,7 @@ if __name__ == "__main__":
                 "generated_source_executed": False,
                 "network_requests_performed": 0,
                 "runtime_requests": "one HTTP GET when explicitly invoked by the operator",
-                "response_body_read": False,
+                "response_body_read": True,
                 "redirects_followed": False,
                 "automatic_worker_dispatch": False,
                 "operator_risk_acknowledgement_required": True,
