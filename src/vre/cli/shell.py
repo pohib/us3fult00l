@@ -40,6 +40,16 @@ _ASSESSMENT_STAGE_IDS = (
     "post_exploitation_research", "lateral_movement_pivot_research",
     "cleanup_recovery", "reporting",
 )
+
+def _resolve_stage_selector(value: str) -> str | None:
+    """Resolve a displayed Stage Hub number or exact canonical stage ID."""
+    candidate = value.strip()
+    if candidate.isdecimal():
+        index = int(candidate)
+        return _ASSESSMENT_STAGE_IDS[index - 1] if 1 <= index <= len(_ASSESSMENT_STAGE_IDS) else None
+    return candidate if candidate in _ASSESSMENT_STAGE_IDS else None
+
+
 _STYLE = Style.from_dict({
     # Prompt identity, workspace context and operator input have distinct roles.
     "": "#ffffff bold",
@@ -783,9 +793,21 @@ class _CommandLexer:
 
 
 def _format_help_output(output: str) -> str:
-    """Color command names and their descriptions as separate help columns."""
+    """Render help rows with complete multi-token commands and aligned columns."""
+    source_lines = output.splitlines(keepends=True)
+    parsed_rows: dict[int, tuple[str, str, str]] = {}
+    command_width = 0
+    for index, line in enumerate(source_lines):
+        content = line.rstrip("\r\n")
+        match = re.match(r"^(\s{2,})(.+?)(?:\s{2,})(\S.*)$", content)
+        if match and len(match.group(1)) <= 4:
+            indent, command_name, description = match.groups()
+            command_name = command_name.rstrip()
+            parsed_rows[index] = (indent, command_name, description)
+            command_width = max(command_width, len(command_name))
+
     rendered: list[str] = []
-    for line in output.splitlines(keepends=True):
+    for index, line in enumerate(source_lines):
         content = line.rstrip("\r\n")
         ending = "\n" if line.endswith("\n") else ""
         if not content:
@@ -803,16 +825,24 @@ def _format_help_output(output: str) -> str:
         if content.strip().endswith(":") and not content.startswith("  "):
             rendered.append(f"\033[38;5;203m{content}\033[0m{ending}")
             continue
-        match = re.match(r"^(\s{2,})(\S+)(\s+)(.*)$", content)
-        if match and len(match.group(1)) <= 4:
-            indent, command_name, separator, description = match.groups()
+        if index in parsed_rows:
+            indent, command_name, description = parsed_rows[index]
+            padding = " " * (command_width - len(command_name) + 2)
             rendered.append(
                 f"{indent}\033[38;5;114m{command_name}\033[0m"
-                f"{separator}\033[38;5;223m{description}\033[0m{ending}"
+                f"{padding}\033[38;5;223m{description}\033[0m{ending}"
             )
             continue
         if content.startswith("Examples:") or content.startswith("CLI SHELL BUILT-INS"):
             rendered.append(f"\033[38;5;180m{content}\033[0m{ending}")
+            continue
+        compact = re.match(r"^(\s{2,})(\S+)(\s+)(.*)$", content)
+        if compact and len(compact.group(1)) <= 4:
+            indent, command_name, _separator, description = compact.groups()
+            rendered.append(
+                f"{indent}\033[38;5;114m{command_name}\033[0m  "
+                f"\033[38;5;223m{description}\033[0m{ending}"
+            )
             continue
         rendered.append(f"\033[38;5;223m{content}\033[0m{ending}")
     return "".join(rendered)
@@ -5015,12 +5045,30 @@ def run_shell(
                 if len(stage_arguments) == 1:
                     run_shell_action(dispatch, ["stages", "list"])
                 elif len(stage_arguments) == 2:
-                    if run_shell_action(dispatch, ["stages", "open", stage_arguments[1]]):
-                        open_stage_workspace(stage_arguments[1])
+                    stage_id = _resolve_stage_selector(stage_arguments[1])
+                    if stage_id is None:
+                        print(
+                            f"Unknown stage '{stage_arguments[1]}'. "
+                            "Use 'stages' to list the 12 available stages."
+                        )
+                        continue
+                    if run_shell_action(dispatch, ["stages", "open", stage_id]):
+                        open_stage_workspace(stage_id)
                 else:
-                    run_shell_action(dispatch, ["stages", *stage_arguments])
+                    print("Usage: stage open <stage-number|stage-id>")
                 continue
-            if len(stage_arguments) == 2 and stage_arguments[1] in {"activity", "history"}:
+            if stage_arguments and stage_arguments[0] not in {
+                "progress", "history", "start", "complete", "skip"
+            }:
+                resolved_stage = _resolve_stage_selector(stage_arguments[0])
+                if resolved_stage is None:
+                    print(
+                        f"Unknown stage '{stage_arguments[0]}'. "
+                        "Use 'stages' to list the 12 available stages."
+                    )
+                    continue
+                stage_arguments[0] = resolved_stage
+                        if len(stage_arguments) == 2 and stage_arguments[1] in {"activity", "history"}:
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
                     activate_stage(stage_arguments[0])
                     _list_stage_activity(active_stage_id)
@@ -5213,7 +5261,7 @@ def run_shell(
                     print("  clear           Clear the terminal.")
                     print("  back            Return from a lifecycle stage to the global Shell.")
                     print(
-                        "  stage open <stage_id>  Open any lifecycle stage directly."
+                        "  stage open <number|stage_id>  Open one of the 12 lifecycle stages."
                     )
                     print("  exit / quit     Close CLI Shell.")
                     print(
