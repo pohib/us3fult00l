@@ -999,7 +999,7 @@ def test_shell_guides_direct_poc_run_and_persists_process_output(
             "arguments": ["--target", "example.test"],
             "exit_code": 0,
             "error": None,
-            "stdout": "revision two\\n",
+            "stdout": "revision two\n",
             "stderr": "",
         },
     )
@@ -1010,7 +1010,7 @@ def test_shell_guides_direct_poc_run_and_persists_process_output(
     output = capsys.readouterr().out
     assert started["revision_number"] == 2
     assert started["risk_acknowledged"] is True
-    assert finalized["process_result"]["stdout"] == "revision two\\n"
+    assert finalized["process_result"]["stdout"] == "revision two\n"
     assert finalized["outcome"] == "succeeded"
     assert "Evidence records linked: 1" in output
     assert "revision two" in output
@@ -1911,14 +1911,14 @@ def test_help_output_preserves_multiword_commands_and_aligns_columns():
 
     rendered = _format_help_output(
         "APTT CLI SHELL\n"
-        "  poc generate-templates-from-finding  Generate templates for a Finding.\\n"
-        "  stage open                            Open a lifecycle stage.\\n"
-        "  help                                  Show help.\\n"
+        "  poc generate-templates-from-finding  Generate templates for a Finding.\n"
+        "  stage open                            Open a lifecycle stage.\n"
+        "  help                                  Show help.\n"
     )
     plain = re.sub(r"\x1b\[[0-9;]*m", "", rendered)
     assert "\x1b[38;5;114mpoc generate-templates-from-finding\x1b[0m" in rendered
     assert "\x1b[38;5;114mstage open\x1b[0m" in rendered
-    assert "\\x1b[38;5;223mGenerate templates for a Finding." in rendered
+    assert "\x1b[38;5;223mGenerate templates for a Finding." in rendered
     descriptions = [
         line.index(description)
         for line in plain.splitlines()
@@ -1944,7 +1944,7 @@ def test_stage_help_colors_complete_multiword_commands_and_aligns_columns():
 
     assert "\x1b[38;5;114mpoc generate-templates\x1b[0m" in rendered
     assert "\x1b[38;5;114moperations configure\x1b[0m" in rendered
-    assert "\\x1b[38;5;223mSelect a Finding by number" in rendered
+    assert "\x1b[38;5;223mSelect a Finding by number" in rendered
     description_columns = [
         line.index(description)
         for line in plain.splitlines()
@@ -4049,7 +4049,7 @@ def test_shell_guides_operator_edit_of_selected_poc_revision(
         current_revision=2, language="python",
     )
     current = SimpleNamespace(
-        source_code="def check():\\n    return False\\n"
+        source_code="def check():\\n    return False\n"
     )
     captured = {}
     prompts = iter(["1"])
@@ -4065,7 +4065,7 @@ def test_shell_guides_operator_edit_of_selected_poc_revision(
     def editor(command, *, check):
         assert check is False
         Path(command[-1]).write_text(
-            "def check():\\n    return True\\n", encoding="utf-8"
+            "def check():\\n    return True\n", encoding="utf-8"
         )
         return SimpleNamespace(returncode=0)
 

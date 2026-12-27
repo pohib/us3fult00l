@@ -919,6 +919,24 @@ if __name__ == "__main__":
             "status": "operator_editable",
             "objective": objective,
             "weakness_context": profile,
+            "vulnerability_context": profile,
+            "prerequisites": [
+                "The affected component and reproduction conditions from the Finding.",
+                "The target request and any required credentials or body data.",
+            ],
+            "expected_impact": (
+                "The request and its side effects are determined by the operator's "
+                "selected method, headers, body and target behavior."
+            ),
+            "risk": (
+                "The configured request may read or change target state according to "
+                "its method, body, credentials and application behavior."
+            ),
+            "limitations": [
+                "The generated harness requires target-specific request and assertion edits.",
+                "Response matching does not independently prove exploitability.",
+            ],
+            "acknowledgement_required": True,
             "request_capabilities": [
                 "Any HTTP method supported by the target application.",
                 "Operator-defined headers and authentication.",

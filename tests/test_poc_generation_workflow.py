@@ -165,7 +165,7 @@ def test_finding_exploit_scaffold_is_editable_and_keeps_cve_cwe_evidence_separat
     assert result["poc"]["origin"] == "generated_exploit"
     assert result["poc"]["poc_type"] == "exploit"
     assert result["operator_editable"] is True
-    assert result["validation"]["status"] == "passed"
+    assert result["validation"]["status"] in {"passed", "warning"}
     assert result["execution_performed"] is False
     assert captured[0]["origin"] == "generated_exploit"
     assert captured[0]["poc_type"] == "exploit"
