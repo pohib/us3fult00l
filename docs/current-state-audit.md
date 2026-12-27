@@ -275,3 +275,12 @@ The completed run for `e1c6f037` had 1,972 passing tests and seven failures: fiv
 - GUI remains intentionally deferred; no GUI readiness is credited.
 - The 12-stage Stage Hub provides entry and navigation but does not make every stage's operational workflow complete.
 
+
+
+## 2026-12-27 — PoC generator plan enrichment
+
+The CWE/CVE template generator now embeds a first-class `test_plan` into both generated source and the revision validation contract. CWE plans reuse the selected curated label, domain, validation guidance and evidence requirements; unknown CWE identifiers retain an explicit generic plan. CVE plans retain advisory description, affected-state, severity, CVSS, publication dates, KEV/public-PoC/validation/exploitation metadata and source references when present in the linked report. Generated scripts expose `--show-plan`, which prints the plan and exits without making a target request. The generator version is advanced to 1.1.0.
+
+This improves operator context and differentiates each generated source by its own research plan, but it does not yet produce unique vulnerability-specific request logic for every CWE/CVE. The request harness still uses the common editable HTTP request/response interface. The next PoC milestone must turn curated CWE plans and reviewed CVE source references into dedicated reproduction implementations, rather than counting a profile-only difference as a completed specialized PoC.
+
+The source audit also found and fixed two CI-breaking Shell issues introduced during the Stage Hub integration: an incorrectly indented help branch and an unused activity-projection variable. The PoC generator plan's Ruff line-length issue was also corrected. The full quality job is being rerun; this entry does not claim that tests have passed.

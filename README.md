@@ -473,7 +473,7 @@ The same workflow is available through the API:
 
 `POST /v1/engagements/{engagement_id}/findings/{finding_id}/pocs/generate-templates`
 
-Each generated source is a normal editable PoC revision with its own template identity, Finding/report provenance, usage guide and validation contract. Operators can revise the request, parameters, assertions and cleanup logic, then run the selected revision from the PoC Workbench. A generated template is a starting point for a reproducible test, not a claim that the vulnerability has been confirmed or that an unreviewed public PoC is valid. Generation itself does not contact the target.
+Each generated source is a normal editable PoC revision with its own template identity, Finding/report provenance, usage guide and validation contract. The embedded reproduction plan includes the curated CWE objective/domain/evidence requirements or the CVE advisory, affected-state, CVSS, KEV and public-reference metadata available from the linked report. Run `python generated_poc.py --show-plan` to inspect the plan without contacting a target; then edit the source, request parameters, assertions and cleanup logic for the actual environment. The selected revision can be executed from the PoC Workbench. A generated template is a starting point for a reproducible test, not a claim that the vulnerability has been confirmed or that an unreviewed public PoC is valid. Generation itself does not contact the target.
 
 ## Design principles
 
