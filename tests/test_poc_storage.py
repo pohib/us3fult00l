@@ -426,6 +426,32 @@ def test_written_poc_can_start_operator_execution_and_generated_type_is_inferred
         standalone_result.result["process"]["stdout_excerpt"]
         == "standalone execution output"
     )
+    full_stdout = "diagnostic-line\\n" * 1000
+    large_attempt = start_poc_execution_attempt(
+        standalone.poc_id,
+        actor="poc-operator",
+        idempotency_key="standalone-poc-large-output",
+        risk_acknowledged=True,
+        acknowledgement_reason="Operator selected full-output persistence test.",
+    )
+    large_result = record_poc_execution_result(
+        large_attempt.attempt_id,
+        outcome="succeeded",
+        summary="Large standalone process output persisted.",
+        actor="poc-operator",
+        process_result={
+            "performed": True,
+            "runtime_argv": ["python"],
+            "arguments": [],
+            "exit_code": 0,
+            "error": None,
+            "stdout": full_stdout,
+            "stderr": "",
+        },
+    )
+    assert large_result.result["process"]["stdout"] == full_stdout
+    assert large_result.result["process"]["stdout_truncated"] is True
+    assert len(large_result.result["process"]["stdout_excerpt"]) == 6000
 
     generated = create_poc(
         title="Generated diagnostic",

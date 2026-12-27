@@ -279,6 +279,7 @@ def test_api_runs_standalone_poc_without_campaign_or_engagement(monkeypatch) -> 
     assert payload["attempt"]["status"] == "succeeded"
     assert payload["attempt"]["evidence_record_ids"] == []
     assert payload["process"]["stdout"] == "standalone api output"
+    assert payload["attempt"]["result"]["process"]["stdout"] == "standalone api output"
     assert captured["source_code"] == "print('standalone api')"
 
 

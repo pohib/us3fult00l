@@ -6300,6 +6300,8 @@ def test_tui_runs_selected_poc_revision_and_displays_process_output(
                         "runtime_argv": ["python"],
                         "exit_code": 0,
                         "error": None,
+                        "stdout": "complete process output\\n",
+                        "stderr": "complete stderr\\n",
                         "stdout_excerpt": "ran\\n",
                         "stderr_excerpt": "",
                     }
@@ -6326,7 +6328,8 @@ def test_tui_runs_selected_poc_revision_and_displays_process_output(
             restored_output = str(
                 app.query_one("#poc-execution-output", Static).render()
             )
-            assert "ran" in restored_output
+            assert "complete process output" in restored_output
+            assert "complete stderr" in restored_output
 
     import asyncio
     asyncio.run(exercise())

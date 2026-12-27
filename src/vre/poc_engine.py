@@ -69,7 +69,7 @@ def _redact_poc_output(value: str) -> str:
 def _poc_execution_process_payload(
     process_result: dict[str, object] | None,
 ) -> dict[str, object]:
-    """Build a bounded, redacted process snapshot for the attempt result."""
+    """Preserve full process streams plus redacted excerpts and integrity digests."""
     if process_result is None:
         return {}
     stdout = str(process_result.get("stdout") or "")
@@ -87,6 +87,8 @@ def _poc_execution_process_payload(
             "arguments_sha256": argument_digest,
             "exit_code": process_result.get("exit_code"),
             "error": process_result.get("error"),
+            "stdout": stdout,
+            "stderr": stderr,
             "stdout_excerpt": stdout_excerpt,
             "stderr_excerpt": stderr_excerpt,
             "stdout_sha256": hashlib.sha256(stdout.encode("utf-8")).hexdigest(),
@@ -1065,7 +1067,11 @@ def record_poc_execution_result(
                         "poc_id": process_attempt.poc_id,
                         "revision_number": process_attempt.revision_number,
                         "source_sha256": process_attempt.source_sha256,
-                        **process_payload["process"],
+                        **{
+                            key: value
+                            for key, value in process_payload["process"].items()
+                            if key not in {"stdout", "stderr"}
+                        },
                     },
                 )
             except (OSError, RuntimeError, TypeError, ValueError):

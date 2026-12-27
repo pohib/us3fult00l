@@ -2298,6 +2298,24 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
                 print(f"    [{check.status}] {check.check_id}: {check.summary}")
         attempts = list_poc_execution_attempts(record.poc_id)
         print(f"  Execution attempts: {len(attempts)}")
+        latest_output_attempt = next(
+            (
+                item for item in attempts
+                if isinstance(getattr(item, "result", None), dict)
+                and isinstance(item.result.get("process"), dict)
+            ),
+            None,
+        )
+        if latest_output_attempt is not None:
+            process = latest_output_attempt.result["process"]
+            print(
+                f"  Latest output: attempt {latest_output_attempt.attempt_id[:8]} "
+                f"· exit code {process.get('exit_code')}"
+            )
+            print("  STDOUT:")
+            _print_task_output(str(process.get("stdout", process.get("stdout_excerpt")) or ""))
+            print("  STDERR:")
+            _print_task_output(str(process.get("stderr", process.get("stderr_excerpt")) or ""))
         for attempt in attempts:
             print(
                 f"    {attempt.attempt_id[:8]} · r{attempt.revision_number} · "

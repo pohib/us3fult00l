@@ -13891,8 +13891,8 @@ class OperatorWorkspaceApp(App[None]):
                     f"Runtime: {' '.join(process.get('runtime_argv') or [])}\\n"
                     f"Exit code: {process.get('exit_code')}\\n"
                     f"Error: {process.get('error') or '—'}\\n"
-                    f"STDOUT:\\n{process.get('stdout_excerpt') or ''}\\n"
-                    f"STDERR:\\n{process.get('stderr_excerpt') or ''}"
+                    f"STDOUT:\\n{process.get('stdout', process.get('stdout_excerpt')) or ''}\\n"
+                    f"STDERR:\\n{process.get('stderr', process.get('stderr_excerpt')) or ''}"
                 )
             else:
                 self.query_one("#poc-execution-output", Static).update(
