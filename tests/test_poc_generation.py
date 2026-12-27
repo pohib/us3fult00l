@@ -143,10 +143,14 @@ def test_exploit_generator_creates_editable_request_harness_without_target_activ
     assert "--expect-marker" in source
     assert "NotImplementedError" not in source
     assert "GET-only" in source
-    assert generated["validation_contract"]["weakness_context"] == {
-        "cve_ids": ["CVE-2025-1234"],
-        "cwe_ids": ["CWE-79"],
-    }
+    assert generated["validation_contract"]["weakness_context"]["cve_ids"] == [
+        "CVE-2025-1234"
+    ]
+    assert generated["validation_contract"]["weakness_context"]["cwe_ids"] == ["CWE-79"]
+    assert generated["validation_contract"]["weakness_context"]["template"] == (
+        "http_request_exploit"
+    )
+    assert generated["validation_contract"]["weakness_context"]["purpose"]
     assert generated["execution_performed"] is False
     assert generated["network_requests_performed"] == 0
     assert "operator-selected HTTP methods" in generated["execution_note"]
@@ -227,38 +231,36 @@ def test_vulnerability_templates_are_specific_to_each_cwe_and_cve() -> None:
     assert cve["network_requests_performed"] == 0
 
 
-def test_cwe639_exploit_generator_is_read_only_and_requires_operator_credentials() -> None:
+def test_cwe639_gets_editable_general_exploit_harness_without_method_restrictions() -> None:
     from vre.poc_generation import build_exploit_poc_scaffold
 
     generated = build_exploit_poc_scaffold(cwe_ids=["CWE-639"])
     source = generated["source_code"]
     ast.parse(source)
-    assert generated["template"] == "http_bola_read_only"
-    assert "method=\"GET\"" in source
-    assert "response_body_read" in source
+    assert generated["template"] == "http_request_exploit"
+    assert generated["validation_contract"]["weakness_context"]["cwe_ids"] == ["CWE-639"]
+    assert '"--method", default="GET"' in source
+    assert "POST, PUT, PATCH, DELETE" in source
+    assert "--body-file" in source
     assert "response.read()" in source
-    assert generated["validation_contract"]["execution_policy"]["response_body_read"] is True
-    assert "HTTPRedirectHandler" in source
-    assert "--acknowledge-risk" not in source
-    assert "choices=range(1, 16)" not in source
-    assert "APTT_TEST_AUTHORIZATION" in source
-    assert "subprocess" not in source
-    assert generated["validation_contract"]["max_impact"] == "active"
+    assert "--authorization-env" in source
+    assert generated["validation_contract"]["max_impact"] == "operator_configured"
     assert generated["execution_performed"] is False
     assert generated["network_requests_performed"] == 0
 
 
-def test_cwe863_uses_the_bounded_object_authorization_proof() -> None:
+def test_cwe863_gets_editable_general_exploit_harness_without_method_restrictions() -> None:
     from vre.poc_generation import build_exploit_poc_scaffold
 
     generated = build_exploit_poc_scaffold(cwe_ids=["CWE-863"])
     ast.parse(generated["source_code"])
-    assert generated["template"] == "http_bola_read_only"
+    assert generated["template"] == "http_request_exploit"
     assert generated["validation_contract"]["weakness_context"]["cwe_ids"] == [
         "CWE-863"
     ]
-    assert 'method="GET"' in generated["source_code"]
-    assert "response.read()" in generated["source_code"]
+    assert '"--method", default="GET"' in generated["source_code"]
+    assert "--body" in generated["source_code"]
+    assert "--header" in generated["source_code"]
     assert generated["execution_performed"] is False
     assert generated["network_requests_performed"] == 0
 

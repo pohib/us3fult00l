@@ -1955,7 +1955,7 @@ def test_stage_help_colors_complete_multiword_commands_and_aligns_columns():
         )
         if description in line
     ]
-    assert len(description_columns) == 3
+    assert len(description_columns) == 4
     assert len(set(description_columns)) == 1
 
 
@@ -3530,7 +3530,7 @@ def test_shell_root_help_uses_stage_open_instead_of_removed_use_command(
     plain_output = re.sub(r"\x1b\[[0-9;]*m", "", output)
     assert "stage open <number|stage_id>" in plain_output
     assert "use [stage_id" not in plain_output
-    assert "config          Configure local language" in plain_output
+    assert re.search(r"^\s*config\s+Configure local language", plain_output, re.MULTILINE)
 
 
 
