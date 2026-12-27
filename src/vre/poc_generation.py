@@ -753,10 +753,16 @@ def _expand(value: str, object_id: str, principal: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description="APTT multi-principal authorization PoC")
     parser.add_argument("--show-plan", action="store_true")
-    parser.add_argument("--url", help="Target URL with optional {object_id}/{principal} placeholders")
+    parser.add_argument(
+        "--url", help="Target URL with optional {object_id}/{principal} placeholders"
+    )
     parser.add_argument("--method", default="GET", help="Any HTTP method supported by the target")
-    parser.add_argument("--header", action="append", default=[], help="Request header Name: value; repeatable")
-    parser.add_argument("--principal", action="append", default=[], help="Principal label=ENV_VAR; repeatable")
+    parser.add_argument(
+        "--header", action="append", default=[], help="Request header Name: value; repeatable"
+    )
+    parser.add_argument(
+        "--principal", action="append", default=[], help="Principal label=ENV_VAR; repeatable"
+    )
     parser.add_argument("--authorization-header", default="Authorization")
     parser.add_argument("--object-id", default="")
     parser.add_argument("--body", default=None)
@@ -873,7 +879,10 @@ def main() -> int:
             marker: marker.encode("utf-8") in response_body
             for marker in args.expect_marker
         }
-        evaluated = ([status_check] if status_check is not None else []) + list(marker_checks.values())
+        evaluated = (
+            ([status_check] if status_check is not None else [])
+            + list(marker_checks.values())
+        )
         checks_passed = all(evaluated) if evaluated else True
         all_checks_passed = all_checks_passed and checks_passed
 
@@ -892,7 +901,11 @@ def main() -> int:
             "request_url": request_url,
             "request_header_names": sorted(request_headers),
             "request_body_bytes": len(request_body or b""),
-            "request_body_sha256": hashlib.sha256(request_body).hexdigest() if request_body is not None else None,
+            "request_body_sha256": (
+                hashlib.sha256(request_body).hexdigest()
+                if request_body is not None
+                else None
+            ),
             "http_status": status,
             "response_headers": response_headers,
             "response_body_bytes": len(response_body),
@@ -903,7 +916,12 @@ def main() -> int:
             "response_equal_to_baseline": equal_to_baseline,
         })
 
-    outcome = "inconclusive" if request_errors else "checks_matched" if all_checks_passed else "checks_not_matched"
+    if request_errors:
+        outcome = "inconclusive"
+    elif all_checks_passed:
+        outcome = "checks_matched"
+    else:
+        outcome = "checks_not_matched"
     print(json.dumps({
         "template": PROFILE["template"],
         "profile": PROFILE,
@@ -957,7 +975,8 @@ def build_exploit_poc_scaffold(
         "finding_context": dict(finding_context or {}),
         "template": template_id,
         "purpose": (
-            "Compare operator-configured requests across multiple principals for authorization behavior."
+            "Compare operator-configured requests across multiple principals "
+            "for authorization behavior."
             if authorization_template
             else (
                 "Editable request-based reproduction harness. Configure the method, URL, "
