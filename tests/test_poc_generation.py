@@ -149,7 +149,8 @@ def test_exploit_generator_creates_editable_scaffold_without_payload_or_target_a
 
 
 def test_vulnerability_templates_are_specific_to_each_cwe_and_cve() -> None:
-    import json
+    import ast
+
     from vre.poc_generation import build_vulnerability_poc_template
 
     cwe = build_vulnerability_poc_template(cwe_profile={
@@ -172,7 +173,8 @@ def test_vulnerability_templates_are_specific_to_each_cwe_and_cve() -> None:
     assert cve["template"] == "cve_2025_12345"
     assert "response.read()" in cwe["source_code"]
     assert "response.read()" in cve["source_code"]
-    assert json.loads(cwe["source_code"].split("PROFILE = json.loads(", 1)[1].split(")", 1)[0].strip('"')) if False else True
+    ast.parse(cwe["source_code"])
+    ast.parse(cve["source_code"])
     assert cwe["validation_contract"]["weakness_context"]["cwe"]["cwe_id"] == "CWE-79"
     assert cve["validation_contract"]["weakness_context"]["cve"]["description"] == (
         "A test vulnerability in Example Server."

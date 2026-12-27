@@ -622,7 +622,9 @@ if __name__ == "__main__":
                 "Edit the generated request and assertions for the actual CWE/CVE behavior.",
             ],
             "invocation": "python generated_poc.py --url https://target.example/path",
-            "expected_output": "JSON with response metadata, digest, excerpt and assertion results.",
+            "expected_output": (
+                "JSON with response metadata, digest, excerpt and assertion results."
+            ),
             "cleanup": "Define cleanup in the editable source when the test changes target state.",
         },
         "execution_note": (
