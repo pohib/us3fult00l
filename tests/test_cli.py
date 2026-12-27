@@ -2745,3 +2745,54 @@ def test_cli_poc_source_applicability_uses_explicit_json_evidence(capsys, monkey
     assert payload["status"] == "claims_match"
     assert captured["source_claims"] == {"cve_ids": ["CVE-2025-12345"]}
     assert captured["target_evidence"] == {"cve_ids": ["CVE-2025-12345"]}
+
+
+def test_cli_stages_open_resolves_number_and_rejects_unregistered_stage(
+    monkeypatch, capsys
+) -> None:
+    from types import SimpleNamespace
+
+    import vre.application.context as context_module
+    import vre.application.standalone as standalone_module
+    from vre.main import run
+
+    project = SimpleNamespace(project_id="project-1", name="Project")
+    engagement = SimpleNamespace(
+        engagement_id="engagement-1",
+        name="Engagement",
+        status="active",
+        assessment_profile="black_box",
+        operating_mode="manual",
+        scope_mode="unscoped",
+        execution_impact_profile="low_impact",
+        active_stage_id="poc_engineering",
+    )
+    selected = SimpleNamespace(project=project, engagement=engagement)
+    context_service = SimpleNamespace(
+        restore=lambda: SimpleNamespace(project=None, engagement=None),
+        select_stage=lambda stage_id: (
+            setattr(engagement, "active_stage_id", stage_id) or selected
+        ),
+    )
+    monkeypatch.setattr(
+        context_module, "WorkspaceContextService", lambda: context_service
+    )
+    captured = {}
+    monkeypatch.setattr(
+        standalone_module,
+        "prepare_standalone_assessment_context",
+        lambda stage_id, **_kwargs: (
+            captured.update(stage_id=stage_id)
+            or SimpleNamespace(project=project, engagement=engagement)
+        ),
+    )
+
+    run(["stages", "open", "4", "--json"])
+    payload = json.loads(capsys.readouterr().out)
+    assert captured["stage_id"] == "poc_engineering"
+    assert payload["stage_id"] == "poc_engineering"
+    assert payload["stage"] == "PoC Engineering"
+
+    with pytest.raises(SystemExit) as exc:
+        run(["stages", "open", "not-a-stage"])
+    assert exc.value.code == 2
