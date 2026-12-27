@@ -46,7 +46,9 @@ def _resolve_stage_selector(value: str) -> str | None:
     candidate = value.strip()
     if candidate.isdecimal():
         index = int(candidate)
-        return _ASSESSMENT_STAGE_IDS[index - 1] if 1 <= index <= len(_ASSESSMENT_STAGE_IDS) else None
+        if 1 <= index <= len(_ASSESSMENT_STAGE_IDS):
+            return _ASSESSMENT_STAGE_IDS[index - 1]
+        return None
     return candidate if candidate in _ASSESSMENT_STAGE_IDS else None
 
 
