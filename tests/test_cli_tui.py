@@ -7057,3 +7057,65 @@ def test_tui_assesses_source_applicability_without_claiming_confirmation(tmp_pat
             assert app.notice
 
     asyncio.run(scenario())
+
+def test_tui_generates_cwe_and_cve_templates_into_editable_poc_workbench(tmp_path, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    engagement = SimpleNamespace(
+        engagement_id="engagement-1", status="active", name="Test engagement"
+    )
+    context = _ContextService()
+    context.engagement = engagement
+    app = OperatorWorkspaceApp(
+        context_service=context,
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        poc_loader=lambda: [],
+    )
+    generated = {
+        "generated_count": 2,
+        "generated": [{
+            "template": "cwe_79",
+            "cwe_ids": ["CWE-79"],
+            "cve_ids": [],
+            "poc": {
+                "poc_id": "poc-cwe-79",
+                "title": "Finding — cwe_79",
+                "purpose": "Compare raw and encoded reflection.",
+            },
+            "revision": {
+                "revision_number": 1,
+                "source_code": "print('CWE-79 template')\\n",
+            },
+            "validation": {"status": "passed"},
+        }, {
+            "template": "cve_2025_12345",
+            "cwe_ids": [],
+            "cve_ids": ["CVE-2025-12345"],
+            "poc": {"poc_id": "poc-cve", "title": "Finding — CVE", "purpose": "CVE check"},
+            "revision": {"revision_number": 1, "source_code": "print('CVE template')\\n"},
+            "validation": {"status": "passed"},
+        }],
+    }
+    monkeypatch.setattr(
+        "vre.poc_engine.generate_vulnerability_poc_templates_for_finding",
+        lambda **_kwargs: generated,
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)):
+            app.action_show_poc()
+            app._refresh_pocs = lambda: None
+            app._preview_poc_context = lambda: None
+            app.query_one("#poc-finding", Input).value = "finding-1"
+            app._generate_vulnerability_templates_from_finding()
+            assert app.selected_poc_id == "poc-cwe-79"
+            assert app.query_one("#poc-type", Select).value == "diagnostic"
+            assert "CWE-79 template" in app.query_one("#poc-source", TextArea).text
+            contract = app.query_one("#poc-validation-contract", TextArea).text
+            assert "cwe_79" in contract
+            assert "cve_2025_12345" in contract
+            assert "Generated 2 editable" in app.notice
+
+    asyncio.run(scenario())
+
+

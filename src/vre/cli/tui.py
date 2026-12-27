@@ -3236,6 +3236,10 @@ class OperatorWorkspaceApp(App[None]):
                             self._tr("Generate exploit PoC from Finding"),
                             id="poc-generate-exploit-from-finding",
                         )
+                        yield Button(
+                            self._tr("Generate CWE/CVE templates from Finding"),
+                            id="poc-generate-vulnerability-templates",
+                        )
                         yield Button(self._tr("Create PoC"), id="poc-create", variant="primary")
                         yield Button(self._tr("Save new revision"), id="poc-revise")
                         yield Button(self._tr("Validate selected revision"), id="poc-validate")
@@ -9905,6 +9909,8 @@ class OperatorWorkspaceApp(App[None]):
             self._generate_diagnostics_from_finding()
         elif button_id == "poc-generate-exploit-from-finding":
             self._generate_exploit_scaffold_from_finding()
+        elif button_id == "poc-generate-vulnerability-templates":
+            self._generate_vulnerability_templates_from_finding()
         elif button_id == "poc-create":
             self._create_poc_from_form()
         elif button_id == "poc-revise":
@@ -13619,6 +13625,78 @@ class OperatorWorkspaceApp(App[None]):
             )
         except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
             self._set_notice(f"{self._tr('Finding-based PoC generation failed')}: {exc}")
+
+
+    def _generate_vulnerability_templates_from_finding(self) -> None:
+        """Generate and load the separate CWE/CVE templates for the active Finding."""
+        try:
+            from vre.poc_engine import generate_vulnerability_poc_templates_for_finding
+
+            engagement_id = self._active_engagement_id()
+            finding_id = self.query_one("#poc-finding", Input).value.strip()
+            if not engagement_id:
+                raise ValueError(
+                    self._tr("Select an active Engagement before generating from a Finding.")
+                )
+            if not finding_id:
+                raise ValueError(
+                    self._tr("Enter the Finding ID to generate PoC templates.")
+                )
+            result = generate_vulnerability_poc_templates_for_finding(
+                engagement_id=engagement_id,
+                finding_id=finding_id,
+                author=self.query_one("#poc-author", Input).value.strip() or "operator",
+            )
+            generated = result["generated"]
+            self.query_one("#poc-validation-contract", TextArea).text = json.dumps(
+                {
+                    "generated_count": result["generated_count"],
+                    "templates": [
+                        {
+                            "template": item["template"],
+                            "cve_ids": item["cve_ids"],
+                            "cwe_ids": item["cwe_ids"],
+                            "poc": item["poc"],
+                            "revision": item["revision"],
+                            "validation": item["validation"],
+                        }
+                        for item in generated
+                    ],
+                    "execution_performed": False,
+                    "network_requests_performed": 0,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+            if generated:
+                first = generated[0]
+                poc = first["poc"]
+                revision = first["revision"]
+                validation = first.get("validation", {})
+                self.selected_poc_id = str(poc["poc_id"])
+                self.query_one("#poc-name", Input).value = str(poc["title"])
+                self.query_one("#poc-purpose", Input).value = str(poc["purpose"])
+                self.query_one("#poc-origin", Select).value = "generated_diagnostic"
+                self.query_one("#poc-type", Select).value = "diagnostic"
+                self.query_one("#poc-language", Select).value = "python"
+                self.query_one("#poc-source", TextArea).text = str(revision["source_code"])
+                self.query_one("#poc-cves", Input).value = ", ".join(first["cve_ids"])
+                self.query_one("#poc-cwes", Input).value = ", ".join(first["cwe_ids"])
+                if validation:
+                    self.query_one("#poc-validation-result", Static).update(
+                        f"{str(validation.get('status', 'unknown')).upper()} · "
+                        f"revision {revision['revision_number']} · "
+                        f"{self._tr('Static validation')}"
+                    )
+                self._refresh_pocs()
+                self._preview_poc_context()
+            self._set_notice(
+                self._tr("Generated {count} editable CWE/CVE PoC template(s).").format(
+                    count=len(generated)
+                )
+            )
+        except (OSError, RuntimeError, TypeError, ValueError, KeyError) as exc:
+            self._set_notice(f"{self._tr('PoC template generation failed')}: {exc}")
 
     def _generate_exploit_scaffold_from_finding(self) -> None:
         """Create an editable exploit-development scaffold from Finding provenance."""
