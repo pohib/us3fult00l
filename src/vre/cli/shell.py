@@ -5070,7 +5070,7 @@ def run_shell(
                     )
                     continue
                 stage_arguments[0] = resolved_stage
-                        if len(stage_arguments) == 2 and stage_arguments[1] in {"activity", "history"}:
+            if len(stage_arguments) == 2 and stage_arguments[1] in {"activity", "history"}:
                 if run_shell_action(dispatch, ["stages", "open", stage_arguments[0]]):
                     activate_stage(stage_arguments[0])
                     _list_stage_activity(active_stage_id)
