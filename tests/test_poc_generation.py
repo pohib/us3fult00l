@@ -187,7 +187,18 @@ def test_vulnerability_templates_are_specific_to_each_cwe_and_cve() -> None:
 
     assert embedded_profile(cwe["source_code"])["cwe"]["cwe_id"] == "CWE-79"
     assert embedded_profile(cve["source_code"])["cve"]["cve_id"] == "CVE-2025-12345"
-    assert cwe["validation_contract"]["weakness_context"]["cwe"]["cwe_id"] == "CWE-79"
+    cwe_profile = embedded_profile(cwe["source_code"])
+    cve_profile = embedded_profile(cve["source_code"])
+    assert cwe_profile["cwe"]["cwe_id"] == "CWE-79"
+    assert cwe_profile["test_plan"]["title"] == "Cross-site scripting"
+    assert "rendering sink" in cwe_profile["test_plan"]["steps"][0]
+    assert cve_profile["test_plan"]["title"] == "Reproduction plan for CVE-2025-12345"
+    assert cve_profile["test_plan"]["affected"] == "affected"
+    assert cve_profile["test_plan"]["cvss_score"] == 8.1
+    assert cve_profile["test_plan"]["references"] == ["https://example.test/advisory"]
+    assert "--show-plan" in cwe["source_code"]
+    assert 'if args.show_plan:' in cwe["source_code"]
+    assert cwe["validation_contract"]["test_plan"]["title"] == "Cross-site scripting"
     assert cwe["validation_contract"]["timeout_seconds"] == 10
     assert cve["validation_contract"]["timeout_seconds"] == 10
     assert cve["validation_contract"]["weakness_context"]["cve"]["description"] == (
@@ -234,3 +245,64 @@ def test_cwe863_uses_the_bounded_object_authorization_proof() -> None:
     assert "response.read()" in generated["source_code"]
     assert generated["execution_performed"] is False
     assert generated["network_requests_performed"] == 0
+
+
+def test_vulnerability_template_exposes_identifier_specific_plan_without_network_access():
+    from vre.poc_generation import build_vulnerability_poc_template
+
+    profile = {
+        "cwe_id": "CWE-639",
+        "template_id": "cwe_639",
+        "label": "Authorization bypass through user-controlled object key",
+        "domain": "web_api",
+        "catalog_status": "curated",
+        "validation_guidance": (
+            "Compare access to a synthetic object under two distinct test principals."
+        ),
+        "required_evidence": [
+            "two principals with distinct object ownership",
+            "same object request under both principals",
+        ],
+    }
+    generated = build_vulnerability_poc_template(cwe_profile=profile)
+    source = generated["source_code"]
+    ast.parse(source)
+
+    assert "two principals with distinct object ownership" in source
+    assert "Define a positive reproduction and a negative control" in source
+    assert "--show-plan" in source
+    assert "if args.show_plan:" in source
+    assert generated["validation_contract"]["test_plan"]["domain"] == "web_api"
+    assert generated["validation_contract"]["test_plan"]["required_evidence"] == (
+        profile["required_evidence"]
+    )
+    assert generated["execution_performed"] is False
+    assert generated["network_requests_performed"] == 0
+
+
+def test_cve_template_preserves_advisory_evidence_and_exploitation_metadata():
+    from vre.poc_generation import build_vulnerability_poc_template
+
+    generated = build_vulnerability_poc_template(cve_candidate={
+        "cve_id": "CVE-2025-98765",
+        "description": "A test issue in Example Server.",
+        "affected": "affected",
+        "severity": "critical",
+        "cvss_score": 9.8,
+        "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "kev": True,
+        "public_poc": True,
+        "poc_validated": False,
+        "exploitation_status": "known_exploited",
+        "confidence": "high",
+        "published": "2025-01-01",
+        "last_modified": "2025-02-01",
+        "poc_references": [{"url": "https://example.test/source"}],
+    })
+    plan = generated["validation_contract"]["test_plan"]
+    assert plan["affected"] == "affected"
+    assert plan["kev"] is True
+    assert plan["exploitation_status"] == "known_exploited"
+    assert plan["confidence"] == "high"
+    assert plan["references"] == ["https://example.test/source"]
+    assert generated["source_code"].count("CVE-2025-98765") >= 1
