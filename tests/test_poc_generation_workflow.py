@@ -177,3 +177,78 @@ def test_finding_exploit_scaffold_is_editable_and_keeps_cve_cwe_evidence_separat
     assert captured[0]["source_reference"]["template"] == "http_bola_read_only"
     assert "method=\"GET\"" in captured[0]["source_code"]
     assert "response.read(" not in captured[0]["source_code"]
+
+
+def test_exploit_poc_template_executes_operator_configured_post_request(tmp_path):
+    import json
+    import subprocess
+    import sys
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    from vre.poc_generation import build_exploit_poc_scaffold
+
+    received = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            received["method"] = self.command
+            received["body"] = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            received["header"] = self.headers.get("X-APTT-Test")
+            payload = b"created object"
+            self.send_response(201)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *_args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    worker = Thread(target=server.serve_forever, daemon=True)
+    worker.start()
+    try:
+        generated = build_exploit_poc_scaffold(
+            cve_ids=["CVE-2025-12345"],
+            cwe_ids=["CWE-639"],
+        )
+        source_path = tmp_path / "generated_exploit.py"
+        source_path.write_text(generated["source_code"], encoding="utf-8")
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(source_path),
+                "--url",
+                f"http://127.0.0.1:{server.server_port}/objects",
+                "--method",
+                "POST",
+                "--header",
+                "X-APTT-Test: present",
+                "--header",
+                "Content-Type: application/json",
+                "--body",
+                '{"object_id":42}',
+                "--expect-status",
+                "201",
+                "--expect-marker",
+                "created object",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr + result.stdout
+        output = json.loads(result.stdout)
+        assert output["request_method"] == "POST"
+        assert output["http_status"] == 201
+        assert output["outcome"] == "matched"
+        assert received == {
+            "method": "POST",
+            "body": b'{"object_id":42}',
+            "header": "present",
+        }
+    finally:
+        server.shutdown()
+        server.server_close()
+        worker.join(timeout=2)

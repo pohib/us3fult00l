@@ -776,14 +776,34 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="APTT editable HTTP PoC")
     parser.add_argument("--show-plan", action="store_true")
     parser.add_argument("--url", help="Target URL for the reproduction request")
-    parser.add_argument("--method", default="GET", help="HTTP method (GET, POST, PUT, PATCH, DELETE, etc.)")
-    parser.add_argument("--header", action="append", default=[], help="Request header in Name: value form; repeatable")
-    parser.add_argument("--authorization-env", default="", help="Optional environment variable containing Authorization value")
+    parser.add_argument(
+        "--method", default="GET",
+        help="HTTP method (GET, POST, PUT, PATCH, DELETE, etc.)",
+    )
+    parser.add_argument(
+        "--header", action="append", default=[],
+        help="Request header in Name: value form; repeatable",
+    )
+    parser.add_argument(
+        "--authorization-env", default="",
+        help="Optional environment variable containing Authorization value",
+    )
     parser.add_argument("--body", default=None, help="Request body text")
-    parser.add_argument("--body-file", default=None, help="Read request body bytes from this file")
-    parser.add_argument("--expect-status", action="append", type=int, default=[], help="Expected HTTP status; repeatable")
-    parser.add_argument("--expect-marker", action="append", default=[], help="Expected response-body marker; repeatable")
-    parser.add_argument("--timeout", type=float, default=None, help="Optional request timeout in seconds")
+    parser.add_argument(
+        "--body-file", default=None, help="Read request body bytes from this file",
+    )
+    parser.add_argument(
+        "--expect-status", action="append", type=int, default=[],
+        help="Expected HTTP status; repeatable",
+    )
+    parser.add_argument(
+        "--expect-marker", action="append", default=[],
+        help="Expected response-body marker; repeatable",
+    )
+    parser.add_argument(
+        "--timeout", type=float, default=None,
+        help="Optional request timeout in seconds",
+    )
     parser.add_argument("--authorization-reference", default="")
     args = parser.parse_args()
 
@@ -916,7 +936,9 @@ if __name__ == "__main__":
             "execution_policy": {
                 "generated_source_executed": False,
                 "network_requests_performed": 0,
-                "runtime_requests": "Only when the operator explicitly executes the selected revision.",
+                "runtime_requests": (
+                    "Only when the operator explicitly executes the selected revision."
+                ),
                 "operator_risk_acknowledgement_required": True,
             },
             "max_impact": "operator_configured",
@@ -943,7 +965,10 @@ if __name__ == "__main__":
                 "operator edits provide the target-specific vulnerability logic.",
                 "A matching response is evidence for review, not by itself a vulnerability verdict.",
             ],
-            "cleanup": "Document and implement cleanup for any state-changing request in the editable source.",
+            "cleanup": (
+                "Document and implement cleanup for any state-changing request "
+                "in the editable source."
+            ),
         },
         "execution_note": (
             "The generated source is an editable request-based PoC harness. "
