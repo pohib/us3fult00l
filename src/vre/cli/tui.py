@@ -5772,9 +5772,18 @@ class OperatorWorkspaceApp(App[None]):
             )
             return False
 
-        self.active_project = prepared.project
-        self.active_engagement = prepared.engagement
-        self.selected_engagement_id = str(prepared.engagement.engagement_id)
+        try:
+            selected_context = self.context_service.select_stage(str(stage["stage_id"]))
+        except (OSError, RuntimeError, ValueError, TypeError) as exc:
+            self._set_notice(
+                f"{self._tr('Could not persist selected assessment stage')}: {exc}"
+            )
+            return False
+
+        self.active_project = selected_context.project
+        self.active_engagement = selected_context.engagement
+        self.selected_engagement_id = str(selected_context.engagement.engagement_id)
+        self.selected_assessment_stage_id = str(stage["stage_id"])
         self._update_context_label()
         self._refresh_dashboard()
         self._set_notice(
