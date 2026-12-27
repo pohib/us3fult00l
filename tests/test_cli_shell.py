@@ -603,6 +603,34 @@ def test_shell_task_artifacts_are_metadata_only_and_do_not_download(
     assert "task export <task-number> <artifact-number>" in output
 
 
+def test_shell_stage_open_accepts_number_and_rejects_unknown_stage(
+    monkeypatch, tmp_path, capsys
+):
+    from vre.cli import shell as shell_module
+
+    commands = iter(["stage open 4", "stage open random_stage", "exit"])
+
+    class FakeSession:
+        def __init__(self, **_kwargs):
+            pass
+
+        def prompt(self, *_args, **_kwargs):
+            return next(commands)
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.setattr(shell_module, "PromptSession", FakeSession)
+    monkeypatch.setattr(shell_module, "_workspace_prompt_label", lambda: "host")
+    monkeypatch.setattr("vre.cli.branding.print_shell_banner", lambda: None)
+    dispatched = []
+    shell_module.run_shell(
+        _build_parser(),
+        lambda arguments: dispatched.append(list(arguments or [])),
+    )
+
+    assert dispatched == [["stages", "open", "poc_engineering"]]
+    assert "Unknown stage 'random_stage'" in capsys.readouterr().out
+
+
 def test_shell_stage_open_explicit_form_dispatches_stage_id(monkeypatch, tmp_path):
     from vre.cli import shell as shell_module
 
@@ -1802,6 +1830,44 @@ def test_shell_formats_artifact_review_and_planner_followups():
     assert "PLANNER REFRESH // AFTER ARTIFACT REVIEW" in output
     assert "network.dns_resolution: ready_for_analysis" in output
     assert "artifact-secret" not in output
+
+
+def test_help_output_preserves_multiword_commands_and_aligns_columns():
+    import re
+
+    from vre.cli.shell import _format_help_output
+
+    rendered = _format_help_output(
+        "APTT CLI SHELL\\n"
+        "  poc generate-templates-from-finding  Generate templates for a Finding.\\n"
+        "  stage open                            Open a lifecycle stage.\\n"
+        "  help                                  Show help.\\n"
+    )
+    plain = re.sub(r"\\x1b\\[[0-9;]*m", "", rendered)
+    assert "\\x1b[38;5;114mpoc generate-templates-from-finding\\x1b[0m" in rendered
+    assert "\\x1b[38;5;114mstage open\\x1b[0m" in rendered
+    assert "\\x1b[38;5;223mGenerate templates for a Finding." in rendered
+    descriptions = [
+        line.index(description)
+        for line in plain.splitlines()
+        for description in ("Generate templates", "Open a lifecycle", "Show help.")
+        if description in line
+    ]
+    assert len(descriptions) == 3
+    assert len(set(descriptions)) == 1
+
+
+def test_stage_selector_resolves_only_registered_stages():
+    from vre.cli.shell import _ASSESSMENT_STAGE_IDS, _resolve_stage_selector
+
+    assert _resolve_stage_selector("1") == "engagement_setup"
+    assert _resolve_stage_selector("12") == "reporting"
+    assert _resolve_stage_selector("4") == "poc_engineering"
+    assert _resolve_stage_selector("poc_engineering") == "poc_engineering"
+    assert _resolve_stage_selector("0") is None
+    assert _resolve_stage_selector("13") is None
+    assert _resolve_stage_selector("made_up_stage") is None
+    assert len(_ASSESSMENT_STAGE_IDS) == 12
 
 
 def test_help_output_uses_distinct_command_and_description_styles():
