@@ -214,6 +214,9 @@ def test_shell_completion_includes_argparse_options_and_enum_values() -> None:
 
     assert {"-h", "--help"} <= set(tree["projects"])
     assert "--json" in tree["stages"]["open"]["external_reconnaissance"]
+    assert "--json" in tree["stages"]["open"]["4"]
+    assert "4" in tree["stage"]["open"]
+    assert _build_parser().parse_args(["stages", "open", "4"]).stage_id == "4"
     preview = tree["tools"]["preview"]["nmap"]
     assert "--target" in preview
     assert preview["--timing"] == {
