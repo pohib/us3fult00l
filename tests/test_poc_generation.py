@@ -346,7 +346,7 @@ def test_authorization_matrix_harness_runs_arbitrary_method_for_multiple_princip
                 "path": self.path,
                 "body": body.decode("utf-8"),
             }).encode("utf-8")
-            self.send_response(200)
+            self.send_response(200 if principal == "owner-token" else 403)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(response)))
             self.end_headers()
@@ -377,8 +377,10 @@ def test_authorization_matrix_harness_runs_arbitrary_method_for_multiple_princip
                 "record-7",
                 "--body-file",
                 str(body_path),
-                "--expect-status",
-                "200",
+                "--expect-status-for",
+                "owner=200",
+                "--expect-status-for",
+                "other=403",
                 "--expect-marker",
                 "record-7",
                 "--timeout",
@@ -412,6 +414,11 @@ def test_authorization_matrix_harness_runs_arbitrary_method_for_multiple_princip
     assert {item["principal"] for item in observed} == {
         "owner-token", "other-token"
     }
+    assert [item["http_status"] for item in payload["principal_results"]] == [200, 403]
+    assert [
+        item["checks"]["expected_statuses"]
+        for item in payload["principal_results"]
+    ] == [[200], [403]]
     assert {item["header_label"] for item in observed} == {"owner", "other"}
     assert all("/objects/record-7" in item["path"] for item in observed)
     assert all("record-7" in item["body"] for item in observed)
