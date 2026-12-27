@@ -506,3 +506,30 @@ def test_every_curated_cwe_gets_a_distinct_embedded_reproduction_plan():
         generated_sources.add(generated["source_code"])
 
     assert len(generated_sources) == len(profiles)
+
+
+def test_authorization_harness_rejects_expectations_for_unknown_principals(tmp_path):
+    import subprocess
+    import sys
+
+    from vre.poc_generation import build_exploit_poc_scaffold
+
+    generated = build_exploit_poc_scaffold(cwe_ids=["CWE-639"])
+    source_path = tmp_path / "authorization_poc.py"
+    source_path.write_text(generated["source_code"], encoding="utf-8")
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(source_path),
+            "--url",
+            "https://example.test/objects/1",
+            "--expect-status-for",
+            "missing-user=403",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 2
+    assert "unknown principals: missing-user" in result.stderr
