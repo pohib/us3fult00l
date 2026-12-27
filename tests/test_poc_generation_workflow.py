@@ -213,7 +213,7 @@ def test_exploit_poc_template_executes_operator_configured_post_request(tmp_path
     try:
         generated = build_exploit_poc_scaffold(
             cve_ids=["CVE-2025-12345"],
-            cwe_ids=["CWE-639"],
+            cwe_ids=["CWE-79"],
         )
         source_path = tmp_path / "generated_exploit.py"
         source_path.write_text(generated["source_code"], encoding="utf-8")
