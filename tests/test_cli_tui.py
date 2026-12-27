@@ -7140,3 +7140,27 @@ def test_tui_generates_cwe_and_cve_templates_into_editable_poc_workbench(
     asyncio.run(scenario())
 
 
+
+
+def test_tui_poc_template_finding_selection_accepts_number_and_selected_row(tmp_path):
+    finding = SimpleNamespace(
+        finding_id="finding-000000000000000000000001",
+        finding=SimpleNamespace(title="Authorization issue"),
+    )
+    app = OperatorWorkspaceApp(
+        context_service=_ContextService(),
+        preferences_store=WorkspacePreferencesStore(tmp_path / "settings.json"),
+        finding_loader=lambda _engagement_id: [finding],
+    )
+
+    async def scenario() -> None:
+        async with app.run_test(size=(160, 60)):
+            app.action_show_poc()
+            app.query_one("#poc-finding", Input).value = "1"
+            assert app._resolve_poc_finding_id("engagement-1") == finding.finding_id
+            app.query_one("#poc-finding", Input).value = ""
+            app.selected_finding_id = finding.finding_id
+            assert app._resolve_poc_finding_id("engagement-1") == finding.finding_id
+
+    import asyncio
+    asyncio.run(scenario())
