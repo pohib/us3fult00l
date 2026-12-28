@@ -22,6 +22,8 @@ from vre.core.poc import (
 from vre.core.scope import ScopeAction
 from vre.core.tasks import TaskAction
 from vre.storage import (
+    _connect,
+    _json_load,
     append_evidence_record,
     create_task,
     get_engagement,
@@ -30,10 +32,7 @@ from vre.storage import (
     get_report,
     get_task,
     transition_task_record,
-    _connect,
-    _json_load,
 )
-
 
 _POC_OUTPUT_REDACTIONS = (
     (
