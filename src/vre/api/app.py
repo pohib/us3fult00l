@@ -2582,9 +2582,9 @@ async def task_events_stream_endpoint(
             for item in events:
                 payload = item.model_dump(mode="json")
                 yield (
-                    f"id: {item.event_id}\\nevent: task\\ndata: "
+                    f"id: {item.event_id}\nevent: task\ndata: "
                     + json.dumps(payload, ensure_ascii=False, default=str)
-                    + "\\n\\n"
+                    + "\n\n"
                 )
                 cursor = item.event_id
             task = await asyncio.to_thread(get_task, task_id)
@@ -2594,7 +2594,7 @@ async def task_events_stream_endpoint(
             if terminal and not events:
                 return
             if not events:
-                yield ": keep-alive\\n\\n"
+                yield ": keep-alive\n\n"
                 await asyncio.sleep(0.5)
 
     return StreamingResponse(

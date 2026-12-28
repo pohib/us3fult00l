@@ -16,6 +16,7 @@ from typing import Any
 from uuid import uuid4
 
 from textual.app import App, ComposeResult, ScreenStackError
+from textual.css.query import NoMatches
 from textual.containers import Horizontal, Vertical
 from textual.widgets import (
     Button,
@@ -5142,7 +5143,11 @@ class OperatorWorkspaceApp(App[None]):
 
     def _refresh_stage_activity_live(self) -> None:
         """Refresh Stage Hub activity while its workspace is visible."""
-        if not self.query_one("#stages-view", Vertical).display:
+        try:
+            stage_view = self.query_one("#stages-view", Vertical)
+        except NoMatches:
+            return
+        if not stage_view.display:
             return
         self._render_assessment_stage()
 
