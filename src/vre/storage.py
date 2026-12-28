@@ -4894,7 +4894,9 @@ def transition_task_record(
                     if (
                         attempt is None or attempt["status"] not in expected_statuses
                     ):
-                        raise ValueError("Worker Task transition does not match the PoC attempt state.")
+                        raise ValueError(
+                            "Worker Task transition does not match the PoC attempt state."
+                        )
             else:
                 if row["task_type"] != "poc_execution" or action not in operator_actions:
                     raise ValueError(
