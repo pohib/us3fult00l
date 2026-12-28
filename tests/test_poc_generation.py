@@ -434,7 +434,10 @@ def test_authorization_matrix_harness_runs_arbitrary_method_for_multiple_princip
     assert [
         item["checks"]["expected_markers"]
         for item in payload["principal_results"]
-    ] == [{"owner-token": True}, {"other-token": True}]
+    ] == [
+        {"record-7": True, "owner-token": True},
+        {"record-7": True, "other-token": True},
+    ]
     assert {item["header_label"] for item in observed} == {"owner", "other"}
     assert all("/objects/record-7" in item["path"] for item in observed)
     assert all("record-7" in item["body"] for item in observed)

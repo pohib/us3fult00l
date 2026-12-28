@@ -5642,16 +5642,23 @@ class OperatorWorkspaceApp(App[None]):
             plans = self.operation_plan_history_loader(engagement_id, limit=100)
             all_tasks = self.task_loader(engagement_id, limit=200)
             all_findings = self.finding_loader(engagement_id)
+            all_pocs = [
+                item for item in self.poc_loader()
+                if getattr(item, "engagement_id", engagement_id)
+                in {None, engagement_id}
+            ]
             projection = project_stage_activity(
                 stage_id=str(stage["stage_id"]),
                 operations=operations,
                 plans=plans,
                 tasks=all_tasks,
                 findings=all_findings,
+                pocs=all_pocs,
             )
             stage_plans = projection.plans
             tasks = projection.tasks
             findings = projection.findings
+            pocs = projection.pocs
             evidence = self.evidence_record_loader(engagement_id)
         except Exception as exc:
             panel.update(f"{self._tr('Could not load stage activity')}: {exc}")
@@ -5699,6 +5706,29 @@ class OperatorWorkspaceApp(App[None]):
                     for status, count in sorted(statuses.items())
                 )
             )
+        lines.append(f"{self._tr('PoC records')}: {len(pocs)}")
+        for poc in pocs[:5]:
+            try:
+                attempts = self.poc_execution_attempt_loader(str(poc.poc_id))
+                latest_attempt = attempts[0] if attempts else None
+                execution_status = (
+                    str(getattr(latest_attempt, "status", "not_run"))
+                    if latest_attempt is not None else "not_run"
+                )
+                execution_revision = (
+                    f"r{latest_attempt.revision_number}"
+                    if latest_attempt is not None else "—"
+                )
+            except (OSError, RuntimeError, TypeError, ValueError):
+                execution_status = "history_unavailable"
+                execution_revision = "—"
+            lines.append(
+                f"  {str(poc.title)[:64]} · {self._tr(str(poc.poc_type))} · "
+                f"r{poc.current_revision} · {self._tr(execution_status)} "
+                f"({execution_revision})"
+            )
+        if len(pocs) > 5:
+            lines.append(f"  +{len(pocs) - 5} {self._tr('more PoCs')}")
         try:
             progress = next(
                 (item for item in self.stage_progress_loader(engagement_id)

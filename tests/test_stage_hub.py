@@ -169,3 +169,47 @@ def test_stage_projection_accepts_singular_legacy_finding_id() -> None:
     )
 
     assert projection.findings == (finding,)
+
+
+def test_stage_projection_includes_only_pocs_linked_to_stage_findings_or_tasks():
+    stage_task = SimpleNamespace(
+        task_id="poc-task",
+        tool_id="poc_operator",
+        input={
+            "aptt_stage": {"stage_id": "external_reconnaissance"},
+            "poc_id": "poc-task-linked",
+        },
+        result={},
+    )
+    stage_finding = SimpleNamespace(finding_id="finding-recon", last_report_id=None)
+    finding_poc = SimpleNamespace(poc_id="poc-finding-linked", finding_id="finding-recon")
+    task_poc = SimpleNamespace(poc_id="poc-task-linked", finding_id=None)
+    unrelated_poc = SimpleNamespace(poc_id="poc-other", finding_id="finding-other")
+    standalone_poc = SimpleNamespace(poc_id="poc-standalone", finding_id=None)
+
+    projection = project_stage_activity(
+        stage_id="external_reconnaissance",
+        operations=[],
+        plans=[],
+        tasks=[stage_task],
+        findings=[stage_finding],
+        pocs=[finding_poc, task_poc, unrelated_poc, standalone_poc],
+    )
+
+    assert projection.pocs == (finding_poc, task_poc)
+
+
+def test_poc_engineering_stage_shows_all_campaign_pocs():
+    first = SimpleNamespace(poc_id="poc-one", finding_id="finding-one")
+    second = SimpleNamespace(poc_id="poc-two", finding_id=None)
+
+    projection = project_stage_activity(
+        stage_id="poc_engineering",
+        operations=[],
+        plans=[],
+        tasks=[],
+        findings=[],
+        pocs=[first, second],
+    )
+
+    assert projection.pocs == (first, second)

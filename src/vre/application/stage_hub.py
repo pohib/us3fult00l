@@ -22,6 +22,7 @@ class StageActivityProjection:
     plans: tuple[Any, ...]
     tasks: tuple[Any, ...]
     findings: tuple[Any, ...]
+    pocs: tuple[Any, ...]
 
 
 def _task_finding_ids(task: Any) -> set[str]:
@@ -52,6 +53,7 @@ def project_stage_activity(
     plans: Sequence[Any],
     tasks: Sequence[Any],
     findings: Sequence[Any],
+    pocs: Sequence[Any] = (),
 ) -> StageActivityProjection:
     """Project shared Engagement records without leaking unrelated stage data."""
     operation_ids = {
@@ -102,10 +104,33 @@ def project_stage_activity(
                 or getattr(item, "last_report_id", None) in report_ids
             )
         )
+    stage_finding_ids = {
+        str(getattr(item, "finding_id", ""))
+        for item in stage_findings
+        if getattr(item, "finding_id", None)
+    }
+    task_poc_ids = {
+        str(task.input.get("poc_id"))
+        for task in stage_tasks
+        if isinstance(getattr(task, "input", None), Mapping)
+        and task.input.get("poc_id")
+    }
+    stage_pocs = (
+        tuple(pocs)
+        if assessment_wide or stage_id == "poc_engineering"
+        else tuple(
+            item for item in pocs
+            if (
+                str(getattr(item, "finding_id", "")) in stage_finding_ids
+                or str(getattr(item, "poc_id", "")) in task_poc_ids
+            )
+        )
+    )
     return StageActivityProjection(
         plans=stage_plans,
         tasks=stage_tasks,
         findings=stage_findings,
+        pocs=stage_pocs,
     )
 
 

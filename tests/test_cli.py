@@ -82,13 +82,21 @@ def test_cli_poc_run_executes_selected_revision_and_records_result(
         lambda _attempt_id: [{"event_type": "execution_result_recorded"}],
     )
 
-    def fake_run(command, **kwargs):
+    class FakeProcess:
+        pid = 1234
+        returncode = 0
+
+        def communicate(self, timeout=None):
+            calls["timeout"] = timeout
+            return "poc-ran\n", ""
+
+    def fake_popen(command, **kwargs):
         calls["command"] = command
         calls["source"] = Path(command[1]).read_text(encoding="utf-8")
         calls["kwargs"] = kwargs
-        return subprocess.CompletedProcess(command, 0, stdout="poc-ran\n", stderr="")
+        return FakeProcess()
 
-    monkeypatch.setattr(subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
     run([
         "poc", "run", "poc-cli-run",
         "--revision", "3",
@@ -100,7 +108,8 @@ def test_cli_poc_run_executes_selected_revision_and_records_result(
     assert calls["source"] == source
     assert calls["start"]["idempotency_key"]
     assert calls["command"][-1] == "--target=127.0.0.1"
-    assert calls["kwargs"]["timeout"] is None
+    assert calls["timeout"] is None
+    assert calls["kwargs"]["start_new_session"] is (os.name == "posix")
     assert calls["result"]["outcome"] == "succeeded"
     assert output["execution"]["performed"] is True
     assert output["execution"]["revision_number"] == 3
