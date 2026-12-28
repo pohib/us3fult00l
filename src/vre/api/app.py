@@ -1,6 +1,8 @@
 """FastAPI application."""
 
+import asyncio
 import hashlib
+import json
 import hmac
 import ipaddress
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -10,7 +12,7 @@ from urllib.parse import quote
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
-from starlette.responses import Response
+from starlette.responses import Response, StreamingResponse
 
 from vre import __version__
 from vre.api.schemas import (
@@ -2548,6 +2550,74 @@ def task_endpoint(task_id: str) -> dict[str, object]:
         raise HTTPException(status_code=404, detail="Task not found")
     return task.model_dump(mode="json")
 
+
+
+@app.get("/v1/tasks/{task_id}/events")
+def task_events_endpoint(
+    task_id: str, after_event_id: int = 0, limit: int = 200
+) -> dict[str, object]:
+    """Return bounded task lifecycle and streamed process-output events."""
+    if get_task(task_id) is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if after_event_id < 0 or not 1 <= limit <= 1000:
+        raise HTTPException(status_code=422, detail="Event cursor must be non-negative and limit must be 1..1000")
+    events = list_task_events(task_id, limit=limit, after_event_id=after_event_id)
+    return {
+        "task_id": task_id,
+        "events": [{
+            "event_id": item.event_id, "event_type": item.event_type,
+            "from_status": item.from_status, "to_status": item.to_status,
+            "actor": item.actor, "payload": item.payload,
+            "created_at": item.created_at,
+        } for item in events],
+        "next_event_id": events[-1].event_id if events else after_event_id,
+    }
+
+
+@app.get("/v1/tasks/{task_id}/events/stream")
+async def task_events_stream_endpoint(
+    task_id: str, after_event_id: int = 0,
+) -> StreamingResponse:
+    """Stream task lifecycle and PoC stdout/stderr events using Server-Sent Events."""
+    if get_task(task_id) is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if after_event_id < 0:
+        raise HTTPException(status_code=422, detail="Event cursor must be non-negative")
+
+    async def event_stream():
+        cursor = after_event_id
+        deadline = asyncio.get_running_loop().time() + 300
+        while asyncio.get_running_loop().time() < deadline:
+            events = await asyncio.to_thread(
+                list_task_events, task_id, limit=250, after_event_id=cursor
+            )
+            for item in events:
+                payload = {
+                    "event_id": item.event_id, "event_type": item.event_type,
+                    "from_status": item.from_status, "to_status": item.to_status,
+                    "actor": item.actor, "payload": item.payload,
+                    "created_at": item.created_at,
+                }
+                yield (
+                    f"id: {item.event_id}\nevent: task\ndata: "
+                    + json.dumps(payload, ensure_ascii=False, default=str)
+                    + "\n\n"
+                )
+                cursor = item.event_id
+            task = await asyncio.to_thread(get_task, task_id)
+            if task is None or task.status.value in {
+                "succeeded", "failed", "blocked", "cancelled"
+            }:
+                if not events:
+                    return
+            if not events:
+                yield ": keep-alive\n\n"
+                await asyncio.sleep(0.5)
+
+    return StreamingResponse(
+        event_stream(), media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/v1/engagements/{engagement_id}/task-graph")

@@ -2,6 +2,7 @@
 
 import asyncio
 import math
+from collections.abc import Awaitable, Callable
 import os
 import shlex
 import signal
@@ -163,8 +164,13 @@ async def execute_poc_source_async(
     *, source_code: str, language: str, runtime_command: str | None = None,
     arguments: list[str] | None = None, cwd: str | None = None,
     timeout_seconds: float | None = None, filename_stem: str = "poc",
+    on_output: Callable[[str, str], Awaitable[None]] | None = None,
 ) -> dict[str, object]:
-    """Run a PoC without blocking the Worker loop; cancellation kills its process tree."""
+    """Run a PoC asynchronously and optionally forward stdout/stderr chunks.
+
+    Callback failures are isolated from the child process so a transient event
+    store problem cannot deadlock a process with full stdout/stderr pipes.
+    """
     normalized_language = language.strip().lower()
     runtime_argv = resolve_poc_runtime(normalized_language, runtime_command)
     if timeout_seconds is not None and (
@@ -172,14 +178,17 @@ async def execute_poc_source_async(
         or timeout_seconds <= 0
     ):
         raise ValueError("Timeout must be a finite positive number.")
+    if on_output is not None and not callable(on_output):
+        raise ValueError("Output callback must be callable.")
     suffix = _EXTENSIONS.get(normalized_language, ".txt")
     command_arguments = list(arguments or [])
     safe_stem = _safe_filename_stem(filename_stem)
     execution_error: BaseException | None = None
     execution_started = False
-    stdout = b""
-    stderr = b""
+    stdout = bytearray()
+    stderr = bytearray()
     exit_code = None
+    callback_errors: list[str] = []
     with tempfile.TemporaryDirectory(prefix="aptt-poc-run-") as directory:
         source_path = Path(directory) / f"{safe_stem}{suffix}"
         source_path.write_text(source_code, encoding="utf-8")
@@ -198,18 +207,36 @@ async def execute_poc_source_async(
         except OSError as exc:
             execution_error = exc
         else:
-            communication = asyncio.create_task(process.communicate())
+            async def drain(stream_name: str, reader: asyncio.StreamReader, sink: bytearray) -> None:
+                while True:
+                    chunk = await reader.read(4096)
+                    if not chunk:
+                        return
+                    sink.extend(chunk)
+                    if on_output is not None:
+                        try:
+                            await on_output(stream_name, chunk.decode("utf-8", errors="replace"))
+                        except Exception as exc:
+                            callback_errors.append(
+                                f"{stream_name}: {type(exc).__name__}: {exc}"[:500]
+                            )
+
+            readers = [
+                asyncio.create_task(drain("stdout", process.stdout, stdout)),
+                asyncio.create_task(drain("stderr", process.stderr, stderr)),
+            ]
+            communication = asyncio.gather(process.wait(), *readers)
             try:
                 if timeout_seconds is None:
-                    stdout, stderr = await communication
+                    await asyncio.shield(communication)
                 else:
-                    stdout, stderr = await asyncio.wait_for(
+                    await asyncio.wait_for(
                         asyncio.shield(communication), timeout=timeout_seconds
                     )
             except TimeoutError as exc:
                 execution_error = exc
                 _terminate_process_tree(process)  # type: ignore[arg-type]
-                stdout, stderr = await communication
+                await communication
             except asyncio.CancelledError:
                 _terminate_process_tree(process)  # type: ignore[arg-type]
                 try:
@@ -223,6 +250,7 @@ async def execute_poc_source_async(
         "arguments": command_arguments, "exit_code": exit_code,
         "error": str(execution_error) if execution_error else None,
         "timed_out": isinstance(execution_error, TimeoutError),
-        "stdout": stdout.decode("utf-8", errors="replace"),
-        "stderr": stderr.decode("utf-8", errors="replace"),
+        "stdout": bytes(stdout).decode("utf-8", errors="replace"),
+        "stderr": bytes(stderr).decode("utf-8", errors="replace"),
+        "output_callback_errors": callback_errors,
     }

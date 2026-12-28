@@ -6086,3 +6086,44 @@ def test_interrupted_core_operation_dag_batch_remains_unclaimable(
     assert list_task_dependencies(
         retried_tasks["source.dependency_review"]
     )[0]["task_id"] == retried_tasks["source.sbom_import"]
+
+
+
+def test_task_event_feed_returns_output_events_and_cursor() -> None:
+    from vre import storage
+    from vre.core.scope import ScopeAction
+    from vre.storage import create_engagement, create_project, create_task
+
+    project = create_project("Task event feed API")
+    engagement = create_engagement(
+        project.project_id, "Task event feed API", operating_mode="manual",
+        scope_mode="unscoped", execution_impact_profile="active",
+    )
+    task = create_task(
+        engagement_id=engagement.engagement_id, task_type="manual_review",
+        target="event-feed.example.test", action=ScopeAction.PASSIVE_COLLECTION.value,
+        tool_id="operator-review", idempotency_key="task-event-feed-api-001",
+        created_by="api-test", input_data={}, third_party=False,
+    )
+    with storage._connect() as connection:
+        connection.execute(
+            "INSERT INTO task_events (task_id, event_type, from_status, to_status, actor, payload_json, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                task.task_id, "poc_output", "running", "running", "api-test",
+                json.dumps({"stream": "stdout", "chunk": "live-output\n", "attempt": 1}),
+                "2026-12-28T00:00:00+00:00",
+            ),
+        )
+    response = client.get(f"/v1/tasks/{task.task_id}/events")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["events"][0]["event_type"] == "poc_output"
+    assert body["events"][0]["payload"]["chunk"] == "live-output\n"
+    assert body["next_event_id"] > 0
+    incremental = client.get(
+        f"/v1/tasks/{task.task_id}/events",
+        params={"after_event_id": body["next_event_id"]},
+    )
+    assert incremental.status_code == 200
+    assert incremental.json()["events"] == []

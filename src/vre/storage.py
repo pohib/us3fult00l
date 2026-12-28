@@ -5860,18 +5860,71 @@ def list_campaign_discovery_snapshots(
     ]
 
 
-def list_task_events(task_id: str, *, limit: int = 200) -> list[TaskEventRecord]:
-    """Return append-only task lifecycle events in chronological order."""
+def record_task_output_chunk(
+    task_id: str, *, expected_attempt: int, worker_id: str,
+    stream: str, chunk: str, truncated: bool = False,
+) -> int | None:
+    """Append one bounded stdout/stderr chunk for the currently leased Task."""
+    normalized_worker = worker_id.strip()
+    if not normalized_worker or len(normalized_worker) > 128:
+        raise ValueError("Worker ID must contain 1 to 128 characters.")
+    if stream not in {"stdout", "stderr"}:
+        raise ValueError("Task output stream must be stdout or stderr.")
+    if not isinstance(chunk, str) or len(chunk.encode("utf-8")) > 16384:
+        raise ValueError("Task output chunk must be UTF-8 text no larger than 16 KiB.")
+    if not chunk and not truncated:
+        return None
+    if isinstance(expected_attempt, bool) or not isinstance(expected_attempt, int) or expected_attempt < 1:
+        raise ValueError("Expected worker attempt must be a positive integer.")
+    now = datetime.now(UTC)
+    with _connect() as connection:
+        task = connection.execute(
+            "SELECT status, attempt, worker_id, lease_expires_at FROM tasks "
+            "WHERE task_id = ? FOR UPDATE", (task_id,),
+        ).fetchone()
+        if task is None:
+            raise ValueError(f"Unknown task: {task_id}")
+        if (
+            task["status"] not in {
+                TaskStatus.RUNNING.value, TaskStatus.CANCELLATION_REQUESTED.value
+            }
+            or task["attempt"] != expected_attempt
+            or task["worker_id"] != normalized_worker
+            or task["lease_expires_at"] is None
+            or task["lease_expires_at"] <= now
+        ):
+            raise ValueError("Task output writer does not own the active worker lease.")
+        cursor = connection.execute(
+            "INSERT INTO task_events (task_id, event_type, from_status, to_status, "
+            "actor, payload_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) "
+            "RETURNING event_id",
+            (
+                task_id, "poc_output", task["status"], task["status"], normalized_worker,
+                json.dumps({
+                    "stream": stream, "chunk": chunk, "truncated": truncated,
+                    "attempt": expected_attempt,
+                }, ensure_ascii=False), now.isoformat(),
+            ),
+        )
+        return int(cursor.fetchone()["event_id"])
+
+
+def list_task_events(
+    task_id: str, *, limit: int = 200, after_event_id: int = 0
+) -> list[TaskEventRecord]:
+    """Return append-only task events after a cursor, in chronological order."""
     bounded_limit = max(1, min(limit, 1000))
+    if isinstance(after_event_id, bool) or not isinstance(after_event_id, int) or after_event_id < 0:
+        raise ValueError("Task event cursor must be a non-negative integer.")
     with _connect() as connection:
         rows = connection.execute(
             """
             SELECT event_id, task_id, event_type, from_status, to_status,
                    actor, payload_json, created_at
-            FROM task_events WHERE task_id = ?
+            FROM task_events WHERE task_id = ? AND event_id > ?
             ORDER BY event_id LIMIT ?
             """,
-            (task_id, bounded_limit),
+            (task_id, after_event_id, bounded_limit),
         ).fetchall()
     return [
         TaskEventRecord(

@@ -2431,6 +2431,8 @@ def test_worker_executes_explicitly_queued_poc_and_finalizes_task(monkeypatch) -
     async def fake_execute(**kwargs):
         assert kwargs["source_code"] == "print('worker-poc')"
         assert kwargs["timeout_seconds"] == 15
+        await kwargs["on_output"]("stdout", "worker-poc\n")
+        await kwargs["on_output"]("stderr", "worker-warning\n")
         return {
             "performed": True, "runtime_argv": ["python"], "arguments": [],
             "exit_code": 0, "error": None, "timed_out": False,
@@ -2446,4 +2448,15 @@ def test_worker_executes_explicitly_queued_poc_and_finalizes_task(monkeypatch) -
     assert completed_task.result["outcome"] == "succeeded"
     assert completed_attempt is not None and completed_attempt.status == "succeeded"
     assert len(completed_attempt.evidence_record_ids) == 1
+    from vre.storage import list_task_events
+    output_events = [
+        event for event in list_task_events(attempt.task_id)
+        if event.event_type == "poc_output"
+    ]
+    assert [(event.payload["stream"], event.payload["chunk"]) for event in output_events] == [
+        ("stdout", "worker-poc\n"), ("stderr", "worker-warning\n")
+    ]
+    assert list_task_events(
+        attempt.task_id, after_event_id=output_events[0].event_id
+    )[0].event_id == output_events[1].event_id
 

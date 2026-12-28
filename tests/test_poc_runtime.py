@@ -161,3 +161,44 @@ def test_async_poc_runtime_enforces_timeout_and_returns_partial_streams() -> Non
     assert result["timed_out"] is True
     assert result["exit_code"] is not None
     assert "started" in result["stdout"]
+
+
+
+def test_async_runtime_streams_stdout_and_stderr_chunks() -> None:
+    chunks: list[tuple[str, str]] = []
+
+    async def collect(stream: str, chunk: str) -> None:
+        chunks.append((stream, chunk))
+
+    result = asyncio.run(execute_poc_source_async(
+        source_code=(
+            "import sys\n"
+            "print('stdout-first', flush=True)\n"
+            "print('stderr-first', file=sys.stderr, flush=True)\n"
+            "print('stdout-second', flush=True)\n"
+        ),
+        language="python",
+        on_output=collect,
+    ))
+
+    assert result["exit_code"] == 0
+    assert "stdout-first" in result["stdout"]
+    assert "stderr-first" in result["stderr"]
+    assert any(stream == "stdout" and "stdout-first" in chunk for stream, chunk in chunks)
+    assert any(stream == "stderr" and "stderr-first" in chunk for stream, chunk in chunks)
+    assert result["output_callback_errors"] == []
+
+
+def test_async_runtime_isolates_stream_callback_errors() -> None:
+    async def broken_callback(_stream: str, _chunk: str) -> None:
+        raise RuntimeError("event store unavailable")
+
+    result = asyncio.run(execute_poc_source_async(
+        source_code="print('still-runs')",
+        language="python",
+        on_output=broken_callback,
+    ))
+
+    assert result["exit_code"] == 0
+    assert "still-runs" in result["stdout"]
+    assert result["output_callback_errors"]

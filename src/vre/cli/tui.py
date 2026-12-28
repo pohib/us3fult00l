@@ -2172,6 +2172,7 @@ class OperatorWorkspaceApp(App[None]):
         operation_plan_getter: Callable[..., Any] | None = None,
         operation_plan_history_loader: Callable[..., Sequence[dict[str, Any]]] | None = None,
         task_loader: Callable[..., Sequence[Any]] | None = None,
+        task_events_loader: Callable[..., Sequence[Any]] | None = None,
         task_queue_overview_loader: Callable[[str], dict[str, Any]] | None = None,
         task_dependency_graph_loader: Callable[..., dict[str, Any]] | None = None,
         task_dependencies_loader: Callable[[str], Sequence[dict[str, Any]]] | None = None,
@@ -2520,6 +2521,7 @@ class OperatorWorkspaceApp(App[None]):
         self.selected_report_id: int | None = None
         self.selected_timeline_event_id: str | None = None
         self.task_loader = task_loader or list_tasks
+        self.task_events_loader = task_events_loader or list_task_events
         self.task_queue_overview_loader = task_queue_overview_loader or get_task_queue_overview
         self.task_dependency_graph_loader = (
             task_dependency_graph_loader or get_engagement_task_dependency_graph
@@ -5743,6 +5745,32 @@ class OperatorWorkspaceApp(App[None]):
             )
         if len(pocs) > 5:
             lines.append(f"  +{len(pocs) - 5} {self._tr('more PoCs')}")
+        output_rows = 0
+        for task in tasks:
+            if getattr(task, "tool_id", None) != "poc_operator":
+                continue
+            try:
+                task_events = self.task_events_loader(task.task_id, limit=200)
+            except (OSError, RuntimeError, TypeError, ValueError):
+                continue
+            output_events = [
+                event for event in task_events
+                if getattr(event, "event_type", None) == "poc_output"
+            ]
+            if not output_events:
+                continue
+            if output_rows == 0:
+                lines.append(self._tr("Recent PoC process output") + ":")
+            for event in output_events[-3:]:
+                payload = getattr(event, "payload", {})
+                stream = str(payload.get("stream", "output"))
+                chunk = str(payload.get("chunk", "")).replace("\\r", "")
+                chunk_lines = chunk.splitlines() or ([chunk] if chunk else [])
+                for output_line in chunk_lines[-2:]:
+                    lines.append(f"  [{stream}] {output_line[-220:]}")
+                    output_rows += 1
+            if output_rows >= 12:
+                break
         try:
             progress = next(
                 (item for item in self.stage_progress_loader(engagement_id)

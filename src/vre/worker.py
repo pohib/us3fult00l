@@ -34,6 +34,7 @@ from vre.storage import (
     get_task,
     heartbeat_task_lease,
     recover_expired_task_leases,
+    record_task_output_chunk,
     save_report,
     transition_task_record,
 )
@@ -1097,6 +1098,35 @@ class TaskWorker:
         )
         if not claimed:
             raise WorkerExecutionError("PoC execution process slot has already been claimed.")
+        streamed_bytes = {"stdout": 0, "stderr": 0}
+        stream_truncated = {"stdout": False, "stderr": False}
+
+        async def persist_output(stream: str, chunk: str) -> None:
+            encoded = chunk.encode("utf-8")
+            remaining = max(0, 256_000 - streamed_bytes[stream])
+            visible = encoded[:remaining]
+            streamed_bytes[stream] += len(encoded)
+            if visible:
+                await asyncio.to_thread(
+                    record_task_output_chunk,
+                    task.task_id,
+                    expected_attempt=task.attempt,
+                    worker_id=self.config.worker_id,
+                    stream=stream,
+                    chunk=visible.decode("utf-8", errors="replace"),
+                )
+            if len(encoded) > remaining and not stream_truncated[stream]:
+                stream_truncated[stream] = True
+                await asyncio.to_thread(
+                    record_task_output_chunk,
+                    task.task_id,
+                    expected_attempt=task.attempt,
+                    worker_id=self.config.worker_id,
+                    stream=stream,
+                    chunk="[live output preview truncated; complete output remains in the execution result]",
+                    truncated=True,
+                )
+
         process = await execute_poc_source_async(
             source_code=revision.source_code, language=poc.language,
             runtime_command=task.input.get("runtime_command") or poc.runtime,
@@ -1104,6 +1134,7 @@ class TaskWorker:
             cwd=task.input.get("working_directory"),
             timeout_seconds=task.input.get("timeout_seconds"),
             filename_stem=f"revision-{revision.revision_number}",
+            on_output=persist_output,
         )
         outcome, summary = classify_poc_process_result(process)
         finalized = await asyncio.to_thread(
