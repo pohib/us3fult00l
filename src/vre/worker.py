@@ -17,11 +17,11 @@ from vre.core.tasks import TaskAction, TaskRecord, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.nuclei import parse_nuclei_json
 from vre.poc_engine import (
+    PocOutputStreamRedactor,
     claim_poc_execution_process,
     get_poc,
     get_poc_execution_attempt_for_task,
     get_poc_revision,
-    PocOutputStreamRedactor,
     record_poc_execution_result,
 )
 from vre.poc_runtime import classify_poc_process_result, execute_poc_source_async
