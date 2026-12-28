@@ -16,8 +16,8 @@ from typing import Any
 from uuid import uuid4
 
 from textual.app import App, ComposeResult, ScreenStackError
-from textual.css.query import NoMatches
 from textual.containers import Horizontal, Vertical
+from textual.css.query import NoMatches
 from textual.widgets import (
     Button,
     Checkbox,
