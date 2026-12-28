@@ -6107,7 +6107,8 @@ def test_task_event_feed_returns_output_events_and_cursor() -> None:
     )
     with storage._connect() as connection:
         connection.execute(
-            "INSERT INTO task_events (task_id, event_type, from_status, to_status, actor, payload_json, created_at) "
+            "INSERT INTO task_events (task_id, event_type, from_status, to_status, "
+            "actor, payload_json, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)",
             (
                 task.task_id, "poc_output", "running", "running", "api-test",

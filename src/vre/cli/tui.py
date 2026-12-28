@@ -5138,6 +5138,13 @@ class OperatorWorkspaceApp(App[None]):
         # _apply_language performs the initial localized render as well as
         # subsequent locale updates; avoid rebuilding the same tables twice.
         self._apply_language()
+        self.set_interval(1.5, self._refresh_stage_activity_live)
+
+    def _refresh_stage_activity_live(self) -> None:
+        """Refresh Stage Hub activity while its workspace is visible."""
+        if not self.query_one("#stages-view", Vertical).display:
+            return
+        self._render_assessment_stage()
 
     def _restore_context(self) -> None:
         try:

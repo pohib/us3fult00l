@@ -5874,7 +5874,11 @@ def record_task_output_chunk(
         raise ValueError("Task output chunk must be UTF-8 text no larger than 16 KiB.")
     if not chunk and not truncated:
         return None
-    if isinstance(expected_attempt, bool) or not isinstance(expected_attempt, int) or expected_attempt < 1:
+    if (
+        isinstance(expected_attempt, bool)
+        or not isinstance(expected_attempt, int)
+        or expected_attempt < 1
+    ):
         raise ValueError("Expected worker attempt must be a positive integer.")
     now = datetime.now(UTC)
     with _connect() as connection:
@@ -5914,7 +5918,11 @@ def list_task_events(
 ) -> list[TaskEventRecord]:
     """Return append-only task events after a cursor, in chronological order."""
     bounded_limit = max(1, min(limit, 1000))
-    if isinstance(after_event_id, bool) or not isinstance(after_event_id, int) or after_event_id < 0:
+    if (
+        isinstance(after_event_id, bool)
+        or not isinstance(after_event_id, int)
+        or after_event_id < 0
+    ):
         raise ValueError("Task event cursor must be a non-negative integer.")
     with _connect() as connection:
         rows = connection.execute(

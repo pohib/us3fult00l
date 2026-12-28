@@ -33,8 +33,8 @@ from vre.storage import (
     get_scope_decision,
     get_task,
     heartbeat_task_lease,
-    recover_expired_task_leases,
     record_task_output_chunk,
+    recover_expired_task_leases,
     save_report,
     transition_task_record,
 )
@@ -1123,7 +1123,10 @@ class TaskWorker:
                     expected_attempt=task.attempt,
                     worker_id=self.config.worker_id,
                     stream=stream,
-                    chunk="[live output preview truncated; complete output remains in the execution result]",
+                    chunk=(
+                        "[live output preview truncated; complete output remains "
+                        "in the execution result]"
+                    ),
                     truncated=True,
                 )
 

@@ -2,13 +2,13 @@
 
 import asyncio
 import math
-from collections.abc import Awaitable, Callable
 import os
 import shlex
 import signal
 import subprocess
 import sys
 import tempfile
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 
@@ -207,7 +207,9 @@ async def execute_poc_source_async(
         except OSError as exc:
             execution_error = exc
         else:
-            async def drain(stream_name: str, reader: asyncio.StreamReader, sink: bytearray) -> None:
+            async def drain(
+                stream_name: str, reader: asyncio.StreamReader, sink: bytearray
+            ) -> None:
                 while True:
                     chunk = await reader.read(4096)
                     if not chunk:

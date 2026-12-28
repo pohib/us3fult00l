@@ -2,9 +2,9 @@
 
 import asyncio
 import hashlib
-import json
 import hmac
 import ipaddress
+import json
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -2552,28 +2552,6 @@ def task_endpoint(task_id: str) -> dict[str, object]:
 
 
 
-@app.get("/v1/tasks/{task_id}/events")
-def task_events_endpoint(
-    task_id: str, after_event_id: int = 0, limit: int = 200
-) -> dict[str, object]:
-    """Return bounded task lifecycle and streamed process-output events."""
-    if get_task(task_id) is None:
-        raise HTTPException(status_code=404, detail="Task not found")
-    if after_event_id < 0 or not 1 <= limit <= 1000:
-        raise HTTPException(status_code=422, detail="Event cursor must be non-negative and limit must be 1..1000")
-    events = list_task_events(task_id, limit=limit, after_event_id=after_event_id)
-    return {
-        "task_id": task_id,
-        "events": [{
-            "event_id": item.event_id, "event_type": item.event_type,
-            "from_status": item.from_status, "to_status": item.to_status,
-            "actor": item.actor, "payload": item.payload,
-            "created_at": item.created_at,
-        } for item in events],
-        "next_event_id": events[-1].event_id if events else after_event_id,
-    }
-
-
 @app.get("/v1/tasks/{task_id}/events/stream")
 async def task_events_stream_endpoint(
     task_id: str, after_event_id: int = 0,
@@ -2726,15 +2704,24 @@ def task_attempts_endpoint(task_id: str) -> dict[str, object]:
 
 
 @app.get("/v1/tasks/{task_id}/events")
-def task_events_endpoint(task_id: str, limit: int = 200) -> dict[str, object]:
-    """Return append-only task lifecycle history."""
+def task_events_endpoint(
+    task_id: str, after_event_id: int = 0, limit: int = 200
+) -> dict[str, object]:
+    """Return bounded task events after a cursor, including live process output."""
     if get_task(task_id) is None:
         raise HTTPException(status_code=404, detail="Task not found")
+    if after_event_id < 0 or not 1 <= limit <= 1000:
+        raise HTTPException(
+            status_code=422,
+            detail="Event cursor must be non-negative and limit must be 1..1000",
+        )
+    events = list_task_events(task_id, limit=limit, after_event_id=after_event_id)
     return {
+        "task_id": task_id,
         "events": [
-            item.model_dump(mode="json")
-            for item in list_task_events(task_id, limit=limit)
-        ]
+            item.model_dump(mode="json") for item in events
+        ],
+        "next_event_id": events[-1].event_id if events else after_event_id,
     }
 
 
