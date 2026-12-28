@@ -2596,6 +2596,134 @@ async def task_events_stream_endpoint(
     )
 
 
+@app.get("/v1/engagements/{engagement_id}/task-graph")
+def engagement_task_dependency_graph_endpoint(
+    engagement_id: str, limit: int = 1000
+) -> dict[str, object]:
+    """Return the bounded task dependency graph for one Engagement."""
+    try:
+        return get_engagement_task_dependency_graph(engagement_id, limit=limit)
+    except ValueError as exc:
+        status_code = 404 if str(exc).startswith("Unknown engagement:") else 422
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+
+
+@app.get("/v1/tasks/{task_id}/dependencies")
+def task_dependencies_endpoint(task_id: str) -> dict[str, object]:
+    """Return prerequisite states and whether each dependency is satisfied."""
+    try:
+        dependencies = list_task_dependencies(task_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {
+        "task_id": task_id,
+        "dependencies": dependencies,
+        "ready": all(item["satisfied"] for item in dependencies),
+        "failed_prerequisites": [
+            item["task_id"] for item in dependencies if item["terminal_failure"]
+        ],
+    }
+
+
+@app.post("/v1/tasks/{task_id}/dependencies")
+def add_task_dependencies_endpoint(
+    task_id: str, request: TaskDependencyRequest
+) -> dict[str, object]:
+    """Atomically attach same-engagement prerequisites before dispatch."""
+    try:
+        dependencies = add_task_dependencies(
+            task_id, request.depends_on_task_ids, actor=request.actor
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"task_id": task_id, "dependencies": dependencies}
+
+
+@app.post("/v1/tasks/{task_id}/transition")
+def task_transition_endpoint(
+    task_id: str, request: TaskTransitionRequest
+) -> dict[str, object]:
+    """Apply one validated task state transition."""
+    try:
+        task = transition_task_record(
+            task_id,
+            request.action,
+            actor=request.actor,
+            result=request.result,
+            error=request.error,
+            retry_acknowledged=request.acknowledge_uncertain,
+            retry_reason=request.retry_reason,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return task.model_dump(mode="json")
+
+
+@app.get("/v1/tasks/{task_id}/artifacts")
+def task_artifacts_endpoint(task_id: str) -> dict[str, object]:
+    """List immutable task artifact metadata without returning binary content."""
+    if get_task(task_id) is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {"artifacts": list_task_artifacts(task_id)}
+
+
+@app.get("/v1/tasks/{task_id}/artifacts/{artifact_id}")
+def task_artifact_download_endpoint(task_id: str, artifact_id: str) -> Response:
+    """Download the exact immutable artifact bytes stored for a task."""
+    artifact = get_task_artifact(task_id, artifact_id)
+    if artifact is None:
+        raise HTTPException(status_code=404, detail="Task artifact not found")
+    filename = quote(str(artifact["name"]), safe="")
+    return Response(
+        content=artifact["content"],
+        media_type=str(artifact["media_type"]),
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{filename}",
+            "X-Content-SHA256": str(artifact["sha256"]),
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@app.get("/v1/tasks/{task_id}/attempts")
+def task_attempts_endpoint(task_id: str) -> dict[str, object]:
+    """Return per-dispatch attempt history with artifact provenance."""
+    task = get_task(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    try:
+        return build_task_attempt_history(
+            task=task,
+            events=list_task_events(task_id, limit=1000),
+            artifacts=list_task_artifacts(task_id),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/v1/tasks/{task_id}/events")
+def task_events_endpoint(
+    task_id: str, after_event_id: int = 0, limit: int = 200
+) -> dict[str, object]:
+    """Return bounded task events after a cursor, including live process output."""
+    if get_task(task_id) is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if after_event_id < 0 or not 1 <= limit <= 1000:
+        raise HTTPException(
+            status_code=422,
+            detail="Event cursor must be non-negative and limit must be 1..1000",
+        )
+    events = list_task_events(task_id, limit=limit, after_event_id=after_event_id)
+    return {
+        "task_id": task_id,
+        "events": [
+            item.model_dump(mode="json") for item in events
+        ],
+        "next_event_id": events[-1].event_id if events else after_event_id,
+    }
+
+
+
 @app.post("/v1/pocs/context")
 def resolve_poc_context_endpoint(request: PoCContextRequest) -> dict[str, object]:
     """Resolve CVE/CWE independently and describe evidence needed for generation."""
