@@ -3751,7 +3751,7 @@ def _print_task_help_plain(topic: str | None = None) -> None:
         ),
         "show": "Show Task state, Worker, timing, result summary and artifacts.",
         "results": "Show normalized hosts, services, endpoints and scanner findings.",
-        "events": "Show the append-only lifecycle history of a Task.",
+        "events": "Show lifecycle and live PoC output; resume with an event cursor.",
         "artifacts": (
             "List raw artifact metadata; does not download files or interrupt the workflow."
         ),
@@ -3764,7 +3764,7 @@ def _print_task_help_plain(topic: str | None = None) -> None:
             "Review a completed Core artifact and explicitly accept or reject it as Evidence."
         ),
         "refresh": "Retry Planner feedback for a completed Task; does not create or execute Tasks.",
-        "watch": "Poll operation and Task states until Ctrl+C.",
+        "watch": "Follow a selected Task live, or all operation states when none is selected.",
         "graph": "Show dependency edges and readiness for all Tasks in the active Engagement.",
         "queue": "Show queue depth, Task counts and Worker lease health.",
         "dependencies": "Inspect prerequisites for one Task selected by number or ID prefix.",
@@ -3791,7 +3791,9 @@ def _print_task_help_plain(topic: str | None = None) -> None:
         print("  task artifacts 1")
         print("  task export 1 1 [path]")
         print("  task events 1")
-        print("  task watch")
+        print("  task events 1 42  # resume after event 42")
+        print("  task watch 1")
+        print("  task watch  # watch all operation states")
         print("  task refresh 1")
         print("  task start 1")
         print("\nTask numbers are local to the current list; UUIDs are not required.")

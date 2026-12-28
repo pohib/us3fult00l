@@ -2806,3 +2806,45 @@ def test_cli_stages_open_resolves_number_and_rejects_unregistered_stage(
     with pytest.raises(SystemExit) as exc:
         run(["stages", "open", "not-a-stage"])
     assert exc.value.code == 2
+
+
+def test_shell_task_watch_streams_stdout_and_stderr_until_terminal(
+    monkeypatch, capsys
+) -> None:
+    from types import SimpleNamespace
+
+    import vre.cli.shell as shell
+
+    statuses = iter(["running", "succeeded"])
+    events = [
+        SimpleNamespace(
+            event_id=1,
+            event_type="poc_output",
+            payload={"stream": "stdout", "chunk": "diagnostic-result\\n"},
+        ),
+        SimpleNamespace(
+            event_id=2,
+            event_type="poc_output",
+            payload={"stream": "stderr", "chunk": "runtime-warning\\n"},
+        ),
+    ]
+    polls = {"events": 0}
+    monkeypatch.setattr(
+        "vre.storage.get_task",
+        lambda _task_id: SimpleNamespace(status=next(statuses)),
+    )
+
+    def read_events(_task_id, *, limit, after_event_id):
+        polls["events"] += 1
+        assert limit == 250
+        return events if polls["events"] == 1 else []
+
+    monkeypatch.setattr("vre.storage.list_task_events", read_events)
+    monkeypatch.setattr(shell.time, "sleep", lambda _seconds: None)
+
+    shell._watch_task_output("task-watch-test")
+
+    captured = capsys.readouterr()
+    assert "diagnostic-result" in captured.out
+    assert "Task finished: succeeded" in captured.out
+    assert "runtime-warning" in captured.err
