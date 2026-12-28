@@ -2378,17 +2378,25 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
     except (OSError, RuntimeError, TypeError, ValueError) as exc:
         print(f"Could not load the active Engagement: {exc}")
         return
-    if engagement is None:
-        print("Open a lifecycle stage with an active Engagement before using the PoC Workbench.")
-        return
-
-    print(f"POC WORKBENCH // {stage_id or 'ACTIVE ENGAGEMENT'}")
+    engagement_id = getattr(engagement, "engagement_id", None)
+    workspace_label = stage_id or (
+        "ACTIVE ENGAGEMENT" if engagement_id else "STANDALONE WORKSPACE"
+    )
+    print(f"POC WORKBENCH // {workspace_label}")
     pocs = [
         item for item in list_pocs()
-        if getattr(item, "engagement_id", None) in {None, engagement.engagement_id}
+        if (
+            getattr(item, "engagement_id", None) is None
+            if engagement_id is None
+            else getattr(item, "engagement_id", None) in {None, engagement_id}
+        )
     ]
     if not pocs:
-        print("No PoCs are linked to the active Engagement yet.")
+        print(
+            "No standalone PoCs are available in this workspace."
+            if engagement_id is None
+            else "No PoCs are linked to the active Engagement yet."
+        )
         print("Use 'poc create' to add a source revision, then 'poc validate'.")
         return
 
@@ -2546,6 +2554,12 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         return
 
     if action == "queue":
+        if engagement_id is None or getattr(poc, "engagement_id", None) is None:
+            print(
+                "Worker queue requires a PoC linked to a Finding in an active Engagement. "
+                "This standalone PoC can still be inspected, edited, started, and run locally."
+            )
+            return
         import shlex
 
         from vre.poc_runtime import resolve_poc_runtime

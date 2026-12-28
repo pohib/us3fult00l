@@ -1120,6 +1120,77 @@ def test_shell_poc_workbench_shows_active_and_unbound_pocs_only(
     assert "Other campaign PoC" not in output
 
 
+def test_shell_poc_workbench_lists_standalone_pocs_without_engagement(
+    monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    from vre import poc_engine
+    from vre.application import context
+    from vre.cli import shell as shell_module
+
+    standalone = SimpleNamespace(
+        poc_id="poc-standalone", title="Standalone diagnostic",
+        poc_type="diagnostic", current_revision=1, engagement_id=None,
+    )
+    campaign = SimpleNamespace(
+        poc_id="poc-campaign", title="Campaign-only PoC",
+        poc_type="exploit", current_revision=1, engagement_id="engagement-other",
+    )
+    monkeypatch.setattr(poc_engine, "list_pocs", lambda **_kwargs: [standalone, campaign])
+    monkeypatch.setattr(poc_engine, "list_poc_execution_attempts", lambda _id: [])
+    monkeypatch.setattr(
+        context,
+        "WorkspaceContextService",
+        lambda: SimpleNamespace(restore=lambda: SimpleNamespace(
+            engagement=None, context=SimpleNamespace(stage_id="poc_engineering"),
+        )),
+    )
+
+    class FakeSession:
+        def prompt(self, *_args, **_kwargs):
+            raise AssertionError("Standalone list view must not prompt.")
+
+    shell_module._guided_poc_workbench(FakeSession(), action="list")
+    output = capsys.readouterr().out
+    assert "Standalone diagnostic" in output
+    assert "Campaign-only PoC" not in output
+    assert "POC WORKBENCH // poc_engineering" in output
+
+
+def test_shell_rejects_worker_queue_for_standalone_poc_before_configuration(
+    monkeypatch, capsys
+):
+    from types import SimpleNamespace
+
+    from vre import poc_engine
+    from vre.application import context
+    from vre.cli import shell as shell_module
+
+    standalone = SimpleNamespace(
+        poc_id="poc-standalone", title="Standalone diagnostic",
+        poc_type="diagnostic", current_revision=1, engagement_id=None,
+    )
+    monkeypatch.setattr(poc_engine, "list_pocs", lambda **_kwargs: [standalone])
+    monkeypatch.setattr(poc_engine, "list_poc_execution_attempts", lambda _id: [])
+    monkeypatch.setattr(
+        context,
+        "WorkspaceContextService",
+        lambda: SimpleNamespace(restore=lambda: SimpleNamespace(
+            engagement=None, context=SimpleNamespace(stage_id="poc_engineering"),
+        )),
+    )
+
+    class FakeSession:
+        def prompt(self, *_args, **_kwargs):
+            return "1"
+
+    shell_module._guided_poc_workbench(FakeSession(), action="queue")
+    output = capsys.readouterr().out
+    assert "Worker queue requires a PoC linked to a Finding" in output
+    assert "run locally" in output
+
+
 def test_shell_guides_poc_show_by_number_without_exposing_uuid(
     monkeypatch, capsys
 ):
