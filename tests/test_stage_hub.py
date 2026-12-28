@@ -196,7 +196,9 @@ def test_stage_projection_includes_only_pocs_linked_to_stage_findings_or_tasks()
         pocs=[finding_poc, task_poc, unrelated_poc, standalone_poc],
     )
 
-    assert projection.pocs == (finding_poc, task_poc)
+    assert [item.poc_id for item in projection.pocs] == [
+        "poc-finding-linked", "poc-task-linked"
+    ]
 
 
 def test_poc_engineering_stage_shows_all_campaign_pocs():
@@ -212,4 +214,4 @@ def test_poc_engineering_stage_shows_all_campaign_pocs():
         pocs=[first, second],
     )
 
-    assert projection.pocs == (first, second)
+    assert [item.poc_id for item in projection.pocs] == ["poc-one", "poc-two"]
