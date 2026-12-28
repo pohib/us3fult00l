@@ -4790,39 +4790,45 @@ def transition_task_record(
         engagement = get_engagement(snapshot.engagement_id)
         if engagement is None or engagement.status != "active":
             raise ValueError("Task dispatch requires an active engagement.")
-        if (
-            snapshot.operating_mode != engagement.operating_mode
-            or snapshot.execution_impact_profile != engagement.execution_impact_profile
-        ):
-            raise ValueError(
-                "Engagement operating or impact profile changed after task creation."
-            )
-        if snapshot.scope_decision_id is None:
-            raise ValueError("Task has no persisted Scope preflight decision.")
-        prior = get_scope_decision(snapshot.engagement_id, snapshot.scope_decision_id)
-        if prior is None:
-            raise ValueError("Task Scope preflight decision is missing.")
-        prior_decision = prior["decision"]
-        prior_request = prior["request"]
-        if (
-            not prior_decision.allowed
-            or prior_decision.scope_mode != engagement.scope_mode
-            or prior.get("task_id") != task_id
-            or prior_request.target != snapshot.target
-            or prior_request.action.value != snapshot.action
-        ):
-            raise ValueError("Task Scope preflight lineage or mode no longer matches.")
-        fresh_decision = record_scope_decision(
-            prior_request.model_copy(update={"requested_at": now}),
-            created_by=normalized_actor,
-            task_id=task_id,
+        worker_queued_poc = (
+            snapshot.tool_id == "poc_operator"
+            and snapshot.task_type == "poc_execution"
+            and snapshot.input.get("execution_mode") == "worker_queued"
         )
-        if not fresh_decision.allowed:
-            raise ValueError(
-                "Task dispatch was denied by current Scope/impact policy: "
-                + fresh_decision.reason
+        if not worker_queued_poc:
+            if (
+                snapshot.operating_mode != engagement.operating_mode
+                or snapshot.execution_impact_profile != engagement.execution_impact_profile
+            ):
+                raise ValueError(
+                    "Engagement operating or impact profile changed after task creation."
+                )
+            if snapshot.scope_decision_id is None:
+                raise ValueError("Task has no persisted Scope preflight decision.")
+            prior = get_scope_decision(snapshot.engagement_id, snapshot.scope_decision_id)
+            if prior is None:
+                raise ValueError("Task Scope preflight decision is missing.")
+            prior_decision = prior["decision"]
+            prior_request = prior["request"]
+            if (
+                not prior_decision.allowed
+                or prior_decision.scope_mode != engagement.scope_mode
+                or prior.get("task_id") != task_id
+                or prior_request.target != snapshot.target
+                or prior_request.action.value != snapshot.action
+            ):
+                raise ValueError("Task Scope preflight lineage or mode no longer matches.")
+            fresh_decision = record_scope_decision(
+                prior_request.model_copy(update={"requested_at": now}),
+                created_by=normalized_actor,
+                task_id=task_id,
             )
-        fresh_scope_decision_id = fresh_decision.decision_id
+            if not fresh_decision.allowed:
+                raise ValueError(
+                    "Task dispatch was denied by current Scope/impact policy: "
+                    + fresh_decision.reason
+                )
+            fresh_scope_decision_id = fresh_decision.decision_id
 
     with _connect() as connection:
         row = connection.execute(
@@ -4859,33 +4865,62 @@ def transition_task_record(
             TaskAction.OPERATOR_COMPLETE, TaskAction.OPERATOR_FAIL, TaskAction.OPERATOR_CANCEL
         }
         if row["tool_id"] == "poc_operator":
-            if row["task_type"] != "poc_execution" or action not in operator_actions:
-                raise ValueError(
-                    "PoC operator Task lifecycle must be finalized through the PoC Workbench."
-                )
-            if row["status"] != TaskStatus.AWAITING_OPERATOR.value or not poc_attempt_id:
-                raise ValueError(
-                    "Operator finalization requires a linked PoC attempt and an awaiting "
-                    "operator Task."
-                )
-            attempt = connection.execute(
-                "SELECT task_id, status FROM poc_execution_attempts "
-                "WHERE attempt_id = ? AND engagement_id = ?",
-                (poc_attempt_id, row["engagement_id"]),
-            ).fetchone()
-            expected_attempt_statuses = {
-                TaskAction.OPERATOR_COMPLETE: {"succeeded", "inconclusive"},
-                TaskAction.OPERATOR_FAIL: {"failed"},
-                TaskAction.OPERATOR_CANCEL: {"cancelled"},
-            }[action]
-            if (
-                attempt is None
-                or attempt["task_id"] != task_id
-                or attempt["status"] not in expected_attempt_statuses
-            ):
-                raise ValueError(
-                    "Operator Task transition must match its finalized PoC execution attempt."
-                )
+            task_input = _json_load(row["input_json"])
+            worker_queued_poc = (
+                row["task_type"] == "poc_execution"
+                and isinstance(task_input, dict)
+                and task_input.get("execution_mode") == "worker_queued"
+            )
+            if worker_queued_poc:
+                allowed_worker_actions = {
+                    TaskAction.OPERATOR_START, TaskAction.DISPATCH, TaskAction.COMPLETE,
+                    TaskAction.FAIL, TaskAction.BLOCK, TaskAction.CONFIRM_CANCEL,
+                }
+                if action not in allowed_worker_actions:
+                    raise ValueError("Worker-queued PoC Task requires its Worker lifecycle.")
+                if action is not TaskAction.OPERATOR_START:
+                    attempt = connection.execute(
+                        "SELECT task_id, status FROM poc_execution_attempts "
+                        "WHERE task_id = ? AND engagement_id = ?",
+                        (task_id, row["engagement_id"]),
+                    ).fetchone()
+                    expected_statuses = {
+                        TaskAction.DISPATCH: {"running"},
+                        TaskAction.COMPLETE: {"succeeded", "inconclusive"},
+                        TaskAction.FAIL: {"failed"},
+                        TaskAction.BLOCK: {"failed"},
+                        TaskAction.CONFIRM_CANCEL: {"cancelled"},
+                    }[action]
+                    if attempt is None or attempt["status"] not in expected_statuses:
+                        raise ValueError("Worker Task transition does not match the PoC attempt state.")
+            else:
+                if row["task_type"] != "poc_execution" or action not in operator_actions:
+                    raise ValueError(
+                        "PoC operator Task lifecycle must be finalized through the PoC Workbench."
+                    )
+                if row["status"] != TaskStatus.AWAITING_OPERATOR.value or not poc_attempt_id:
+                    raise ValueError(
+                        "Operator finalization requires a linked PoC attempt and an awaiting "
+                        "operator Task."
+                    )
+                attempt = connection.execute(
+                    "SELECT task_id, status FROM poc_execution_attempts "
+                    "WHERE attempt_id = ? AND engagement_id = ?",
+                    (poc_attempt_id, row["engagement_id"]),
+                ).fetchone()
+                expected_attempt_statuses = {
+                    TaskAction.OPERATOR_COMPLETE: {"succeeded", "inconclusive"},
+                    TaskAction.OPERATOR_FAIL: {"failed"},
+                    TaskAction.OPERATOR_CANCEL: {"cancelled"},
+                }[action]
+                if (
+                    attempt is None
+                    or attempt["task_id"] != task_id
+                    or attempt["status"] not in expected_attempt_statuses
+                ):
+                    raise ValueError(
+                        "Operator Task transition must match its finalized PoC execution attempt."
+                    )
         elif action in operator_actions or poc_attempt_id is not None:
             raise ValueError("Operator Task transitions require a linked PoC operator Task.")
         transition = transition_task(

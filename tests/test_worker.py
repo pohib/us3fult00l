@@ -12,6 +12,7 @@ from vre.core.models import (
     ServiceResearch,
 )
 from vre.core.tasks import TaskAction, TaskStatus
+from vre.poc_engine import create_poc, get_poc_execution_attempt, start_poc_execution_attempt
 from vre.storage import (
     claim_next_task,
     create_engagement,
@@ -2309,3 +2310,56 @@ def test_worker_uses_saved_nmap_profile_when_task_does_not_override_it(
     completed = get_task(task.task_id)
     assert completed is not None and completed.status is TaskStatus.SUCCEEDED
     assert selected_profiles == ["top_udp"]
+
+
+def test_worker_executes_explicitly_queued_poc_and_finalizes_task(monkeypatch) -> None:
+    from vre.core.models import Finding, ResearchReport
+    from vre.storage import get_engagement_findings, save_report
+
+    project = create_project("Worker PoC execution")
+    engagement = create_engagement(
+        project.project_id, "Worker PoC execution", operating_mode="manual",
+        scope_mode="unscoped", execution_impact_profile="intrusive",
+    )
+    save_report(ResearchReport(
+        engagement_id=engagement.engagement_id, parser="nuclei_jsonl",
+        services=[], findings=[Finding(
+            source="nuclei", title="Worker PoC finding",
+            host="worker-poc-target.example.test",
+            matched_at="https://worker-poc-target.example.test/check",
+        )], vulnerabilities=[],
+    ))
+    finding = get_engagement_findings(engagement.engagement_id)[0]
+    poc = create_poc(
+        title="Queued diagnostic", purpose="Exercise the Worker PoC lifecycle.",
+        origin="user_authored", poc_type="diagnostic", language="python",
+        source_code="print('worker-poc')", author="worker-test",
+        engagement_id=engagement.engagement_id, finding_id=finding.finding_id,
+    )
+    attempt = start_poc_execution_attempt(
+        poc.poc_id, actor="worker-test", idempotency_key="worker-poc-queued-001",
+        risk_acknowledged=True, acknowledgement_reason="Explicit queued test run.",
+        execution_mode="worker_queued", timeout_seconds=15,
+    )
+    assert attempt.task_id is not None
+    assert get_task(attempt.task_id).status is TaskStatus.QUEUED
+
+    async def fake_execute(**kwargs):
+        assert kwargs["source_code"] == "print('worker-poc')"
+        assert kwargs["timeout_seconds"] == 15
+        return {
+            "performed": True, "runtime_argv": ["python"], "arguments": [],
+            "exit_code": 0, "error": None, "timed_out": False,
+            "stdout": "worker-poc\\n", "stderr": "",
+        }
+
+    monkeypatch.setattr("vre.worker.execute_poc_source_async", fake_execute)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-poc-queue-test"))
+    assert asyncio.run(worker.run_once(engagement_id=engagement.engagement_id)) is True
+    completed_task = get_task(attempt.task_id)
+    completed_attempt = get_poc_execution_attempt(attempt.attempt_id)
+    assert completed_task is not None and completed_task.status is TaskStatus.SUCCEEDED
+    assert completed_task.result["outcome"] == "succeeded"
+    assert completed_attempt is not None and completed_attempt.status == "succeeded"
+    assert len(completed_attempt.evidence_record_ids) == 1
+

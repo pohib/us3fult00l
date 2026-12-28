@@ -16,6 +16,14 @@ from vre.core.scope import ScopeAction
 from vre.core.tasks import TaskAction, TaskRecord, TaskStatus
 from vre.follow_up import generate_follow_up_recommendations
 from vre.input.nuclei import parse_nuclei_json
+from vre.poc_engine import (
+    claim_poc_execution_process,
+    get_poc,
+    get_poc_execution_attempt_for_task,
+    get_poc_revision,
+    record_poc_execution_result,
+)
+from vre.poc_runtime import classify_poc_process_result, execute_poc_source_async
 from vre.research import research_components, research_cves, research_services
 from vre.storage import (
     add_asset_observation,
@@ -82,9 +90,9 @@ class TaskWorker:
 
     This worker supports Nmap discovery/service detection, Subfinder passive
     subdomain collection, dnsx DNS inventory, HTTPX service discovery, and bounded
-    Nuclei vulnerability scanning. Tasks for
-    unsupported tool IDs are left queued for a future adapter rather than
-    being consumed, failed, or executed through shell commands.
+    Nuclei scanning, and explicitly acknowledged Worker-queued PoC revisions.
+    Unsupported tool IDs remain queued rather than being consumed or executed
+    through shell commands.
     """
 
     def __init__(self, config: WorkerConfig) -> None:
@@ -150,6 +158,21 @@ class TaskWorker:
         if self._active:
             await asyncio.gather(*self._active, return_exceptions=True)
 
+    async def _finalize_poc_attempt_if_running(
+        self, task: TaskRecord, *, outcome: str, summary: str
+    ) -> None:
+        """Finalize a PoC attempt when its Worker exits before normal result handling."""
+        if task.tool_id != "poc_operator":
+            return
+        attempt = await asyncio.to_thread(get_poc_execution_attempt_for_task, task.task_id)
+        if attempt is None or attempt.status != "running":
+            return
+        await asyncio.to_thread(
+            record_poc_execution_result, attempt.attempt_id,
+            outcome=outcome, summary=summary[:4000],
+            actor=self.config.worker_id, task_id=task.task_id,
+        )
+
     async def _persist_partial_process_output(
         self,
         task: TaskRecord,
@@ -211,6 +234,10 @@ class TaskWorker:
                     execution_outcome = await asyncio.gather(
                         execution, return_exceptions=True
                     )
+                    await self._finalize_poc_attempt_if_running(
+                        task, outcome="cancelled",
+                        summary="Worker cancellation stopped the PoC execution.",
+                    )
                     if execution_outcome and isinstance(
                         execution_outcome[0], BaseException
                     ):
@@ -230,6 +257,10 @@ class TaskWorker:
                     execution.cancel()
                     execution_outcome = await asyncio.gather(
                         execution, return_exceptions=True
+                    )
+                    await self._finalize_poc_attempt_if_running(
+                        task, outcome="cancelled",
+                        summary="Worker lease was lost; the PoC process was terminated.",
                     )
                     if execution_outcome and isinstance(
                         execution_outcome[0], BaseException
@@ -283,6 +314,10 @@ class TaskWorker:
             execution_outcome = await asyncio.gather(
                 execution, return_exceptions=True
             )
+            await self._finalize_poc_attempt_if_running(
+                task, outcome="cancelled",
+                summary="Worker shutdown cancelled the PoC execution.",
+            )
             if execution_outcome and isinstance(
                 execution_outcome[0], BaseException
             ):
@@ -291,6 +326,9 @@ class TaskWorker:
                 )
             raise
         except ExecutionDenied as exc:
+            await self._finalize_poc_attempt_if_running(
+                task, outcome="failed", summary=f"PoC Worker preflight failed: {exc}"
+            )
             if not monitor.done():
                 monitor.cancel()
                 await asyncio.gather(monitor, return_exceptions=True)
@@ -307,6 +345,10 @@ class TaskWorker:
             except ValueError:
                 return
         except Exception as exc:
+            await self._finalize_poc_attempt_if_running(
+                task, outcome="failed",
+                summary=f"PoC Worker execution failed: {type(exc).__name__}: {exc}",
+            )
             if not monitor.done():
                 monitor.cancel()
                 await asyncio.gather(monitor, return_exceptions=True)
@@ -1017,8 +1059,59 @@ class TaskWorker:
             "assets_observed": len(asset_ids), "asset_relationships": relationships_created,
             "exit_code": result.process.exit_code, "artifact": artifact}
 
+    async def _execute_poc_task(self, task: TaskRecord) -> dict[str, Any]:
+        """Execute one explicitly acknowledged PoC revision under the Task lease."""
+        if task.input.get("execution_mode") != "worker_queued":
+            raise WorkerExecutionError("PoC Worker Task lacks explicit worker_queued mode.")
+        if task.action not in {
+            ScopeAction.DIAGNOSTIC_VALIDATION.value,
+            ScopeAction.EXPLOIT_EXECUTION.value,
+        }:
+            raise WorkerExecutionError(f"Unsupported PoC execution action {task.action!r}.")
+        attempt = await asyncio.to_thread(get_poc_execution_attempt_for_task, task.task_id)
+        if attempt is None or attempt.status != "running" or attempt.task_id != task.task_id:
+            raise WorkerExecutionError("Linked PoC execution attempt is missing or not running.")
+        poc = await asyncio.to_thread(get_poc, attempt.poc_id)
+        revision = await asyncio.to_thread(get_poc_revision, attempt.poc_id, attempt.revision_number)
+        if (
+            poc is None or revision is None
+            or revision.source_sha256 != attempt.source_sha256
+            or revision.source_sha256 != task.input.get("source_sha256")
+        ):
+            raise WorkerExecutionError("PoC revision lineage does not match the acknowledged attempt.")
+        claimed = await asyncio.to_thread(
+            claim_poc_execution_process, attempt.attempt_id, actor=self.config.worker_id
+        )
+        if not claimed:
+            raise WorkerExecutionError("PoC execution process slot has already been claimed.")
+        process = await execute_poc_source_async(
+            source_code=revision.source_code, language=poc.language,
+            runtime_command=task.input.get("runtime_command") or poc.runtime,
+            arguments=task.input.get("arguments") or [],
+            cwd=task.input.get("working_directory"),
+            timeout_seconds=task.input.get("timeout_seconds"),
+            filename_stem=f"revision-{revision.revision_number}",
+        )
+        outcome, summary = classify_poc_process_result(process)
+        finalized = await asyncio.to_thread(
+            record_poc_execution_result, attempt.attempt_id,
+            outcome=outcome, summary=summary[:4000], actor=self.config.worker_id,
+            task_id=task.task_id, process_result=process,
+        )
+        return {
+            "tool_id": "poc_operator", "poc_id": attempt.poc_id,
+            "poc_attempt_id": attempt.attempt_id,
+            "revision_number": attempt.revision_number,
+            "outcome": finalized.status, "summary": summary,
+            "exit_code": process.get("exit_code"),
+            "timed_out": process.get("timed_out", False),
+            "source_sha256": attempt.source_sha256,
+        }
+
     async def _execute_supported_task(self, task: TaskRecord) -> dict[str, Any]:
         """Dispatch only to the explicitly implemented adapter for this task."""
+        if task.tool_id == "poc_operator":
+            return await self._execute_poc_task(task)
         if task.tool_id == "dnsx":
             return await self._execute_dnsx_task(task)
         if task.tool_id == "subfinder":

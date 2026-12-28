@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from vre import poc_runtime
-from vre.poc_runtime import execute_poc_source
+from vre.poc_runtime import classify_poc_process_result, execute_poc_source, execute_poc_source_async
 
 
 def test_runtime_executes_selected_source_and_passes_arguments_without_shell(
@@ -132,3 +132,27 @@ def test_runtime_supports_custom_command_and_reports_missing_runtime(monkeypatch
 
     with pytest.raises(ValueError, match="No default runtime"):
         execute_poc_source(source_code="source", language="unknown")
+
+
+def test_process_result_classification_treats_timeout_as_inconclusive() -> None:
+    assert classify_poc_process_result({
+        "performed": True, "timed_out": True, "exit_code": -9, "error": "timeout"
+    }) == ("inconclusive", "PoC process timed out; its result is inconclusive.")
+    assert classify_poc_process_result({
+        "performed": True, "timed_out": False, "exit_code": 0, "error": None
+    }) == ("succeeded", "PoC process exited with code 0.")
+    outcome, summary = classify_poc_process_result({
+        "performed": True, "timed_out": False, "exit_code": 2, "error": None
+    })
+    assert outcome == "failed" and "exited with code 2" in summary
+
+
+def test_async_poc_runtime_enforces_timeout_and_returns_partial_streams() -> None:
+    result = asyncio.run(execute_poc_source_async(
+        source_code="import time; print('started', flush=True); time.sleep(10)",
+        language="python", timeout_seconds=0.1,
+    ))
+    assert result["performed"] is True
+    assert result["timed_out"] is True
+    assert result["exit_code"] is not None
+    assert "started" in result["stdout"]

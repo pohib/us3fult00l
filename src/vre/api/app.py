@@ -118,7 +118,11 @@ from vre.poc_engine import (
     validate_poc,
 )
 from vre.poc_generation import build_diagnostic_poc_source
-from vre.poc_runtime import execute_poc_source, resolve_poc_runtime
+from vre.poc_runtime import (
+    classify_poc_process_result,
+    execute_poc_source,
+    resolve_poc_runtime,
+)
 from vre.poc_sources import (
     assess_poc_source_applicability,
     import_reviewed_public_poc_source,
@@ -228,8 +232,8 @@ app = FastAPI(
     title="Automated Penetration Testing Toolkit",
     description=(
         "Coordinate assessment workspaces, evidence analysis, task orchestration, "
-        "and supported bounded tool execution through the APTT Worker. APTT does "
-        "not automatically execute PoCs or exploit code."
+        "and supported bounded tool execution through the APTT Worker. PoCs and "
+        "exploit code run only after explicit operator action and risk acknowledgement."
     ),
     version=__version__,
     telemetry={"tracing": False, "metrics": False, "logs": False},
@@ -2937,10 +2941,13 @@ def start_poc_execution_attempt_endpoint(
     except ValueError as exc:
         status = 404 if str(exc) in {"PoC not found.", "PoC revision not found."} else 409
         raise HTTPException(status_code=status, detail=str(exc)) from exc
+    worker_queued = request.execution_mode == "worker_queued"
     return {
         "attempt": attempt.model_dump(mode="json"),
         "source_execution_performed": False,
-        "operator_execution_required": True,
+        "operator_execution_required": not worker_queued,
+        "worker_queued": worker_queued,
+        "task_id": attempt.task_id,
     }
 
 
@@ -2990,18 +2997,7 @@ def run_poc_endpoint(
         timeout_seconds=request.timeout_seconds,
         filename_stem=f"revision-{revision_number}",
     )
-    if process["exit_code"] == 0:
-        outcome = "succeeded"
-        summary = "PoC process exited with code 0."
-    elif process["performed"]:
-        outcome = "failed"
-        summary = (
-            f"PoC process exited with code {process['exit_code']}; "
-            f"{process['error'] or 'see captured process output'}"
-        )
-    else:
-        outcome = "inconclusive"
-        summary = f"PoC runtime could not complete: {process['error'] or 'unknown error'}"
+    outcome, summary = classify_poc_process_result(process)
     try:
         finalized = record_poc_execution_result(
             attempt.attempt_id,

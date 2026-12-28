@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from datetime import UTC, datetime
 from typing import Any
@@ -701,6 +702,16 @@ def list_poc_validations(poc_id: str) -> list[PoCValidationRecord]:
 
 
 
+def get_poc_execution_attempt_for_task(task_id: str) -> PoCExecutionAttemptRecord | None:
+    """Load the unique PoC execution attempt linked to a Worker Task."""
+    with _connect() as connection:
+        row = connection.execute(
+            "SELECT attempt_id FROM poc_execution_attempts WHERE task_id = ?",
+            (task_id,),
+        ).fetchone()
+    return get_poc_execution_attempt(str(row["attempt_id"])) if row is not None else None
+
+
 def get_poc_execution_attempt(attempt_id: str) -> PoCExecutionAttemptRecord | None:
     """Load one execution attempt with its immutable evidence links."""
     with _connect() as connection:
@@ -769,6 +780,11 @@ def start_poc_execution_attempt(
     risk_acknowledged: bool,
     acknowledgement_reason: str,
     revision_number: int | None = None,
+    execution_mode: str = "operator_mediated",
+    runtime_command: str | None = None,
+    arguments: list[str] | None = None,
+    working_directory: str | None = None,
+    timeout_seconds: float | None = None,
 ) -> PoCExecutionAttemptRecord:
     """Start an explicitly acknowledged attempt against a validated immutable revision."""
     normalized_actor = actor.strip()
@@ -778,6 +794,18 @@ def start_poc_execution_attempt(
         raise ValueError("PoC execution actor must contain 1 to 256 characters.")
     if not normalized_key or len(normalized_key) > 128:
         raise ValueError("PoC execution idempotency key must contain 1 to 128 characters.")
+    if execution_mode not in {"operator_mediated", "worker_queued"}:
+        raise ValueError("PoC execution mode must be operator_mediated or worker_queued.")
+    if timeout_seconds is not None and (
+        isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float))
+        or not math.isfinite(timeout_seconds) or timeout_seconds <= 0
+    ):
+        raise ValueError("PoC execution timeout must be finite and positive.")
+    if arguments is not None and (
+        not isinstance(arguments, list) or len(arguments) > 256
+        or any(not isinstance(item, str) for item in arguments)
+    ):
+        raise ValueError("PoC execution arguments must be a list of at most 256 strings.")
     if risk_acknowledged is not True:
         raise ValueError("PoC execution requires explicit risk acknowledgement.")
     if not normalized_reason or len(normalized_reason) > 2000:
@@ -811,6 +839,8 @@ def start_poc_execution_attempt(
         validation = validate_poc(poc_id, revision_number=selected_revision)
 
     operator_task = None
+    if execution_mode == "worker_queued" and (poc.finding_id is None or poc.engagement_id is None):
+        raise ValueError("Worker-queued PoC execution requires a Finding-linked PoC in an active Engagement.")
     if poc.finding_id and poc.engagement_id is not None:
         finding_record = next(
             (
@@ -846,7 +876,13 @@ def start_poc_execution_attempt(
                     "revision_number": selected_revision,
                     "source_sha256": revision.source_sha256,
                     "validation_id": validation.validation_id,
-                    "execution_mode": "operator_mediated",
+                    "execution_mode": execution_mode,
+                    **({
+                        "runtime_command": runtime_command,
+                        "arguments": list(arguments or []),
+                        "working_directory": working_directory,
+                        "timeout_seconds": timeout_seconds,
+                    } if execution_mode == "worker_queued" else {}),
                 },
                 defer_dispatch=True,
             )
@@ -856,7 +892,13 @@ def start_poc_execution_attempt(
                 "revision_number": selected_revision,
                 "source_sha256": revision.source_sha256,
                 "validation_id": validation.validation_id,
-                "execution_mode": "operator_mediated",
+                "execution_mode": execution_mode,
+                **({
+                    "runtime_command": runtime_command,
+                    "arguments": list(arguments or []),
+                    "working_directory": working_directory,
+                    "timeout_seconds": timeout_seconds,
+                } if execution_mode == "worker_queued" else {}),
             }
             if (
                 operator_task.engagement_id != poc.engagement_id
@@ -871,6 +913,8 @@ def start_poc_execution_attempt(
                 raise ValueError(
                     "PoC execution idempotency key is already bound to another operator Task."
                 )
+        if execution_mode == "worker_queued" and operator_task is None:
+            raise ValueError("Worker-queued PoC execution requires a Finding with a usable host target.")
 
     now = datetime.now(UTC)
     with _connect() as connection:
@@ -940,6 +984,11 @@ def start_poc_execution_attempt(
                 now.isoformat(),
             ),
         )
+    if execution_mode == "worker_queued" and operator_task is not None:
+        # Publish to the Worker queue only after the durable PoC attempt exists.
+        transition_task_record(
+            operator_task.task_id, TaskAction.OPERATOR_START, actor=normalized_actor
+        )
     result = get_poc_execution_attempt(attempt_id)
     if result is None:
         raise RuntimeError("PoC execution attempt could not be loaded.")
@@ -954,10 +1003,11 @@ def _finalize_operator_poc_task(
     task = get_task(task_id)
     if task is None or task.tool_id != "poc_operator" or task.task_type != "poc_execution":
         raise ValueError("Linked PoC execution Task is missing or has an invalid type.")
+    execution_mode = task.input.get("execution_mode", "operator_mediated")
     expected_input = {
         "poc_id": poc_id, "revision_number": revision_number,
         "source_sha256": source_digest, "validation_id": validation_id,
-        "execution_mode": "operator_mediated",
+        "execution_mode": execution_mode,
     }
     if any(task.input.get(key) != value for key, value in expected_input.items()):
         raise ValueError("Linked PoC execution Task lineage does not match this attempt.")
@@ -966,6 +1016,10 @@ def _finalize_operator_poc_task(
         else "cancelled" if outcome == "cancelled"
         else "succeeded"
     )
+    if execution_mode == "worker_queued":
+        if task.status.value not in {"running", "cancellation_requested", desired}:
+            raise ValueError("Worker-queued PoC Task has a conflicting lifecycle state.")
+        return
     if task.status.value == "awaiting_operator":
         action = (
             TaskAction.OPERATOR_CANCEL if outcome == "cancelled"
@@ -1150,9 +1204,12 @@ def record_poc_execution_result(
                 or task_input.get("validation_id") != attempt["validation_id"]
             ):
                 raise ValueError("PoC execution Task lineage does not match this attempt.")
-            if task["status"] not in {"awaiting_operator", "succeeded", "failed", "cancelled"}:
+            allowed_task_statuses = {"awaiting_operator", "succeeded", "failed", "cancelled"}
+            if isinstance(task_input, dict) and task_input.get("execution_mode") == "worker_queued":
+                allowed_task_statuses.update({"running", "cancellation_requested"})
+            if task["status"] not in allowed_task_statuses:
                 raise ValueError(
-                    "PoC execution Task must await operator completion or be finalized."
+                    "PoC execution Task must await operator completion, run under its Worker lease, or be finalized."
                 )
         if attempt["task_id"] and selected_task_id != attempt["task_id"]:
             raise ValueError("PoC execution attempt is already bound to another Task.")

@@ -1,5 +1,6 @@
 """API request and response schemas."""
 
+import math
 from datetime import datetime
 from typing import Literal
 
@@ -154,6 +155,18 @@ class PoCExecutionStartRequest(BaseModel):
     risk_acknowledged: bool
     acknowledgement_reason: str = Field(min_length=1, max_length=2000)
     revision_number: int | None = Field(default=None, ge=1)
+    execution_mode: Literal["operator_mediated", "worker_queued"] = "operator_mediated"
+    runtime_command: str | None = Field(default=None, max_length=2048)
+    arguments: list[str] = Field(default_factory=list, max_length=256)
+    working_directory: str | None = Field(default=None, max_length=4096)
+    timeout_seconds: float | None = Field(default=None, gt=0)
+
+    @field_validator("timeout_seconds")
+    @classmethod
+    def validate_finite_timeout(cls, value: float | None) -> float | None:
+        if value is not None and not math.isfinite(value):
+            raise ValueError("PoC execution timeout must be finite.")
+        return value
 
 
 class PoCExecutionRunRequest(BaseModel):
@@ -168,6 +181,13 @@ class PoCExecutionRunRequest(BaseModel):
     arguments: list[str] = Field(default_factory=list, max_length=256)
     working_directory: str | None = Field(default=None, max_length=4096)
     timeout_seconds: float | None = Field(default=None, gt=0)
+
+    @field_validator("timeout_seconds")
+    @classmethod
+    def validate_finite_timeout(cls, value: float | None) -> float | None:
+        if value is not None and not math.isfinite(value):
+            raise ValueError("PoC execution timeout must be finite.")
+        return value
 
 
 class PoCExecutionResultRequest(BaseModel):
