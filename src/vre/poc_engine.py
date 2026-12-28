@@ -1036,11 +1036,15 @@ def _finalize_operator_poc_task(
         raise ValueError("Linked PoC execution Task has a conflicting final state.")
 
 
-def claim_poc_execution_process(attempt_id: str, *, actor: str) -> bool:
+def claim_poc_execution_process(
+    attempt_id: str, *, actor: str, execution_mode: str = "api_process"
+) -> bool:
     """Atomically claim the local process slot for one running attempt."""
     normalized_actor = actor.strip()
     if not normalized_actor or len(normalized_actor) > 256:
         raise ValueError("PoC execution actor must contain 1 to 256 characters.")
+    if execution_mode not in {"api_process", "worker_process"}:
+        raise ValueError("PoC process execution mode is invalid.")
     now = datetime.now(UTC)
     with _connect() as connection:
         attempt = connection.execute(
@@ -1068,7 +1072,7 @@ def claim_poc_execution_process(attempt_id: str, *, actor: str) -> bool:
                 "running",
                 "running",
                 normalized_actor,
-                json.dumps({"execution_mode": "api_process"}, ensure_ascii=False),
+                json.dumps({"execution_mode": execution_mode}, ensure_ascii=False),
                 now.isoformat(),
             ),
         )

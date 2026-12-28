@@ -1080,7 +1080,8 @@ class TaskWorker:
         ):
             raise WorkerExecutionError("PoC revision lineage does not match the acknowledged attempt.")
         claimed = await asyncio.to_thread(
-            claim_poc_execution_process, attempt.attempt_id, actor=self.config.worker_id
+            claim_poc_execution_process, attempt.attempt_id,
+            actor=self.config.worker_id, execution_mode="worker_process",
         )
         if not claimed:
             raise WorkerExecutionError("PoC execution process slot has already been claimed.")
@@ -1098,6 +1099,8 @@ class TaskWorker:
             outcome=outcome, summary=summary[:4000], actor=self.config.worker_id,
             task_id=task.task_id, process_result=process,
         )
+        if finalized.status == "failed":
+            raise WorkerExecutionError(summary)
         return {
             "tool_id": "poc_operator", "poc_id": attempt.poc_id,
             "poc_attempt_id": attempt.attempt_id,
