@@ -49,6 +49,9 @@ from vre.tools.subfinder_execution import SubfinderExecutionService
 
 _LOGGER = logging.getLogger(__name__)
 
+# PoC execution is a first-class Task adapter, not a scanner-tool registry entry.
+SUPPORTED_WORKER_TASK_TOOL_IDS = (*EXECUTABLE_WORKER_TOOL_IDS, "poc_operator")
+
 
 def save_task_artifact(
     task_id: str, *, expected_attempt: int, allow_expired_lease: bool = False,
@@ -108,7 +111,7 @@ class TaskWorker:
             worker_id=self.config.worker_id,
             actor=self.config.worker_id,
             engagement_id=engagement_id,
-            tool_ids=EXECUTABLE_WORKER_TOOL_IDS,
+            tool_ids=SUPPORTED_WORKER_TASK_TOOL_IDS,
             lease_seconds=self.config.lease_seconds,
         )
 

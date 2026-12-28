@@ -38,7 +38,7 @@ ToolPlatform = Literal["kali", "linux", "macos", "windows"]
 IntegrationLevel = Literal["catalog_only", "command_guidance", "import_only"]
 
 # Keep Worker dispatch and advertised executable adapters in one explicit contract.
-EXECUTABLE_WORKER_TOOL_IDS = ("nmap", "subfinder", "httpx", "dnsx", "nuclei", "poc_operator")
+EXECUTABLE_WORKER_TOOL_IDS = ("nmap", "subfinder", "httpx", "dnsx", "nuclei")
 
 
 class ToolOption(BaseModel):

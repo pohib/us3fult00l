@@ -1016,6 +1016,68 @@ def test_shell_guides_direct_poc_run_and_persists_process_output(
     assert "revision two" in output
 
 
+def test_shell_queues_acknowledged_poc_revision_for_worker(
+    monkeypatch, capsys, tmp_path
+):
+    from types import SimpleNamespace
+
+    from vre import poc_engine, poc_runtime
+    from vre.application import context
+    from vre.cli import shell as shell_module
+
+    engagement = SimpleNamespace(engagement_id="engagement-queue")
+    poc = SimpleNamespace(
+        poc_id="poc-queue", title="Queued PoC", poc_type="diagnostic",
+        current_revision=2, language="python", runtime=None,
+        engagement_id=engagement.engagement_id, finding_id="finding-queue",
+    )
+    revision = SimpleNamespace(
+        revision_number=2, source_code="print('queued')", source_sha256="c" * 64,
+    )
+    prompts = iter([
+        "1", "2", "python3", "--target example.test", "/tmp", "15",
+        "yes", "approved queued validation",
+    ])
+    started = {}
+
+    class FakeContextService:
+        def restore(self):
+            return SimpleNamespace(engagement=engagement)
+
+    class FakeSession:
+        def prompt(self, *_args, **_kwargs):
+            return next(prompts)
+
+    def start(poc_id, **kwargs):
+        started.update(poc_id=poc_id, **kwargs)
+        return SimpleNamespace(attempt_id="attempt-queue", task_id="task-queue")
+
+    def reject_local_execution(**_kwargs):
+        raise AssertionError("Queue mode must not execute locally.")
+
+    monkeypatch.setattr(context, "WorkspaceContextService", FakeContextService)
+    monkeypatch.setattr(poc_engine, "list_pocs", lambda **_kwargs: [poc])
+    monkeypatch.setattr(poc_engine, "list_poc_execution_attempts", lambda _id: [])
+    monkeypatch.setattr(poc_engine, "get_poc_revision", lambda *_args: revision)
+    monkeypatch.setattr(poc_engine, "start_poc_execution_attempt", start)
+    monkeypatch.setattr(poc_runtime, "resolve_poc_runtime", lambda *_args: ["python3"])
+    monkeypatch.setattr(poc_runtime, "execute_poc_source", reject_local_execution)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+
+    shell_module._guided_poc_workbench(FakeSession(), action="queue")
+
+    output = capsys.readouterr().out
+    assert started["poc_id"] == poc.poc_id
+    assert started["execution_mode"] == "worker_queued"
+    assert started["revision_number"] == 2
+    assert started["runtime_command"] == "python3"
+    assert started["arguments"] == ["--target", "example.test"]
+    assert started["working_directory"] == "/tmp"
+    assert started["timeout_seconds"] == 15
+    assert started["risk_acknowledged"] is True
+    assert "Task task-queue" in output
+
+
 def test_shell_poc_workbench_shows_active_and_unbound_pocs_only(
     monkeypatch, capsys
 ):

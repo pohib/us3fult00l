@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import ipaddress
 import json
+import math
 import os
 import re
 import shlex
@@ -255,6 +256,7 @@ class _TaskAwareCompleter(Completer):
         ("paths", "evaluate"): "claim",
         ("poc", "show"): "poc",
         ("poc", "start"): "poc",
+        ("poc", "queue"): "poc",
         ("poc", "revise"): "poc",
         ("poc", "validate"): "poc",
         ("operations", "configure"): "operation",
@@ -1503,6 +1505,7 @@ _STAGE_GUIDE_ENTRIES = {
         ("poc edit", "edit the selected PoC source and save a new revision."),
         ("poc run", "execute an exact PoC revision with its configured or supplied runtime."),
         ("poc start", "create an acknowledged attempt without launching the source."),
+        ("poc queue", "queue an acknowledged Finding-linked PoC revision for the APTT Worker."),
         ("poc result", "record an operator-reported outcome and attempt-bound Evidence."),
         ("task", "review completed Worker artifacts before accepting them as Evidence."),
         ("findings", "select and inspect the finding a PoC is intended to validate."),
@@ -2349,7 +2352,7 @@ def _guided_poc_exploit_generation(session) -> None:
 
 
 def _guided_poc_workbench(session, *, action: str = "list") -> None:
-    """Guide PoC inspection and operator-mediated execution without UUID entry."""
+    """Guide PoC inspection and operator/Worker execution without UUID entry."""
     from getpass import getuser
 
     from vre.application.context import WorkspaceContextService
@@ -2407,7 +2410,7 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         )
 
     if action == "list":
-        print("Commands: poc show · poc edit · poc run · poc start · poc result")
+        print("Commands: poc show · poc edit · poc run · poc start · poc queue · poc result")
         return
 
     selection = session.prompt("Select PoC number (or 'q' to cancel): ").strip()
@@ -2542,10 +2545,10 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
         )
         return
 
-    if action == "run":
+    if action == "queue":
         import shlex
 
-        from vre.poc_runtime import execute_poc_source, resolve_poc_runtime
+        from vre.poc_runtime import resolve_poc_runtime
 
         revision_input = session.prompt(
             f"Revision number [{poc.current_revision}]: "
@@ -2565,8 +2568,73 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
             cwd = session.prompt("Working directory (optional): ").strip() or None
             raw_timeout = session.prompt("Timeout seconds (optional): ").strip()
             timeout = float(raw_timeout) if raw_timeout else None
-            if timeout is not None and timeout <= 0:
-                raise ValueError("Timeout must be positive.")
+            if timeout is not None and (not math.isfinite(timeout) or timeout <= 0):
+                raise ValueError("Timeout must be finite and positive.")
+        except (OSError, RuntimeError, TypeError, ValueError) as exc:
+            print(f"PoC queue configuration is invalid: {exc}")
+            return
+        acknowledgement = session.prompt(
+            "Acknowledge execution risk? Type 'yes' to continue: "
+        ).strip().casefold()
+        if acknowledgement != "yes":
+            print("Risk was not acknowledged; no Worker Task was queued.")
+            return
+        reason = session.prompt("Reason for this acknowledged Worker execution: ").strip()
+        if not reason:
+            print("A non-empty risk acknowledgement reason is required.")
+            return
+        try:
+            attempt = start_poc_execution_attempt(
+                poc.poc_id,
+                actor=getuser(),
+                idempotency_key=str(uuid4()),
+                risk_acknowledged=True,
+                acknowledgement_reason=reason,
+                revision_number=revision_number,
+                execution_mode="worker_queued",
+                runtime_command=runtime,
+                arguments=arguments,
+                working_directory=cwd,
+                timeout_seconds=timeout,
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            print(f"Could not queue PoC execution: {exc}")
+            return
+        print(
+            f"PoC execution queued for APTT Worker · revision {revision_number} · "
+            f"attempt {attempt.attempt_id} · Task {attempt.task_id}"
+        )
+        return
+
+    if action == "run":
+        import shlex
+
+        from vre.poc_runtime import (
+            classify_poc_process_result,
+            execute_poc_source,
+            resolve_poc_runtime,
+        )
+
+        revision_input = session.prompt(
+            f"Revision number [{poc.current_revision}]: "
+        ).strip()
+        try:
+            revision_number = int(revision_input) if revision_input else poc.current_revision
+            revision = get_poc_revision(poc.poc_id, revision_number)
+            if revision is None:
+                raise ValueError("Selected PoC revision was not found.")
+            runtime = (
+                session.prompt("Runtime command [configured/default]: ").strip()
+                or poc.runtime
+            )
+            resolve_poc_runtime(poc.language, runtime)
+            raw_arguments = session.prompt("Runtime arguments (shell-style, optional): ").strip()
+            arguments = shlex.split(raw_arguments) if raw_arguments else []
+            cwd = session.prompt("Working directory (optional): ").strip() or None
+            raw_timeout = session.prompt("Timeout seconds (optional): ").strip()
+            timeout = float(raw_timeout) if raw_timeout else None
+            if timeout is not None and (not math.isfinite(timeout) or timeout <= 0):
+                raise ValueError("Timeout must be finite and positive.")
         except (OSError, RuntimeError, TypeError, ValueError) as exc:
             print(f"PoC run configuration is invalid: {exc}")
             return
@@ -2598,11 +2666,7 @@ def _guided_poc_workbench(session, *, action: str = "list") -> None:
                 timeout_seconds=timeout,
                 filename_stem=poc.poc_id,
             )
-            outcome = (
-                "inconclusive" if not execution["performed"]
-                else "succeeded" if execution["exit_code"] == 0
-                else "failed"
-            )
+            outcome, _ = classify_poc_process_result(execution)
             summary = (
                 f"Runtime: {' '.join(execution['runtime_argv'])}; "
                 f"exit code: {execution['exit_code']}; error: {execution['error']}"
@@ -5139,7 +5203,7 @@ def run_shell(
         if command == "poc" or command.startswith("poc "):
             poc_arguments = shlex.split(command)[1:]
             action = poc_arguments[0] if poc_arguments else "list"
-            if action in {"list", "show", "run", "start", "result", "edit"}:
+            if action in {"list", "show", "run", "start", "queue", "result", "edit"}:
                 if action == "show" and len(poc_arguments) == 2:
                     run_shell_action(dispatch, ["poc", "show", poc_arguments[1]])
                 elif len(poc_arguments) > 1:
