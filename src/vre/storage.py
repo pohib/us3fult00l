@@ -4880,20 +4880,51 @@ def transition_task_record(
                     raise ValueError("Worker-queued PoC Task requires its Worker lifecycle.")
                 if action is not TaskAction.OPERATOR_START:
                     attempt = connection.execute(
-                        "SELECT task_id, status FROM poc_execution_attempts "
+                        "SELECT attempt_id, status FROM poc_execution_attempts "
                         "WHERE task_id = ? AND engagement_id = ?",
                         (task_id, row["engagement_id"]),
                     ).fetchone()
+                    attempt_status = attempt["status"] if attempt is not None else None
+                    if action is TaskAction.BLOCK and attempt_status == "running":
+                        blocked_summary = (
+                            error or "Worker dispatch was blocked before PoC execution."
+                        )[:4000]
+                        connection.execute(
+                            "UPDATE poc_execution_attempts SET status = ?, result_json = ?, "
+                            "updated_at = ?, finished_at = ? WHERE attempt_id = ?",
+                            (
+                                "failed",
+                                json.dumps({"summary": blocked_summary}, ensure_ascii=False),
+                                now.isoformat(), now.isoformat(), attempt["attempt_id"],
+                            ),
+                        )
+                        connection.execute(
+                            "INSERT INTO poc_execution_events ("
+                            "attempt_id, event_type, from_status, to_status, actor, "
+                            "payload_json, created_at"
+                            ") VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            (
+                                attempt["attempt_id"], "execution_result_recorded",
+                                "running", "failed", normalized_actor,
+                                json.dumps({
+                                    "summary": blocked_summary,
+                                    "task_id": task_id,
+                                    "worker_dispatch_blocked": True,
+                                }, ensure_ascii=False),
+                                now.isoformat(),
+                            ),
+                        )
+                        attempt_status = "failed"
                     expected_statuses = {
                         TaskAction.DISPATCH: {"running"},
                         TaskAction.COMPLETE: {"succeeded", "inconclusive"},
                         TaskAction.FAIL: {"failed"},
                         TaskAction.BLOCK: {"failed"},
-                        TaskAction.CONFIRM_CANCEL: {"cancelled"},
-                    }[action]
-                    if (
-                        attempt is None or attempt["status"] not in expected_statuses
-                    ):
+                        TaskAction.CONFIRM_CANCEL: {
+                            "cancelled", "succeeded", "inconclusive", "failed"
+                        },
+                    }[effective_action]
+                    if attempt is None or attempt_status not in expected_statuses:
                         raise ValueError(
                             "Worker Task transition does not match the PoC attempt state."
                         )
@@ -5193,7 +5224,8 @@ def recover_expired_task_leases(*, actor: str, limit: int = 100) -> list[str]:
     recovered: list[str] = []
     with _connect() as connection:
         rows = connection.execute(
-            "SELECT task_id, status, attempt, worker_id FROM tasks WHERE status IN (?, ?) "
+            "SELECT task_id, status, attempt, worker_id, tool_id, input_json "
+            "FROM tasks WHERE status IN (?, ?) "
             "AND lease_expires_at IS NOT NULL AND lease_expires_at <= ? "
             "ORDER BY lease_expires_at LIMIT ? FOR UPDATE SKIP LOCKED",
             (
@@ -5205,6 +5237,46 @@ def recover_expired_task_leases(*, actor: str, limit: int = 100) -> list[str]:
         ).fetchall()
         for row in rows:
             task_id = row["task_id"]
+            task_input = _json_load(row["input_json"])
+            if (
+                row["tool_id"] == "poc_operator"
+                and isinstance(task_input, dict)
+                and task_input.get("execution_mode") == "worker_queued"
+            ):
+                poc_attempt = connection.execute(
+                    "SELECT attempt_id, status FROM poc_execution_attempts WHERE task_id = ?",
+                    (task_id,),
+                ).fetchone()
+                if poc_attempt is not None and poc_attempt["status"] == "running":
+                    uncertain_summary = (
+                        "Worker lease expired before the PoC result was committed; "
+                        "the execution outcome is uncertain."
+                    )
+                    connection.execute(
+                        "UPDATE poc_execution_attempts SET status = ?, result_json = ?, "
+                        "updated_at = ?, finished_at = ? WHERE attempt_id = ?",
+                        (
+                            "inconclusive",
+                            json.dumps({"summary": uncertain_summary}, ensure_ascii=False),
+                            now.isoformat(), now.isoformat(), poc_attempt["attempt_id"],
+                        ),
+                    )
+                    connection.execute(
+                        "INSERT INTO poc_execution_events ("
+                        "attempt_id, event_type, from_status, to_status, actor, "
+                        "payload_json, created_at"
+                        ") VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            poc_attempt["attempt_id"], "execution_result_recorded",
+                            "running", "inconclusive", normalized_actor,
+                            json.dumps({
+                                "summary": uncertain_summary,
+                                "task_id": task_id,
+                                "worker_lease_expired": True,
+                            }, ensure_ascii=False),
+                            now.isoformat(),
+                        ),
+                    )
             connection.execute(
                 "UPDATE tasks SET status = ?, error_text = ?, finished_at = ?, "
                 "updated_at = ?, worker_id = NULL, lease_expires_at = NULL, "

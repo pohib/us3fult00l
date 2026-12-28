@@ -1,6 +1,7 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 
@@ -1327,8 +1328,9 @@ def test_worker_keeps_discovery_report_when_service_detection_is_denied(monkeypa
 
 
 
-def test_worker_claims_only_registry_declared_executable_tool_ids(monkeypatch) -> None:
+def test_worker_claims_registry_tools_and_first_class_poc_tasks(monkeypatch) -> None:
     from vre.tools.registry import EXECUTABLE_WORKER_TOOL_IDS
+    from vre.worker import SUPPORTED_WORKER_TASK_TOOL_IDS
 
     calls: list[dict[str, object]] = []
 
@@ -1341,7 +1343,9 @@ def test_worker_claims_only_registry_declared_executable_tool_ids(monkeypatch) -
 
     assert asyncio.run(worker._claim_next_supported_task()) is None
     assert len(calls) == 1
-    assert calls[0]["tool_ids"] == EXECUTABLE_WORKER_TOOL_IDS
+    assert calls[0]["tool_ids"] == SUPPORTED_WORKER_TASK_TOOL_IDS
+    assert set(EXECUTABLE_WORKER_TOOL_IDS).issubset(SUPPORTED_WORKER_TASK_TOOL_IDS)
+    assert "poc_operator" in SUPPORTED_WORKER_TASK_TOOL_IDS
     assert "tool_id" not in calls[0]
 
 
@@ -2310,6 +2314,86 @@ def test_worker_uses_saved_nmap_profile_when_task_does_not_override_it(
     completed = get_task(task.task_id)
     assert completed is not None and completed.status is TaskStatus.SUCCEEDED
     assert selected_profiles == ["top_udp"]
+
+
+def _queued_worker_poc_attempt():
+    from vre.core.models import Finding, ResearchReport
+    from vre.storage import get_engagement_findings, save_report
+
+    project = create_project("Queued Worker PoC")
+    engagement = create_engagement(
+        project.project_id, "Queued Worker PoC", operating_mode="manual",
+        scope_mode="unscoped", execution_impact_profile="intrusive",
+    )
+    save_report(ResearchReport(
+        engagement_id=engagement.engagement_id, parser="nuclei_jsonl",
+        services=[], findings=[Finding(
+            source="nuclei", title="Queued Worker finding",
+            host="queued-worker-target.example.test",
+            matched_at="https://queued-worker-target.example.test/check",
+        )], vulnerabilities=[],
+    ))
+    finding = get_engagement_findings(engagement.engagement_id)[0]
+    poc = create_poc(
+        title="Queued diagnostic", purpose="Exercise Worker lease recovery.",
+        origin="user_authored", poc_type="diagnostic", language="python",
+        source_code="print('queued')", author="worker-test",
+        engagement_id=engagement.engagement_id, finding_id=finding.finding_id,
+    )
+    attempt = start_poc_execution_attempt(
+        poc.poc_id, actor="worker-test", idempotency_key=f"worker-lease-{uuid4()}",
+        risk_acknowledged=True, acknowledgement_reason="Explicit queued test run.",
+        execution_mode="worker_queued", timeout_seconds=15,
+    )
+    return engagement, attempt
+
+
+def test_expired_worker_lease_marks_poc_attempt_inconclusive() -> None:
+    from vre import storage
+    from vre.storage import claim_next_task, recover_expired_task_leases
+
+    engagement, attempt = _queued_worker_poc_attempt()
+    claimed = claim_next_task(
+        worker_id="poc-lease-worker", actor="poc-lease-worker",
+        engagement_id=engagement.engagement_id,
+    )
+    assert claimed is not None and claimed.task_id == attempt.task_id
+    expired_at = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    with storage._connect() as connection:
+        connection.execute(
+            "UPDATE tasks SET lease_expires_at = ? WHERE task_id = ?",
+            (expired_at, attempt.task_id),
+        )
+
+    recovered = recover_expired_task_leases(actor="poc-lease-recovery")
+
+    assert attempt.task_id in recovered
+    recovered_task = get_task(attempt.task_id)
+    assert recovered_task is not None and recovered_task.status is TaskStatus.FAILED
+    recovered_attempt = get_poc_execution_attempt(attempt.attempt_id)
+    assert recovered_attempt is not None
+    assert recovered_attempt.status == "inconclusive"
+
+
+def test_blocked_worker_dispatch_finalizes_queued_poc_attempt(monkeypatch) -> None:
+    from vre import storage
+    from vre.storage import claim_next_task
+
+    engagement, attempt = _queued_worker_poc_attempt()
+    monkeypatch.setattr(
+        storage, "get_engagement",
+        lambda _engagement_id: SimpleNamespace(status="completed"),
+    )
+    claimed = claim_next_task(
+        worker_id="poc-block-worker", actor="poc-block-worker",
+        engagement_id=engagement.engagement_id,
+    )
+
+    assert claimed is None
+    blocked_task = get_task(attempt.task_id)
+    assert blocked_task is not None and blocked_task.status is TaskStatus.BLOCKED
+    blocked_attempt = get_poc_execution_attempt(attempt.attempt_id)
+    assert blocked_attempt is not None and blocked_attempt.status == "failed"
 
 
 def test_worker_executes_explicitly_queued_poc_and_finalizes_task(monkeypatch) -> None:
