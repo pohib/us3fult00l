@@ -1,6 +1,6 @@
 # APTT Background Worker Operations
 
-The Worker executes five bounded tool integrations through concrete adapters: Nmap discovery/service detection, passive Subfinder domain enumeration, low-impact ProjectDiscovery dnsx DNS inventory, low-impact ProjectDiscovery HTTPX origin probes, and scoped Nuclei vulnerability scans. Other catalog entries remain non-executable until their adapters are implemented.
+The Worker executes five bounded scanner integrations through concrete adapters: Nmap discovery/service detection, passive Subfinder domain enumeration, low-impact ProjectDiscovery dnsx DNS inventory, low-impact ProjectDiscovery HTTPX origin probes, and scoped Nuclei vulnerability scans. It also executes explicitly acknowledged Finding-linked PoC Tasks through the `poc_operator` adapter. Other catalog entries remain non-executable until their adapters are implemented.
 
 ## Start the Worker
 
@@ -32,7 +32,7 @@ Useful options:
 - `--once`: claim and process at most one eligible task, then exit.
 - `--engagement-id`: restrict `--once` to one Engagement.
 
-The Worker requires Nmap, Subfinder, ProjectDiscovery HTTPX, dnsx, and Nuclei on `PATH`. The standard Compose Worker image installs all five tools for amd64/arm64, with checksum-verified Subfinder and pinned ProjectDiscovery tool versions. HTTPX is installed as `pd-httpx` to avoid colliding with the Python `httpx` package CLI; the interactive CLI image also includes Subfinder. Native/source deployments must install Nmap, Subfinder, dnsx, and ProjectDiscovery HTTPX as `pd-httpx` separately. When `input.enrich` is omitted or `true` (the default), it runs the existing NVD/CISA KEV/GitHub/Exploit-DB and service-fingerprint research pipeline before saving the report. Set `input.enrich=false` to skip external enrichment while still creating a report from scanner evidence. If an external research source fails, the Worker records a warning and still saves the scan report rather than discarding successfully collected scanner evidence. Compose passes optional `APTT_NVD_API_KEY`, `APTT_GITHUB_TOKEN`, and HTTP client settings from `.env` to API, Worker, and CLI containers. The Compose deployment includes a separate Worker image with Nmap, Subfinder, HTTPX, dnsx, and Nuclei installed:
+The scanner adapters require Nmap, Subfinder, ProjectDiscovery HTTPX, dnsx, and Nuclei on `PATH`. The standard Compose Worker image installs all five tools for amd64/arm64, with checksum-verified Subfinder and pinned ProjectDiscovery tool versions. The `poc_operator` adapter uses the exact language runtime selected for the PoC; Python is available in the Worker image, while additional runtimes must be installed in the image or native Worker environment before a PoC that needs them is queued. HTTPX is installed as `pd-httpx` to avoid colliding with the Python `httpx` package CLI; the interactive CLI image also includes Subfinder. Native/source deployments must install Nmap, Subfinder, dnsx, and ProjectDiscovery HTTPX as `pd-httpx` separately. When `input.enrich` is omitted or `true` (the default), it runs the existing NVD/CISA KEV/GitHub/Exploit-DB and service-fingerprint research pipeline before saving the report. Set `input.enrich=false` to skip external enrichment while still creating a report from scanner evidence. If an external research source fails, the Worker records a warning and still saves the scan report rather than discarding successfully collected scanner evidence. Compose passes optional `APTT_NVD_API_KEY`, `APTT_GITHUB_TOKEN`, and HTTP client settings from `.env` to API, Worker, and CLI containers. The Compose deployment includes a separate Worker image with Nmap, Subfinder, HTTPX, dnsx, and Nuclei installed:
 
 ```bash
 docker compose --env-file .env up --build -d postgres api worker
@@ -51,7 +51,7 @@ Task creation follows the Engagement operating mode:
 
 These are task scheduling controls, not legal authorization checks or consent attestations. APTT does not ask users to confirm that they have legal permission; that responsibility remains with the operator.
 
-The Worker claims only the five explicitly supported tool IDs: `nmap`, `subfinder`, `dnsx`, `httpx`, and `nuclei`. Tasks for other catalog entries remain queued until an executable adapter is implemented. Supported task inputs are:
+The Worker claims the five scanner tool IDs (`nmap`, `subfinder`, `dnsx`, `httpx`, and `nuclei`) plus the dedicated `poc_operator` Task adapter. PoC queueing requires an explicitly acknowledged execution attempt, a Finding-linked PoC, an active Engagement and a usable Finding host target. The attempt and Task are bound to the exact PoC revision number, SHA-256 digest and validation record. Standalone PoCs remain executable locally and do not receive fabricated Engagement, Task or Evidence records. Tasks for other catalog entries remain queued until an executable adapter is implemented. Supported task inputs are:
 
 **Nmap**
 
@@ -186,3 +186,17 @@ aptt tasks dependencies <TASK_ID> --depends-on <PREREQUISITE_TASK_ID>
 ```
 
 Repeat `--depends-on` to attach multiple prerequisites. Inspect the current states with `aptt tasks dependencies <TASK_ID>`. Dependencies are persisted atomically, cannot cross Engagement boundaries, and cycles are rejected. The Worker does not claim a queued Task until every prerequisite has succeeded. If a prerequisite fails, is blocked, or is cancelled, the dependent Task remains unclaimed and the dependency view reports the terminal failure; resolve the prerequisite explicitly before retrying or cancelling dependent work.
+
+
+## Finding-linked PoC Worker execution
+
+The PoC Workbench offers two distinct execution paths:
+
+- **Run locally:** the selected exact revision executes on the operator host. This supports standalone PoCs and Finding-linked PoCs without requiring a Worker service.
+- **Queue in APTT Worker:** the operator explicitly acknowledges the execution risk and supplies a reason. This path is available only for a PoC linked to a Finding in an active Engagement with a usable host target. It creates a `poc_operator` Task and binds the attempt to the exact revision, source digest, validation record and Task ID.
+
+The Worker verifies that the persisted PoC revision digest still matches the acknowledged attempt and Task input before it claims the process slot. It does not silently switch to a newer revision. A second Worker cannot claim the same PoC process slot. The Task lease is renewed while the process runs; cancellation requests and lease loss cancel the async executor, which terminates the process group on POSIX. A lost lease is not treated as permission to replay an uncertain process automatically.
+
+Worker PoC stdout/stderr are streamed as append-only Task events. The live event preview is capped at 256 KiB per stream. The runtime drains both pipes but retains at most 4 MiB per stream by default; additional bytes are discarded rather than accumulated in memory. The persisted result records the retained output, full-stream SHA-256, total byte count and truncation flag. Internal callers of the shared runtime may raise the limit up to 256 MiB per stream; normal operator workflows use the 4 MiB default. Task event previews and cancellation artifacts pass through a line-buffered best-effort redactor for bearer credentials, common secret assignments, cookies and PEM private-key blocks; oversized unterminated lines are omitted from the live preview. Callback/storage failures are recorded separately and do not stop pipe draining. On cancellation, bounded partial stdout/stderr are redacted before being retained as Task artifacts when available. Redaction is a defense-in-depth filter, not a guarantee that arbitrary application output contains no secrets.
+
+The execution result is classified separately from vulnerability confirmation: exit code zero means the process completed successfully, not that the vulnerability was proven. Finding-linked execution creates attempt-bound `poc_execution` Evidence with the exact source digest and process metadata. Static validation remains advisory and does not gate execution. This is not a sandbox: PoC source runs with the operating-system privileges of the Worker process. Use a dedicated low-privilege Worker environment and install only the runtimes required by the selected PoCs.

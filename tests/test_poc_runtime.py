@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import io
 import subprocess
 from pathlib import Path
 
@@ -23,9 +25,12 @@ def test_runtime_executes_selected_source_and_passes_arguments_without_shell(
         pid = 123
         returncode = 0
 
-        def communicate(self, timeout=None):
+        stdout = io.BytesIO(b"ok")
+        stderr = io.BytesIO()
+
+        def wait(self, timeout=None):
             captured["timeout"] = timeout
-            return "ok", ""
+            return self.returncode
 
     def fake_popen(command, **kwargs):
         captured["command"] = command
@@ -49,7 +54,7 @@ def test_runtime_executes_selected_source_and_passes_arguments_without_shell(
     assert captured["timeout"] is None
     assert captured["kwargs"]["stdout"] == subprocess.PIPE
     assert captured["kwargs"]["stderr"] == subprocess.PIPE
-    assert captured["kwargs"]["text"] is True
+    assert captured["kwargs"]["text"] is False
     assert "shell" not in captured["kwargs"]
 
 
@@ -60,14 +65,14 @@ def test_runtime_timeout_terminates_the_entire_process_group(monkeypatch) -> Non
     class FakeProcess:
         pid = 456
         returncode = None
-        calls = 0
+        stdout = io.BytesIO(b"partial")
+        stderr = io.BytesIO(b"terminated")
 
-        def communicate(self, timeout=None):
-            self.calls += 1
-            if self.calls == 1:
-                raise subprocess.TimeoutExpired("poc", timeout, output="partial")
+        def wait(self, timeout=None):
+            if self.returncode is None and timeout is not None:
+                raise subprocess.TimeoutExpired("poc", timeout, output=b"partial")
             self.returncode = -9
-            return "partial", "terminated"
+            return self.returncode
 
     process = FakeProcess()
 
@@ -103,8 +108,11 @@ def test_runtime_sanitizes_filename_stem_and_rejects_invalid_timeouts(monkeypatc
         pid = 789
         returncode = 0
 
-        def communicate(self, timeout=None):
-            return "", ""
+        stdout = io.BytesIO()
+        stderr = io.BytesIO()
+
+        def wait(self, timeout=None):
+            return self.returncode
 
     def fake_popen(command, **kwargs):
         captured["source_path"] = Path(command[1])
@@ -235,9 +243,77 @@ def test_async_runtime_cancellation_terminates_the_entire_process_group(
         )
         await asyncio.wait_for(output_seen.wait(), timeout=3)
         execution.cancel()
-        with pytest.raises(asyncio.CancelledError):
+        with pytest.raises(asyncio.CancelledError) as cancelled:
             await execution
+        partial = cancelled.value.partial_result
+        assert b"parent-started" in partial.stdout
         await asyncio.sleep(1.0)
 
     asyncio.run(cancel_execution())
     assert not marker.exists()
+
+
+
+def test_sync_runtime_bounds_retained_output_but_hashes_full_stream() -> None:
+    limit = 2048
+    payload_size = 512 * 1024
+    result = execute_poc_source(
+        source_code=(
+            "import sys\n"
+            f"sys.stdout.buffer.write(b'x' * {payload_size})\n"
+            f"sys.stderr.buffer.write(b'y' * {payload_size})\n"
+        ),
+        language="python",
+        max_output_bytes=limit,
+    )
+    assert result["exit_code"] == 0
+    assert len(result["stdout"].encode()) == limit
+    assert len(result["stderr"].encode()) == limit
+    assert result["stdout_bytes"] == payload_size
+    assert result["stderr_bytes"] == payload_size
+    assert result["stdout_truncated"] is True
+    assert result["stderr_truncated"] is True
+    assert result["stdout_sha256"] == hashlib.sha256(b"x" * payload_size).hexdigest()
+    assert result["stderr_sha256"] == hashlib.sha256(b"y" * payload_size).hexdigest()
+
+
+def test_async_runtime_bounds_retained_output_but_streams_and_hashes_all_bytes() -> None:
+    limit = 2048
+    payload_size = 512 * 1024
+    streamed = {"stdout": 0, "stderr": 0}
+
+    async def count_output(stream: str, chunk: str) -> None:
+        streamed[stream] += len(chunk.encode("utf-8"))
+
+    result = asyncio.run(execute_poc_source_async(
+        source_code=(
+            "import sys\n"
+            f"sys.stdout.buffer.write(b'a' * {payload_size})\n"
+            f"sys.stderr.buffer.write(b'b' * {payload_size})\n"
+        ),
+        language="python",
+        on_output=count_output,
+        max_output_bytes=limit,
+    ))
+    assert result["exit_code"] == 0
+    assert len(result["stdout"].encode()) == limit
+    assert len(result["stderr"].encode()) == limit
+    assert result["stdout_bytes"] == payload_size
+    assert result["stderr_bytes"] == payload_size
+    assert streamed == {"stdout": payload_size, "stderr": payload_size}
+    assert result["stdout_truncated"] is True
+    assert result["stderr_truncated"] is True
+    assert result["stdout_sha256"] == hashlib.sha256(b"a" * payload_size).hexdigest()
+    assert result["stderr_sha256"] == hashlib.sha256(b"b" * payload_size).hexdigest()
+
+
+def test_runtime_rejects_invalid_output_limits() -> None:
+    for limit in (0, -1, True, 1.5, 256 * 1024 * 1024 + 1):
+        with pytest.raises(ValueError, match="output limit"):
+            execute_poc_source(
+                source_code="pass", language="python", max_output_bytes=limit
+            )
+        with pytest.raises(ValueError, match="output limit"):
+            asyncio.run(execute_poc_source_async(
+                source_code="pass", language="python", max_output_bytes=limit
+            ))

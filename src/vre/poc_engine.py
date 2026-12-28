@@ -45,7 +45,7 @@ def _redact_poc_output(value: str) -> str:
         (
             re.compile(
                 r"""(?i)(\b(?:password|passwd|token|secret|api[_-]?key|access[_-]?key)"""
-                r"""\b\s*[=:]\s*)([^\s,;"']+)"""
+                r"""\b["']?\s*[=:]\s*["']?)([^\s,;"']+)"""
             ),
             r"\1[REDACTED]",
         ),
@@ -65,6 +65,79 @@ def _redact_poc_output(value: str) -> str:
     for pattern, replacement in redactions:
         redacted = pattern.sub(replacement, redacted)
     return redacted
+
+
+class PocOutputStreamRedactor:
+    """Redact complete output lines while retaining only a bounded partial line."""
+
+    _MAX_LINE_CHARS = 64 * 1024
+    _PRIVATE_KEY_BEGIN = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")
+    _PRIVATE_KEY_END = re.compile(r"-----END [A-Z ]*PRIVATE KEY-----")
+
+    def __init__(self) -> None:
+        self._pending = ""
+        self._discard_all = False
+        self._inside_private_key = False
+
+    def _redact_line(self, line: str) -> str:
+        newline = "\n" if line.endswith("\n") else ""
+        content = line[:-1] if newline else line
+        if self._inside_private_key:
+            ending = self._PRIVATE_KEY_END.search(content)
+            if ending is None:
+                return ""
+            self._inside_private_key = False
+            return ending.group(0) + newline
+        beginning = self._PRIVATE_KEY_BEGIN.search(content)
+        if beginning is not None:
+            ending = self._PRIVATE_KEY_END.search(content, beginning.end())
+            prefix = (
+                _redact_poc_output(content[:beginning.start()])
+                if beginning.start() <= self._MAX_LINE_CHARS
+                else "[long output prefix omitted]"
+            )
+            if ending is not None:
+                return (
+                    prefix + beginning.group(0) + "[REDACTED]"
+                    + ending.group(0) + newline
+                )
+            self._inside_private_key = True
+            return prefix + beginning.group(0) + " [REDACTED]" + newline
+        return _redact_poc_output(line)
+
+    def feed(self, chunk: str) -> str:
+        if not isinstance(chunk, str):
+            raise ValueError("PoC output chunks must be text.")
+        if self._discard_all:
+            return ""
+        self._pending += chunk
+        output: list[str] = []
+        while "\n" in self._pending:
+            line, self._pending = self._pending.split("\n", 1)
+            if len(line) > self._MAX_LINE_CHARS:
+                if self._PRIVATE_KEY_BEGIN.search(line):
+                    output.append(self._redact_line(line + "\n"))
+                else:
+                    output.append("[long output line omitted; remaining live output suppressed]\n")
+                self._discard_all = True
+            else:
+                output.append(self._redact_line(line + "\n"))
+        if len(self._pending) > self._MAX_LINE_CHARS:
+            if self._PRIVATE_KEY_BEGIN.search(self._pending):
+                output.append(self._redact_line(self._pending))
+            else:
+                output.append("[long output line omitted; remaining live output suppressed]\n")
+                self._discard_all = True
+            self._pending = ""
+        return "".join(output)
+
+    def finish(self) -> str:
+        pending, self._pending = self._pending, ""
+        if self._discard_all or self._inside_private_key or not pending:
+            return ""
+        if len(pending) > self._MAX_LINE_CHARS:
+            return "[long output line omitted; remaining live output suppressed]\n"
+        return self._redact_line(pending)
 
 
 def _poc_execution_process_payload(
@@ -100,14 +173,37 @@ def _poc_execution_process_payload(
             "stderr": redacted_stderr,
             "stdout_excerpt": stdout_excerpt,
             "stderr_excerpt": stderr_excerpt,
-            "stdout_sha256": hashlib.sha256(stdout.encode("utf-8")).hexdigest(),
-            "stderr_sha256": hashlib.sha256(stderr.encode("utf-8")).hexdigest(),
+            "stdout_sha256": str(
+                process_result.get("stdout_sha256")
+                or hashlib.sha256(stdout.encode("utf-8")).hexdigest()
+            ),
+            "stderr_sha256": str(
+                process_result.get("stderr_sha256")
+                or hashlib.sha256(stderr.encode("utf-8")).hexdigest()
+            ),
             "stdout_redacted": redacted_stdout != stdout,
             "stderr_redacted": redacted_stderr != stderr,
-            "stdout_bytes": len(stdout.encode("utf-8")),
-            "stderr_bytes": len(stderr.encode("utf-8")),
-            "stdout_truncated": len(redacted_stdout) > 6000,
-            "stderr_truncated": len(redacted_stderr) > 6000,
+            "stdout_bytes": int(
+                process_result.get("stdout_bytes", len(stdout.encode("utf-8")))
+            ),
+            "stderr_bytes": int(
+                process_result.get("stderr_bytes", len(stderr.encode("utf-8")))
+            ),
+            "stdout_truncated": (
+                bool(process_result.get("stdout_truncated"))
+                or len(redacted_stdout) > 6000
+            ),
+            "stderr_truncated": (
+                bool(process_result.get("stderr_truncated"))
+                or len(redacted_stderr) > 6000
+            ),
+            "output_limit_bytes_per_stream": process_result.get(
+                "output_limit_bytes_per_stream"
+            ),
+            "output_callback_errors": [
+                _redact_poc_output(str(item))[:500]
+                for item in (process_result.get("output_callback_errors") or [])[:20]
+            ],
         }
     }
 

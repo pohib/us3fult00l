@@ -521,6 +521,70 @@ def test_poc_generation_guidance_keeps_cve_and_cwe_tracks_independent() -> None:
     assert any("exact product/version/build" in item for item in required)
     assert len(guidance["non_inferred_facts"]) == 3
 
+def test_poc_output_stream_redactor_handles_split_credentials_and_private_keys() -> None:
+    from vre.poc_engine import PocOutputStreamRedactor
+
+    redactor = PocOutputStreamRedactor()
+    output = "".join((
+        redactor.feed("Authorization: Bearer split-secret-"),
+        redactor.feed("value\n"),
+        redactor.feed('{"token":"json-secret-value"}\n'),
+        redactor.feed("-----BEGIN PRIVATE KEY-----\n"),
+        redactor.feed("private-key-material\n"),
+        redactor.feed("-----END PRIVATE KEY-----\n"),
+        redactor.finish(),
+    ))
+    assert "split-secret-value" not in output
+    assert "json-secret-value" not in output
+    assert "private-key-material" not in output
+    assert output.count("[REDACTED]") >= 2
+    assert "-----END PRIVATE KEY-----" in output
+
+    long_key = PocOutputStreamRedactor()
+    long_output = long_key.feed(
+        "x" * (64 * 1024 + 1) + "-----BEGIN PRIVATE KEY-----\n"
+    )
+    long_output += long_key.feed("must-not-leak\n")
+    long_output += long_key.feed("-----END PRIVATE KEY-----\n")
+    assert "must-not-leak" not in long_output
+
+
+def test_poc_output_stream_redactor_discards_unbounded_partial_lines() -> None:
+    from vre.poc_engine import PocOutputStreamRedactor
+
+    redactor = PocOutputStreamRedactor()
+    output = redactor.feed("x" * (64 * 1024 + 1))
+    output += redactor.feed("sensitive-tail\n")
+    output += redactor.finish()
+    assert "sensitive-tail" not in output
+    assert "long output line omitted" in output
+
+
+def test_poc_execution_output_preserves_full_stream_metadata_after_capture_truncation() -> None:
+    from vre.poc_engine import _poc_execution_process_payload
+
+    payload = _poc_execution_process_payload({
+        "stdout": "x" * 128,
+        "stderr": "y" * 64,
+        "stdout_sha256": "a" * 64,
+        "stderr_sha256": "b" * 64,
+        "stdout_bytes": 1_000_000,
+        "stderr_bytes": 500_000,
+        "stdout_truncated": True,
+        "stderr_truncated": True,
+        "output_limit_bytes_per_stream": 4096,
+        "output_callback_errors": ["stdout: database unavailable"],
+    })["process"]
+    assert payload["stdout_sha256"] == "a" * 64
+    assert payload["stderr_sha256"] == "b" * 64
+    assert payload["stdout_bytes"] == 1_000_000
+    assert payload["stderr_bytes"] == 500_000
+    assert payload["stdout_truncated"] is True
+    assert payload["stderr_truncated"] is True
+    assert payload["output_limit_bytes_per_stream"] == 4096
+    assert payload["output_callback_errors"] == ["stdout: database unavailable"]
+
+
 def test_poc_execution_output_redacts_common_credentials() -> None:
     from vre.poc_engine import _redact_poc_output
 

@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 from pathlib import Path
 
@@ -87,9 +88,12 @@ def test_cli_poc_run_executes_selected_revision_and_records_result(
         pid = 1234
         returncode = 0
 
-        def communicate(self, timeout=None):
+        stdout = io.BytesIO(b"poc-ran\n")
+        stderr = io.BytesIO()
+
+        def wait(self, timeout=None):
             calls["timeout"] = timeout
-            return "poc-ran\n", ""
+            return self.returncode
 
     def fake_popen(command, **kwargs):
         calls["command"] = command

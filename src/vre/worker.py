@@ -21,6 +21,7 @@ from vre.poc_engine import (
     get_poc,
     get_poc_execution_attempt_for_task,
     get_poc_revision,
+    PocOutputStreamRedactor,
     record_poc_execution_result,
 )
 from vre.poc_runtime import classify_poc_process_result, execute_poc_source_async
@@ -203,6 +204,14 @@ class TaskWorker:
         for name, media_type, content in artifacts:
             if not isinstance(content, bytes) or not content:
                 continue
+            if task.tool_id == "poc_operator":
+                redactor = PocOutputStreamRedactor()
+                redacted = redactor.feed(
+                    content.decode("utf-8", errors="replace")
+                ) + redactor.finish()
+                content = redacted.encode("utf-8")
+                if not content:
+                    continue
             try:
                 await asyncio.to_thread(
                     save_task_artifact,
@@ -1100,6 +1109,10 @@ class TaskWorker:
             raise WorkerExecutionError("PoC execution process slot has already been claimed.")
         streamed_bytes = {"stdout": 0, "stderr": 0}
         stream_truncated = {"stdout": False, "stderr": False}
+        output_redactors = {
+            "stdout": PocOutputStreamRedactor(),
+            "stderr": PocOutputStreamRedactor(),
+        }
 
         async def persist_output(stream: str, chunk: str) -> None:
             encoded = chunk.encode("utf-8")
@@ -1107,14 +1120,18 @@ class TaskWorker:
             visible = encoded[:remaining]
             streamed_bytes[stream] += len(encoded)
             if visible:
-                await asyncio.to_thread(
-                    record_task_output_chunk,
-                    task.task_id,
-                    expected_attempt=task.attempt,
-                    worker_id=self.config.worker_id,
-                    stream=stream,
-                    chunk=visible.decode("utf-8", errors="replace"),
+                redacted = output_redactors[stream].feed(
+                    visible.decode("utf-8", errors="replace")
                 )
+                if redacted:
+                    await asyncio.to_thread(
+                        record_task_output_chunk,
+                        task.task_id,
+                        expected_attempt=task.attempt,
+                        worker_id=self.config.worker_id,
+                        stream=stream,
+                        chunk=redacted,
+                    )
             if len(encoded) > remaining and not stream_truncated[stream]:
                 stream_truncated[stream] = True
                 await asyncio.to_thread(
@@ -1124,8 +1141,8 @@ class TaskWorker:
                     worker_id=self.config.worker_id,
                     stream=stream,
                     chunk=(
-                        "[live output preview truncated; complete output remains "
-                        "in the execution result]"
+                        "[live event preview capped at 256 KiB; remaining output "
+                        "is omitted from the live event stream]"
                     ),
                     truncated=True,
                 )
@@ -1139,6 +1156,17 @@ class TaskWorker:
             filename_stem=f"revision-{revision.revision_number}",
             on_output=persist_output,
         )
+        for stream, redactor in output_redactors.items():
+            tail = redactor.finish()
+            if tail:
+                await asyncio.to_thread(
+                    record_task_output_chunk,
+                    task.task_id,
+                    expected_attempt=task.attempt,
+                    worker_id=self.config.worker_id,
+                    stream=stream,
+                    chunk=tail,
+                )
         outcome, summary = classify_poc_process_result(process)
         finalized = await asyncio.to_thread(
             record_poc_execution_result, attempt.attempt_id,

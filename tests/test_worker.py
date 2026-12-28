@@ -2174,6 +2174,36 @@ def test_reported_nmap_timeout_for_192_168_1_103_keeps_partial_artifacts(monkeyp
         f"nmap-{task.task_id}-attempt-1.partial.stderr.txt",
     }
 
+def test_worker_redacts_partial_poc_output_before_persisting_artifacts(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from vre.worker import TaskWorker, WorkerConfig
+
+    captured = []
+
+    def save_artifact(task_id, **kwargs):
+        captured.append((task_id, kwargs))
+
+    monkeypatch.setattr("vre.worker.save_task_artifact", save_artifact)
+    worker = TaskWorker(WorkerConfig(worker_id="worker-poc-redaction"))
+    task = SimpleNamespace(
+        tool_id="poc_operator", task_id="task-poc-redaction", attempt=2
+    )
+    error = RuntimeError("cancelled")
+    error.partial_result = SimpleNamespace(
+        stdout=b"Authorization: Bearer partial-secret-value\n",
+        stderr=b'{"token":"stderr-secret-value"}\n',
+    )
+    asyncio.run(worker._persist_partial_process_output(task, error))
+
+    assert len(captured) == 2
+    contents = [kwargs["content"] for _, kwargs in captured]
+    assert b"partial-secret-value" not in contents[0]
+    assert b"stderr-secret-value" not in contents[1]
+    assert b"[REDACTED]" in contents[0]
+    assert b"[REDACTED]" in contents[1]
+
+
 def test_worker_retains_partial_output_after_expired_lease_recovery(monkeypatch) -> None:
     from vre import storage
     from vre.tools.adapter import ExecutionCancelled
@@ -2432,6 +2462,8 @@ def test_worker_executes_explicitly_queued_poc_and_finalizes_task(monkeypatch) -
         assert kwargs["source_code"] == "print('worker-poc')"
         assert kwargs["timeout_seconds"] == 15
         await kwargs["on_output"]("stdout", "worker-poc\n")
+        await kwargs["on_output"]("stdout", "Authorization: Bearer worker-")
+        await kwargs["on_output"]("stdout", "secret-token\n")
         await kwargs["on_output"]("stderr", "worker-warning\n")
         return {
             "performed": True, "runtime_argv": ["python"], "arguments": [],
@@ -2454,8 +2486,11 @@ def test_worker_executes_explicitly_queued_poc_and_finalizes_task(monkeypatch) -
         if event.event_type == "poc_output"
     ]
     assert [(event.payload["stream"], event.payload["chunk"]) for event in output_events] == [
-        ("stdout", "worker-poc\n"), ("stderr", "worker-warning\n")
+        ("stdout", "worker-poc\n"),
+        ("stdout", "Authorization: Bearer [REDACTED]\n"),
+        ("stderr", "worker-warning\n"),
     ]
+    assert all("worker-secret-token" not in event.payload["chunk"] for event in output_events)
     assert list_task_events(
         attempt.task_id, after_event_id=output_events[0].event_id
     )[0].event_id == output_events[1].event_id
