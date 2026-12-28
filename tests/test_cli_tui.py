@@ -6240,7 +6240,7 @@ def test_tui_runs_selected_poc_revision_and_displays_process_output(
 ) -> None:
     from types import SimpleNamespace
 
-    from textual.widgets import Checkbox, Input, Static
+    from textual.widgets import Checkbox, Input, Select, Static
 
     from vre.cli.tui import OperatorWorkspaceApp
 
@@ -6262,7 +6262,8 @@ def test_tui_runs_selected_poc_revision_and_displays_process_output(
         attempts.append(kwargs)
         return SimpleNamespace(
             attempt_id="attempt-tui-run", status="running", revision_number=2,
-            created_at="2026-12-26T00:00:00Z", poc_id=record.poc_id, task_id=None,
+            created_at="2026-12-26T00:00:00Z", poc_id=record.poc_id,
+            task_id="task-tui-worker",
         )
 
     def finish(attempt_id, **kwargs):
@@ -6352,6 +6353,13 @@ def test_tui_runs_selected_poc_revision_and_displays_process_output(
             assert "complete process output" in restored_output
             assert "complete stderr" in restored_output
             assert "\nSTDERR:" in restored_output
+            app.query_one("#poc-execution-mode", Select).value = "worker_queued"
+            app._run_selected_poc_revision()
+            assert attempts[-1]["execution_mode"] == "worker_queued"
+            assert attempts[-1]["runtime_command"] is None
+            assert "PoC execution queued" in app.notice
+            assert "task-tui-worker" in app.notice
+            assert len(results) == 2
 
     import asyncio
     asyncio.run(exercise())

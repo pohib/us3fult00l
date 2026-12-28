@@ -8,6 +8,7 @@ import asyncio
 import hashlib
 import importlib
 import json
+import math
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -1194,6 +1195,10 @@ _RU = {
     ),
     "Generate diagnostic PoC": "Сгенерировать диагностический PoC",
     "Run selected PoC revision": "Запустить выбранную ревизию PoC",
+    "Execution mode": "Режим выполнения",
+    "Run on this operator host": "Запустить на машине оператора",
+    "Queue in APTT Worker": "Поставить в очередь APTT Worker",
+    "PoC execution queued": "Выполнение PoC поставлено в очередь",
     "Runtime command (optional)": "Команда интерпретатора (необязательно)",
     "Runtime arguments (shell-style)": "Аргументы запуска (в формате командной строки)",
     "Working directory (optional)": "Рабочий каталог (необязательно)",
@@ -3284,6 +3289,15 @@ class OperatorWorkspaceApp(App[None]):
                     yield Input(
                         placeholder=self._tr("Timeout seconds (optional)"),
                         id="poc-runtime-timeout",
+                    )
+                    yield Label(self._tr("Execution mode"), classes="field-label")
+                    yield Select(
+                        [
+                            (self._tr("Run on this operator host"), "operator_mediated"),
+                            (self._tr("Queue in APTT Worker"), "worker_queued"),
+                        ],
+                        value="operator_mediated", allow_blank=False,
+                        id="poc-execution-mode",
                     )
                     yield Checkbox(
                         self._tr("I acknowledge the execution risks."),
@@ -14099,7 +14113,11 @@ class OperatorWorkspaceApp(App[None]):
             return
         import shlex
 
-        from vre.poc_runtime import execute_poc_source, resolve_poc_runtime
+        from vre.poc_runtime import (
+            classify_poc_process_result,
+            execute_poc_source,
+            resolve_poc_runtime,
+        )
 
         record = self.poc_getter(self.selected_poc_id)
         if record is None:
@@ -14116,10 +14134,34 @@ class OperatorWorkspaceApp(App[None]):
             arguments = shlex.split(raw_arguments) if raw_arguments else []
             raw_timeout = self.query_one("#poc-runtime-timeout", Input).value.strip()
             timeout = float(raw_timeout) if raw_timeout else None
-            if timeout is not None and timeout <= 0:
-                raise ValueError("Timeout must be positive.")
+            if timeout is not None and (not math.isfinite(timeout) or timeout <= 0):
+                raise ValueError("Timeout must be finite and positive.")
             cwd = self.query_one("#poc-runtime-cwd", Input).value.strip() or None
             resolve_poc_runtime(record.language, runtime or record.runtime)
+            execution_mode = str(self.query_one("#poc-execution-mode", Select).value)
+            if execution_mode == "worker_queued":
+                attempt = self.poc_execution_starter(
+                    self.selected_poc_id,
+                    actor="operator",
+                    idempotency_key=str(uuid4()),
+                    risk_acknowledged=True,
+                    acknowledgement_reason=reason,
+                    revision_number=revision_number,
+                    execution_mode="worker_queued",
+                    runtime_command=runtime,
+                    arguments=arguments,
+                    working_directory=cwd,
+                    timeout_seconds=timeout,
+                )
+                if not getattr(attempt, "task_id", None):
+                    raise ValueError("Worker-queued execution did not create a Task.")
+                self.selected_poc_execution_attempt_id = attempt.attempt_id
+                self._refresh_poc_execution_history(self.selected_poc_id)
+                self._set_notice(
+                    f"{self._tr('PoC execution queued')}: Task {attempt.task_id} · "
+                    f"attempt {attempt.attempt_id}"
+                )
+                return
             attempt = self.poc_execution_starter(
                 self.selected_poc_id,
                 actor="operator",
@@ -14137,11 +14179,7 @@ class OperatorWorkspaceApp(App[None]):
                 timeout_seconds=timeout,
                 filename_stem=record.poc_id,
             )
-            outcome = (
-                "inconclusive" if not result["performed"]
-                else "succeeded" if result["exit_code"] == 0
-                else "failed"
-            )
+            outcome, _ = classify_poc_process_result(result)
             summary = (
                 f"Runtime: {' '.join(result['runtime_argv'])}; "
                 f"performed: {result['performed']}; exit code: {result['exit_code']}; "
