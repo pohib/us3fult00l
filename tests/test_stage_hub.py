@@ -178,6 +178,7 @@ def test_stage_projection_includes_only_pocs_linked_to_stage_findings_or_tasks()
         input={
             "aptt_stage": {"stage_id": "external_reconnaissance"},
             "poc_id": "poc-task-linked",
+            "finding_ids": ["finding-recon"],
         },
         result={},
     )
