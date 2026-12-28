@@ -24,6 +24,7 @@ def _disable_external_research(monkeypatch, tmp_path: Path) -> None:
 def test_cli_poc_run_executes_selected_revision_and_records_result(
     monkeypatch, capsys, tmp_path
 ) -> None:
+    import os
     import subprocess
     from types import SimpleNamespace
 
