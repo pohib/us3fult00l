@@ -2818,12 +2818,12 @@ def test_shell_task_watch_streams_stdout_and_stderr_until_terminal(
     statuses = iter(["running", "succeeded"])
     events = [
         SimpleNamespace(
-            event_id=1,
+            event_id=2,
             event_type="poc_output",
             payload={"stream": "stdout", "chunk": "diagnostic-result\\n"},
         ),
         SimpleNamespace(
-            event_id=2,
+            event_id=3,
             event_type="poc_output",
             payload={"stream": "stderr", "chunk": "runtime-warning\\n"},
         ),
@@ -2837,12 +2837,13 @@ def test_shell_task_watch_streams_stdout_and_stderr_until_terminal(
     def read_events(_task_id, *, limit, after_event_id):
         polls["events"] += 1
         assert limit == 250
+        assert after_event_id == (1 if polls["events"] == 1 else 3)
         return events if polls["events"] == 1 else []
 
     monkeypatch.setattr("vre.storage.list_task_events", read_events)
     monkeypatch.setattr(shell.time, "sleep", lambda _seconds: None)
 
-    shell._watch_task_output("task-watch-test")
+    shell._watch_task_output("task-watch-test", after_event_id=1)
 
     captured = capsys.readouterr()
     assert "diagnostic-result" in captured.out

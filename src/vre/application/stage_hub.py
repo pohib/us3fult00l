@@ -109,6 +109,24 @@ def project_stage_activity(
         for item in stage_findings
         if getattr(item, "finding_id", None)
     }
+    if stage_finding_ids and not assessment_wide:
+        linked_poc_tasks = tuple(
+            item for item in tasks
+            if (
+                str(getattr(item, "tool_id", "")) == "poc_operator"
+                and _task_finding_ids(item) & stage_finding_ids
+            )
+        )
+        known_task_ids = {
+            str(getattr(item, "task_id", "")) for item in stage_tasks
+        }
+        stage_tasks = (
+            *stage_tasks,
+            *(
+                item for item in linked_poc_tasks
+                if str(getattr(item, "task_id", "")) not in known_task_ids
+            ),
+        )
     task_poc_ids = {
         str(task.input.get("poc_id"))
         for task in stage_tasks

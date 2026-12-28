@@ -3793,6 +3793,7 @@ def _print_task_help_plain(topic: str | None = None) -> None:
         print("  task events 1")
         print("  task events 1 42  # resume after event 42")
         print("  task watch 1")
+        print("  task watch 1 42  # resume after event 42")
         print("  task watch  # watch all operation states")
         print("  task refresh 1")
         print("  task start 1")
@@ -4049,13 +4050,21 @@ def _select_task(
     return _task_selection_menu(tasks, label_of)
 
 
-def _watch_task_output(task_id: str, *, interval_seconds: float = 1.0) -> None:
+def _watch_task_output(
+    task_id: str, *, interval_seconds: float = 1.0, after_event_id: int = 0
+) -> None:
     """Follow append-only Task events and live PoC output until terminal state."""
     from vre.storage import get_task, list_task_events
 
     if not 0.25 <= interval_seconds <= 30:
         raise ValueError("Task watch interval must be between 0.25 and 30 seconds.")
-    cursor = 0
+    if (
+        isinstance(after_event_id, bool)
+        or not isinstance(after_event_id, int)
+        or after_event_id < 0
+    ):
+        raise ValueError("Task event cursor must be a non-negative integer.")
+    cursor = after_event_id
     last_status = None
     print(f"TASK WATCH // {task_id[:8]} · Ctrl+C to return")
     while True:
@@ -4119,17 +4128,18 @@ def _guided_task_action(
     engagement_id = str(active_engagement.engagement_id)
     tasks = list_tasks(engagement_id, limit=500)
     if stage_id is not None:
+        from vre.application.stage_hub import project_stage_activity
         from vre.core.operations import list_stage_operations
-        stage_operation_ids = {
-            str(item["operation_id"]) for item in list_stage_operations(stage_id)
-        }
-        if stage_operation_ids:
-            tasks = [
-                item for item in tasks
-                if isinstance(item.input.get("aptt_core_operation"), dict)
-                and str(item.input["aptt_core_operation"].get("operation_id", ""))
-                in stage_operation_ids
-            ]
+        from vre.storage import get_engagement_findings
+
+        projection = project_stage_activity(
+            stage_id=stage_id,
+            operations=list_stage_operations(stage_id),
+            plans=(),
+            tasks=tasks,
+            findings=get_engagement_findings(engagement_id),
+        )
+        tasks = list(projection.tasks)
     if action == "help":
         _print_task_help(selector)
         return
@@ -4469,7 +4479,7 @@ def _guided_task_action(
             _print_task_results(task, engagement_id)
             return
         if action == "watch":
-            _watch_task_output(task_id)
+            _watch_task_output(task_id, after_event_id=after_event_id)
             return
         if action in {"show", "open"}:
             print("TASK DETAILS")
@@ -5228,12 +5238,18 @@ def run_shell(
                 continue
             selector = task_arguments[1] if len(task_arguments) > 1 else None
             if action == "watch":
-                if len(task_arguments) != 2:
-                    print("Usage: task watch [task-number|id_prefix]")
+                if len(task_arguments) not in {2, 3}:
+                    print("Usage: task watch <task-number|id_prefix> [after_event_id]")
+                    continue
+                try:
+                    watch_cursor = int(task_arguments[2]) if len(task_arguments) == 3 else 0
+                except ValueError:
+                    print("Event cursor must be a non-negative integer.")
                     continue
                 run_shell_action(
                     _guided_task_action, "watch", session, dispatch,
                     selector=selector, stage_id=active_stage_id,
+                    after_event_id=watch_cursor,
                 )
                 continue
             if action == "export":

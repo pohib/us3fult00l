@@ -6162,15 +6162,15 @@ def test_task_event_stream_emits_sse_and_stops_after_terminal_task(monkeypatch) 
             "created_at": "2026-12-29T00:00:00+00:00",
         },
     )
-    calls = {"events": 0}
+    cursors: list[int] = []
     monkeypatch.setattr(
         api_app, "get_task",
         lambda _task_id: SimpleNamespace(status=TaskStatus.SUCCEEDED),
     )
 
     def read_events(_task_id, *, limit, after_event_id):
-        calls["events"] += 1
-        return [event] if calls["events"] == 1 else []
+        cursors.append(after_event_id)
+        return [event] if after_event_id < 41 else []
 
     monkeypatch.setattr(api_app, "list_task_events", read_events)
     response = client.get(f"/v1/tasks/{task_id}/events/stream")

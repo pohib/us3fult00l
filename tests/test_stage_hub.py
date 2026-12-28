@@ -216,3 +216,31 @@ def test_poc_engineering_stage_shows_all_campaign_pocs():
     )
 
     assert [item.poc_id for item in projection.pocs] == ["poc-one", "poc-two"]
+
+
+def test_finding_linked_poc_task_is_projected_into_finding_stage():
+    finding_task = SimpleNamespace(
+        task_id="task-recon",
+        tool_id="nmap",
+        input={"finding_ids": ["finding-recon"]},
+        result=None,
+    )
+    poc_task = SimpleNamespace(
+        task_id="task-poc",
+        tool_id="poc_operator",
+        input={"finding_ids": ["finding-recon"], "poc_id": "poc-recon"},
+        result=None,
+    )
+    finding = SimpleNamespace(finding_id="finding-recon", last_report_id=None)
+
+    projection = project_stage_activity(
+        stage_id="external_reconnaissance",
+        operations=[],
+        plans=[],
+        tasks=[finding_task, poc_task],
+        findings=[finding],
+    )
+
+    assert [item.task_id for item in projection.tasks] == [
+        "task-recon", "task-poc"
+    ]

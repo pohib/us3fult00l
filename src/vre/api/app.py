@@ -2554,7 +2554,7 @@ def task_endpoint(task_id: str) -> dict[str, object]:
 
 @app.get("/v1/tasks/{task_id}/events/stream")
 async def task_events_stream_endpoint(
-    task_id: str, after_event_id: int = 0,
+    task_id: str, request: Request, after_event_id: int = 0,
 ) -> StreamingResponse:
     """Stream task lifecycle and PoC output events as Server-Sent Events."""
     if get_task(task_id) is None:
@@ -2563,6 +2563,14 @@ async def task_events_stream_endpoint(
         raise HTTPException(
             status_code=422, detail="Event cursor must be non-negative"
         )
+    last_event_id = request.headers.get("last-event-id")
+    if last_event_id:
+        if not last_event_id.isascii() or not last_event_id.isdecimal():
+            raise HTTPException(
+                status_code=422,
+                detail="Last-Event-ID must be a non-negative integer",
+            )
+        after_event_id = max(after_event_id, int(last_event_id))
 
     async def event_stream() -> AsyncIterator[str]:
         cursor = after_event_id

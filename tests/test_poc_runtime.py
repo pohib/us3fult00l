@@ -202,3 +202,42 @@ def test_async_runtime_isolates_stream_callback_errors() -> None:
     assert result["exit_code"] == 0
     assert "still-runs" in result["stdout"]
     assert result["output_callback_errors"]
+
+
+@pytest.mark.skipif(poc_runtime.os.name != "posix", reason="POSIX process groups only")
+def test_async_runtime_cancellation_terminates_the_entire_process_group(
+    tmp_path: Path,
+) -> None:
+    marker = tmp_path / "child-survived.txt"
+    child_code = (
+        "import pathlib,time; time.sleep(0.8); "
+        f"pathlib.Path({str(marker)!r}).write_text('alive')"
+    )
+    source = (
+        "import subprocess,sys,time\n"
+        f"subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
+        "print('parent-started', flush=True)\n"
+        "time.sleep(30)\n"
+    )
+
+    async def cancel_execution() -> None:
+        output_seen = asyncio.Event()
+
+        async def on_output(_stream: str, _chunk: str) -> None:
+            output_seen.set()
+
+        execution = asyncio.create_task(
+            execute_poc_source_async(
+                source_code=source,
+                language="python",
+                on_output=on_output,
+            )
+        )
+        await asyncio.wait_for(output_seen.wait(), timeout=3)
+        execution.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await execution
+        await asyncio.sleep(1.0)
+
+    asyncio.run(cancel_execution())
+    assert not marker.exists()
