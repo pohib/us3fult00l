@@ -1069,16 +1069,25 @@ class TaskWorker:
         }:
             raise WorkerExecutionError(f"Unsupported PoC execution action {task.action!r}.")
         attempt = await asyncio.to_thread(get_poc_execution_attempt_for_task, task.task_id)
-        if attempt is None or attempt.status != "running" or attempt.task_id != task.task_id:
-            raise WorkerExecutionError("Linked PoC execution attempt is missing or not running.")
+        if (
+            attempt is None or attempt.status != "running"
+            or attempt.task_id != task.task_id
+        ):
+            raise WorkerExecutionError(
+                "Linked PoC execution attempt is missing or not running."
+            )
         poc = await asyncio.to_thread(get_poc, attempt.poc_id)
-        revision = await asyncio.to_thread(get_poc_revision, attempt.poc_id, attempt.revision_number)
+        revision = await asyncio.to_thread(
+            get_poc_revision, attempt.poc_id, attempt.revision_number
+        )
         if (
             poc is None or revision is None
             or revision.source_sha256 != attempt.source_sha256
             or revision.source_sha256 != task.input.get("source_sha256")
         ):
-            raise WorkerExecutionError("PoC revision lineage does not match the acknowledged attempt.")
+            raise WorkerExecutionError(
+                "PoC revision lineage does not match the acknowledged attempt."
+            )
         claimed = await asyncio.to_thread(
             claim_poc_execution_process, attempt.attempt_id,
             actor=self.config.worker_id, execution_mode="worker_process",

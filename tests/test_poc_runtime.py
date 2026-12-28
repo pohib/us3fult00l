@@ -7,7 +7,11 @@ from pathlib import Path
 import pytest
 
 from vre import poc_runtime
-from vre.poc_runtime import classify_poc_process_result, execute_poc_source, execute_poc_source_async
+from vre.poc_runtime import (
+    classify_poc_process_result,
+    execute_poc_source,
+    execute_poc_source_async,
+)
 
 
 def test_runtime_executes_selected_source_and_passes_arguments_without_shell(

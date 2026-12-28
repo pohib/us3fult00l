@@ -839,8 +839,12 @@ def start_poc_execution_attempt(
         validation = validate_poc(poc_id, revision_number=selected_revision)
 
     operator_task = None
-    if execution_mode == "worker_queued" and (poc.finding_id is None or poc.engagement_id is None):
-        raise ValueError("Worker-queued PoC execution requires a Finding-linked PoC in an active Engagement.")
+    if execution_mode == "worker_queued" and (
+        poc.finding_id is None or poc.engagement_id is None
+    ):
+        raise ValueError(
+            "Worker-queued PoC execution requires a Finding-linked PoC in an active Engagement."
+        )
     if poc.finding_id and poc.engagement_id is not None:
         finding_record = next(
             (
@@ -914,7 +918,9 @@ def start_poc_execution_attempt(
                     "PoC execution idempotency key is already bound to another operator Task."
                 )
         if execution_mode == "worker_queued" and operator_task is None:
-            raise ValueError("Worker-queued PoC execution requires a Finding with a usable host target.")
+            raise ValueError(
+                "Worker-queued PoC execution requires a Finding with a usable host target."
+            )
 
     now = datetime.now(UTC)
     with _connect() as connection:
@@ -1213,7 +1219,8 @@ def record_poc_execution_result(
                 allowed_task_statuses.update({"running", "cancellation_requested"})
             if task["status"] not in allowed_task_statuses:
                 raise ValueError(
-                    "PoC execution Task must await operator completion, run under its Worker lease, or be finalized."
+                    "PoC execution Task must await operator completion, run under "
+                    "its Worker lease, or be finalized."
                 )
         if attempt["task_id"] and selected_task_id != attempt["task_id"]:
             raise ValueError("PoC execution attempt is already bound to another Task.")

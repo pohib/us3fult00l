@@ -4891,7 +4891,9 @@ def transition_task_record(
                         TaskAction.BLOCK: {"failed"},
                         TaskAction.CONFIRM_CANCEL: {"cancelled"},
                     }[action]
-                    if attempt is None or attempt["status"] not in expected_statuses:
+                    if (
+                        attempt is None or attempt["status"] not in expected_statuses
+                    ):
                         raise ValueError("Worker Task transition does not match the PoC attempt state.")
             else:
                 if row["task_type"] != "poc_execution" or action not in operator_actions:
