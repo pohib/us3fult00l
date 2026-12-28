@@ -538,6 +538,14 @@ def test_poc_output_stream_redactor_handles_split_credentials_and_private_keys()
     assert "json-secret-value" not in output
     assert "private-key-material" not in output
     assert output.count("[REDACTED]") >= 2
+
+    from vre.poc_engine import _redact_poc_output
+
+    incomplete_key = (
+        "-----BEGIN RSA PRIVATE KEY-----\n"
+        "partial-private-key-material"
+    )
+    assert "partial-private-key-material" not in _redact_poc_output(incomplete_key)
     assert "-----END PRIVATE KEY-----" in output
 
     long_key = PocOutputStreamRedactor()
