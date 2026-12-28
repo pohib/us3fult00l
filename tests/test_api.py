@@ -6119,12 +6119,62 @@ def test_task_event_feed_returns_output_events_and_cursor() -> None:
     response = client.get(f"/v1/tasks/{task.task_id}/events")
     assert response.status_code == 200
     body = response.json()
-    assert body["events"][0]["event_type"] == "poc_output"
-    assert body["events"][0]["payload"]["chunk"] == "live-output\n"
-    assert body["next_event_id"] > 0
+    assert body["events"][0]["event_type"] == "created"
+    output_event = next(
+        event for event in body["events"] if event["event_type"] == "poc_output"
+    )
+    assert output_event["payload"]["chunk"] == "live-output\n"
+    assert body["next_event_id"] == output_event["event_id"]
     incremental = client.get(
+        f"/v1/tasks/{task.task_id}/events",
+        params={"after_event_id": body["events"][0]["event_id"], "limit": 1},
+    )
+    assert incremental.status_code == 200
+    assert incremental.json()["events"][0]["event_id"] == output_event["event_id"]
+    exhausted = client.get(
         f"/v1/tasks/{task.task_id}/events",
         params={"after_event_id": body["next_event_id"]},
     )
-    assert incremental.status_code == 200
-    assert incremental.json()["events"] == []
+    assert exhausted.status_code == 200
+    assert exhausted.json()["events"] == []
+    invalid = client.get(
+        f"/v1/tasks/{task.task_id}/events", params={"limit": 0}
+    )
+    assert invalid.status_code == 422
+
+
+def test_task_event_stream_emits_sse_and_stops_after_terminal_task(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import vre.api.app as api_app
+    from vre.core.tasks import TaskStatus
+
+    task_id = "task-event-stream-test"
+    event = SimpleNamespace(
+        event_id=41,
+        model_dump=lambda mode="json": {
+            "event_id": 41,
+            "event_type": "poc_output",
+            "from_status": "running",
+            "to_status": "running",
+            "actor": "worker-test",
+            "payload": {"stream": "stdout", "chunk": "live\n"},
+            "created_at": "2026-12-29T00:00:00+00:00",
+        },
+    )
+    calls = {"events": 0}
+    monkeypatch.setattr(
+        api_app, "get_task",
+        lambda _task_id: SimpleNamespace(status=TaskStatus.SUCCEEDED),
+    )
+
+    def read_events(_task_id, *, limit, after_event_id):
+        calls["events"] += 1
+        return [event] if calls["events"] == 1 else []
+
+    monkeypatch.setattr(api_app, "list_task_events", read_events)
+    response = client.get(f"/v1/tasks/{task_id}/events/stream")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert "id: 41\nevent: task\ndata:" in response.text
+    assert '"chunk": "live\\n"' in response.text

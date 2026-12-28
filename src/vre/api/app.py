@@ -2726,6 +2726,50 @@ def task_events_endpoint(
 
 
 
+@app.get("/v1/tasks/{task_id}/events/stream")
+async def task_events_stream_endpoint(
+    task_id: str, after_event_id: int = 0,
+) -> StreamingResponse:
+    """Stream task lifecycle and PoC output events as Server-Sent Events."""
+    if get_task(task_id) is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if after_event_id < 0:
+        raise HTTPException(
+            status_code=422, detail="Event cursor must be non-negative"
+        )
+
+    async def event_stream() -> AsyncIterator[str]:
+        cursor = after_event_id
+        deadline = asyncio.get_running_loop().time() + 300
+        while asyncio.get_running_loop().time() < deadline:
+            events = await asyncio.to_thread(
+                list_task_events, task_id, limit=250, after_event_id=cursor
+            )
+            for item in events:
+                payload = item.model_dump(mode="json")
+                yield (
+                    f"id: {item.event_id}\\nevent: task\\ndata: "
+                    + json.dumps(payload, ensure_ascii=False, default=str)
+                    + "\\n\\n"
+                )
+                cursor = item.event_id
+            task = await asyncio.to_thread(get_task, task_id)
+            terminal = task is None or getattr(
+                task.status, "value", task.status
+            ) in {"succeeded", "failed", "blocked", "cancelled"}
+            if terminal and not events:
+                return
+            if not events:
+                yield ": keep-alive\\n\\n"
+                await asyncio.sleep(0.5)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 @app.post("/v1/pocs/context")
 def resolve_poc_context_endpoint(request: PoCContextRequest) -> dict[str, object]:
     """Resolve CVE/CWE independently and describe evidence needed for generation."""

@@ -4047,10 +4047,53 @@ def _select_task(
     return _task_selection_menu(tasks, label_of)
 
 
+def _watch_task_output(task_id: str, *, interval_seconds: float = 1.0) -> None:
+    """Follow append-only Task events and live PoC output until terminal state."""
+    from vre.storage import get_task, list_task_events
+
+    if not 0.25 <= interval_seconds <= 30:
+        raise ValueError("Task watch interval must be between 0.25 and 30 seconds.")
+    cursor = 0
+    last_status = None
+    print(f"TASK WATCH // {task_id[:8]} · Ctrl+C to return")
+    while True:
+        task = get_task(task_id)
+        if task is None:
+            print("Task no longer exists.")
+            return
+        status = str(getattr(task.status, "value", task.status))
+        if status != last_status:
+            print(f"Status: {status}")
+            last_status = status
+        events = list_task_events(task_id, limit=250, after_event_id=cursor)
+        for event in events:
+            cursor = event.event_id
+            payload = event.payload if isinstance(event.payload, dict) else {}
+            if event.event_type == "poc_output":
+                stream = str(payload.get("stream", "stdout"))
+                chunk = str(payload.get("chunk", ""))
+                destination = sys.stderr if stream == "stderr" else sys.stdout
+                print(chunk, end="" if chunk.endswith("\n") else "\n", file=destination)
+            elif event.event_type not in {"created"}:
+                summary = {
+                    key: value for key, value in payload.items()
+                    if key in {"reason", "error", "worker_id", "attempt"}
+                }
+                suffix = (
+                    " · " + json.dumps(summary, ensure_ascii=False, default=str)
+                    if summary else ""
+                )
+                print(f"[{event.event_id}] {event.event_type}{suffix}")
+        if status in {"succeeded", "failed", "blocked", "cancelled"}:
+            print(f"Task finished: {status} · last event #{cursor}")
+            return
+        time.sleep(interval_seconds)
+
+
 def _guided_task_action(
     action: str, session, dispatch, *, selector: str | None = None,
     stage_id: str | None = None, artifact_selector: str | None = None,
-    destination: str | None = None,
+    destination: str | None = None, after_event_id: int = 0,
 ) -> None:
     """Select Tasks by list position and apply a lifecycle action without UUID input."""
     from vre.application.context import WorkspaceContextService
@@ -4088,7 +4131,7 @@ def _guided_task_action(
     if action == "help":
         _print_task_help(selector)
         return
-    if action == "watch":
+    if action == "watch" and selector is None:
         _watch_operation_status(stage_id)
         return
     if not tasks and action not in {"graph", "queue"}:
@@ -4111,6 +4154,7 @@ def _guided_task_action(
         "open": {str(getattr(task.status, "value", task.status)) for task in tasks},
         "show": {str(getattr(task.status, "value", task.status)) for task in tasks},
         "events": {str(getattr(task.status, "value", task.status)) for task in tasks},
+        "watch": {str(getattr(task.status, "value", task.status)) for task in tasks},
         "artifacts": {str(getattr(task.status, "value", task.status)) for task in tasks},
         "results": {str(getattr(task.status, "value", task.status)) for task in tasks},
         "export": {str(getattr(task.status, "value", task.status)) for task in tasks},
@@ -4414,13 +4458,16 @@ def _guided_task_action(
             print(str(payload.get("error", "Unknown planner refresh error")))
         return
 
-    if action in {"open", "show", "results", "events", "artifacts"}:
+    if action in {"open", "show", "results", "events", "artifacts", "watch"}:
         task = _select_task(tasks, selector, session, label_of)
         if task is None:
             return
         task_id = str(task.task_id)
         if action == "results":
             _print_task_results(task, engagement_id)
+            return
+        if action == "watch":
+            _watch_task_output(task_id)
             return
         if action in {"show", "open"}:
             print("TASK DETAILS")
@@ -4523,21 +4570,40 @@ def _guided_task_action(
                     print(f"     SHA-256: {artifact.get('sha256', 'unavailable')}")
             return
         if action == "events":
-            events = list_task_events(task_id, limit=200)
-            print(f"TASK HISTORY // {len(events)} EVENTS")
+            if after_event_id < 0:
+                print("Event cursor must be non-negative.")
+                return
+            events = list_task_events(
+                task_id, limit=200, after_event_id=after_event_id
+            )
+            next_cursor = events[-1].event_id if events else after_event_id
+            print(
+                f"TASK HISTORY // {len(events)} EVENTS · "
+                f"cursor #{after_event_id} → #{next_cursor}"
+            )
             for event in events:
                 to_status = event.to_status or "—"
                 print(
-                    f"  {event.event_type}: {event.from_status or '—'} → "
-                    f"{to_status} · {event.created_at}"
+                    f"  [{event.event_id}] {event.event_type}: "
+                    f"{event.from_status or '—'} → {to_status} · {event.created_at}"
                 )
-                if event.payload:
+                payload = event.payload if isinstance(event.payload, dict) else {}
+                if event.event_type == "poc_output":
+                    stream = str(payload.get("stream", "stdout")).upper()
+                    print(f"      {stream}:")
+                    for line in str(payload.get("chunk", "")).splitlines():
+                        print(f"        {line}")
+                    if payload.get("truncated"):
+                        print("      [preview truncated; full output is in Task results]")
+                elif payload:
                     summary = {
-                        key: value for key, value in event.payload.items()
+                        key: value for key, value in payload.items()
                         if key in {"reason", "error", "worker_id", "attempt"}
                     }
                     if summary:
                         print("      " + json.dumps(summary, ensure_ascii=False, default=str))
+            if events:
+                print(f"Continue with: task events {selector} {next_cursor}")
             return
 
         if action == "artifacts":
@@ -5155,17 +5221,19 @@ def run_shell(
                 _print_task_help(topic)
                 continue
             action = task_arguments[0] if task_arguments else "list"
-            if action == "watch":
-                interval = 2
-                if len(task_arguments) > 1:
-                    try:
-                        interval = int(task_arguments[1])
-                    except ValueError:
-                        print("Watch interval must be an integer from 1 to 30.")
-                        continue
-                run_shell_action(_watch_operation_status, active_stage_id, interval)
+            if action == "watch" and len(task_arguments) == 1:
+                run_shell_action(_watch_operation_status, active_stage_id, 2)
                 continue
             selector = task_arguments[1] if len(task_arguments) > 1 else None
+            if action == "watch":
+                if len(task_arguments) != 2:
+                    print("Usage: task watch [task-number|id_prefix]")
+                    continue
+                run_shell_action(
+                    _guided_task_action, "watch", session, dispatch,
+                    selector=selector, stage_id=active_stage_id,
+                )
+                continue
             if action == "export":
                 if len(task_arguments) not in {3, 4}:
                     print("Usage: task export <task-number> <artifact-number> [path]")
@@ -5177,9 +5245,18 @@ def run_shell(
                     destination=task_arguments[3] if len(task_arguments) == 4 else None,
                 )
                 continue
-            if len(task_arguments) > 2:
+            if len(task_arguments) > 2 and not (
+                action == "events" and len(task_arguments) == 3
+            ):
                 print("Usage: task <command> [task_number|target|id_prefix]")
                 continue
+            after_event_id = 0
+            if action == "events" and len(task_arguments) == 3:
+                try:
+                    after_event_id = int(task_arguments[2])
+                except ValueError:
+                    print("Event cursor must be a non-negative integer.")
+                    continue
             if action in {"graph", "queue"} and selector is not None:
                 print(f"Usage: task {action}")
                 continue
@@ -5192,6 +5269,7 @@ def run_shell(
                     run_shell_action(
                         _guided_task_action, action, session, dispatch,
                         selector=selector, stage_id=active_stage_id,
+                        after_event_id=after_event_id,
                     )
                 _print_task_output(task_output.getvalue())
             else:
