@@ -2497,6 +2497,30 @@ def test_worker_executes_explicitly_queued_poc_and_finalizes_task(monkeypatch) -
 
 
 
+def test_queued_worker_poc_can_be_cancelled_before_dispatch() -> None:
+    from vre.poc_engine import get_poc_execution_attempt
+    from vre.storage import transition_task_record
+
+    engagement, attempt = _queued_worker_poc_attempt()
+    assert attempt.task_id is not None
+    queued = get_task(attempt.task_id)
+    assert queued is not None and queued.status is TaskStatus.QUEUED
+
+    transition_task_record(
+        attempt.task_id,
+        TaskAction.CANCEL,
+        actor="operator-cancel-before-start",
+    )
+
+    cancelled_task = get_task(attempt.task_id)
+    cancelled_attempt = get_poc_execution_attempt(attempt.attempt_id)
+    assert cancelled_task is not None and cancelled_task.status is TaskStatus.CANCELLED
+    assert cancelled_attempt is not None and cancelled_attempt.status == "cancelled"
+    assert cancelled_attempt.result == {
+        "summary": "Operator cancelled the queued PoC before Worker execution."
+    }
+
+
 def test_worker_cancellation_terminates_queued_poc_descendants(tmp_path) -> None:
     import time
 

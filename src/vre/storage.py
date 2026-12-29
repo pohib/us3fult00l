@@ -4864,6 +4864,7 @@ def transition_task_record(
         operator_actions = {
             TaskAction.OPERATOR_COMPLETE, TaskAction.OPERATOR_FAIL, TaskAction.OPERATOR_CANCEL
         }
+        worker_queued_poc = False
         if row["tool_id"] == "poc_operator":
             task_input = _json_load(row["input_json"])
             worker_queued_poc = (
@@ -4874,7 +4875,8 @@ def transition_task_record(
             if worker_queued_poc:
                 allowed_worker_actions = {
                     TaskAction.OPERATOR_START, TaskAction.DISPATCH, TaskAction.COMPLETE,
-                    TaskAction.FAIL, TaskAction.BLOCK, TaskAction.CONFIRM_CANCEL,
+                    TaskAction.FAIL, TaskAction.BLOCK, TaskAction.CANCEL,
+                    TaskAction.CONFIRM_CANCEL,
                 }
                 if action not in allowed_worker_actions:
                     raise ValueError("Worker-queued PoC Task requires its Worker lifecycle.")
@@ -4920,6 +4922,7 @@ def transition_task_record(
                         TaskAction.COMPLETE: {"succeeded", "inconclusive"},
                         TaskAction.FAIL: {"failed"},
                         TaskAction.BLOCK: {"failed"},
+                        TaskAction.CANCEL: {"running"},
                         TaskAction.CONFIRM_CANCEL: {
                             "cancelled", "succeeded", "inconclusive", "failed"
                         },
@@ -4964,6 +4967,40 @@ def transition_task_record(
             attempt=row["attempt"],
             approval_required=row["approval_required"],
         )
+        if (
+            worker_queued_poc
+            and effective_action is TaskAction.CANCEL
+            and transition.current is TaskStatus.CANCELLED
+        ):
+            cancelled_summary = "Operator cancelled the queued PoC before Worker execution."
+            connection.execute(
+                "UPDATE poc_execution_attempts SET status = ?, result_json = ?, "
+                "updated_at = ?, finished_at = ? WHERE task_id = ? AND status = 'running'",
+                (
+                    "cancelled",
+                    json.dumps({"summary": cancelled_summary}, ensure_ascii=False),
+                    now.isoformat(),
+                    now.isoformat(),
+                    task_id,
+                ),
+            )
+            connection.execute(
+                "INSERT INTO poc_execution_events ("
+                "attempt_id, event_type, from_status, to_status, actor, "
+                "payload_json, created_at"
+                ") SELECT attempt_id, ?, ?, ?, ?, ?, ? "
+                "FROM poc_execution_attempts WHERE task_id = ?",
+                (
+                    "execution_result_recorded", "running", "cancelled", normalized_actor,
+                    json.dumps({
+                        "summary": cancelled_summary,
+                        "task_id": task_id,
+                        "worker_cancelled_before_start": True,
+                    }, ensure_ascii=False),
+                    now.isoformat(),
+                    task_id,
+                ),
+            )
         started_at = row["started_at"]
         finished_at = row["finished_at"]
         current_worker_id = row["worker_id"]
