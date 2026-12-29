@@ -75,8 +75,15 @@ def main() -> int:
                 language="python",
                 timeout_seconds=5,
             ))
-            if async_result["timed_out"] is not True or not async_pid_file.exists():
-                raise RuntimeError("Async PoC timeout did not terminate its child tree.")
+            if async_result["timed_out"] is not True:
+                raise RuntimeError(
+                    f"Async PoC did not time out as expected: {async_result!r}"
+                )
+            if not async_pid_file.exists():
+                raise RuntimeError(
+                    "Async PoC parent did not publish its child PID; "
+                    f"result={async_result!r}"
+                )
             async_child_pid = int(async_pid_file.read_text(encoding="utf-8"))
             time.sleep(8.5)
             if async_child_marker.exists():
