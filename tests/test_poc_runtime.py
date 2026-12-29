@@ -59,6 +59,121 @@ def test_runtime_executes_selected_source_and_passes_arguments_without_shell(
 
 
 @pytest.mark.skipif(poc_runtime.os.name != "posix", reason="POSIX process groups only")
+def test_windows_runtime_timeout_terminates_process_tree(monkeypatch) -> None:
+    captured = {}
+
+    class FakeProcess:
+        pid = 456
+        killed = False
+
+        def kill(self):
+            self.killed = True
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        return subprocess.CompletedProcess(command, 0)
+
+    process = FakeProcess()
+    monkeypatch.setattr(poc_runtime.os, "name", "nt")
+    monkeypatch.setattr(poc_runtime.subprocess, "run", fake_run)
+
+    poc_runtime._terminate_process_tree(process)
+
+    assert captured["command"] == ["taskkill.exe", "/PID", "456", "/T", "/F"]
+    assert captured["kwargs"]["timeout"] == 10
+    assert process.killed is False
+
+
+def test_windows_runtime_tree_termination_falls_back_to_parent(monkeypatch) -> None:
+    class FakeProcess:
+        pid = 457
+        killed = False
+
+        def kill(self):
+            self.killed = True
+
+    def missing_taskkill(*_args, **_kwargs):
+        raise FileNotFoundError("taskkill.exe")
+
+    process = FakeProcess()
+    monkeypatch.setattr(poc_runtime.os, "name", "nt")
+    monkeypatch.setattr(poc_runtime.subprocess, "run", missing_taskkill)
+
+    poc_runtime._terminate_process_tree(process)
+
+    assert process.killed is True
+
+
+def test_async_windows_runtime_terminates_process_tree_without_blocking(monkeypatch) -> None:
+    captured = {}
+
+    class FakeKiller:
+        returncode = 0
+
+        async def wait(self):
+            captured["waited"] = True
+            return 0
+
+        def kill(self):
+            captured["killed"] = True
+
+    class FakeProcess:
+        pid = 458
+        killed = False
+
+        def kill(self):
+            self.killed = True
+
+    async def fake_create_subprocess_exec(*command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        return FakeKiller()
+
+    process = FakeProcess()
+    monkeypatch.setattr(poc_runtime.os, "name", "nt")
+    monkeypatch.setattr(
+        poc_runtime.asyncio, "create_subprocess_exec", fake_create_subprocess_exec
+    )
+
+    asyncio.run(poc_runtime._terminate_process_tree_async(process))
+
+    assert captured["command"] == ("taskkill.exe", "/PID", "458", "/T", "/F")
+    assert captured["waited"] is True
+    assert process.killed is False
+
+
+def test_async_windows_runtime_falls_back_when_tree_kill_fails(monkeypatch) -> None:
+    class FakeKiller:
+        returncode = 1
+
+        async def wait(self):
+            return 1
+
+        def kill(self):
+            raise AssertionError("successful taskkill must not be force-killed")
+
+    class FakeProcess:
+        pid = 459
+        killed = False
+
+        def kill(self):
+            self.killed = True
+
+    async def fake_create_subprocess_exec(*_command, **_kwargs):
+        return FakeKiller()
+
+    process = FakeProcess()
+    monkeypatch.setattr(poc_runtime.os, "name", "nt")
+    monkeypatch.setattr(
+        poc_runtime.asyncio, "create_subprocess_exec", fake_create_subprocess_exec
+    )
+
+    asyncio.run(poc_runtime._terminate_process_tree_async(process))
+
+    assert process.killed is True
+
+
 def test_runtime_timeout_terminates_the_entire_process_group(monkeypatch) -> None:
     captured = {}
 

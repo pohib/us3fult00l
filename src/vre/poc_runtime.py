@@ -87,8 +87,25 @@ def _drain_sync_stream(stream, sink: bytearray, limit: int, state: dict[str, obj
     state["truncated"] = total > limit
 
 
-def _terminate_process_tree(process: subprocess.Popen[bytes]) -> None:
-    """Terminate the process group created for this PoC, not only its parent."""
+def _terminate_windows_process_tree(pid: int) -> bool:
+    """Use the Windows process-tree terminator; return whether it succeeded."""
+    try:
+        result = subprocess.run(
+            ["taskkill.exe", "/PID", str(pid), "/T", "/F"],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
+
+
+def _terminate_process_tree(
+    process: subprocess.Popen[bytes] | asyncio.subprocess.Process,
+) -> None:
+    """Terminate the complete PoC process tree where the platform supports it."""
     if os.name == "posix":
         try:
             os.killpg(process.pid, signal.SIGKILL)
@@ -97,7 +114,42 @@ def _terminate_process_tree(process: subprocess.Popen[bytes]) -> None:
             return
         except OSError:
             pass
-    process.kill()
+    elif os.name == "nt" and _terminate_windows_process_tree(process.pid):
+        return
+    try:
+        process.kill()
+    except ProcessLookupError:
+        pass
+
+
+async def _terminate_process_tree_async(process: asyncio.subprocess.Process) -> None:
+    """Terminate a PoC tree without blocking the Worker event loop on Windows."""
+    if os.name != "nt":
+        _terminate_process_tree(process)
+        return
+    try:
+        killer = await asyncio.create_subprocess_exec(
+            "taskkill.exe",
+            "/PID",
+            str(process.pid),
+            "/T",
+            "/F",
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            await asyncio.wait_for(killer.wait(), timeout=10)
+        except TimeoutError:
+            killer.kill()
+            await killer.wait()
+        if killer.returncode == 0:
+            return
+    except OSError:
+        pass
+    try:
+        process.kill()
+    except ProcessLookupError:
+        pass
 
 
 def _safe_filename_stem(value: str) -> str:
@@ -315,10 +367,10 @@ async def execute_poc_source_async(
                     )
             except TimeoutError as exc:
                 execution_error = exc
-                _terminate_process_tree(process)  # type: ignore[arg-type]
+                await _terminate_process_tree_async(process)
                 await communication
             except asyncio.CancelledError as exc:
-                _terminate_process_tree(process)  # type: ignore[arg-type]
+                await _terminate_process_tree_async(process)
                 try:
                     await asyncio.shield(communication)
                 except (asyncio.CancelledError, OSError):

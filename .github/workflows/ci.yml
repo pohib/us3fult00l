@@ -192,6 +192,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Verify Windows PoC process-tree cleanup
+        shell: pwsh
+        run: python scripts/test_windows_poc_process_tree.py
       - name: Validate Windows installer and launcher
         shell: pwsh
         run: ./tests/test_windows_installer.ps1
