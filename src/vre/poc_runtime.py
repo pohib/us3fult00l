@@ -40,14 +40,23 @@ _EXTENSIONS = {
 
 
 def resolve_poc_runtime(language: str, runtime_command: str | None = None) -> list[str]:
-    """Resolve the configured or default runtime before an attempt is recorded."""
+    """Resolve a runtime command without corrupting Windows executable paths."""
     selected_runtime = runtime_command or _default_runtimes().get(language.strip().lower())
     if not selected_runtime:
         raise ValueError(
             "No default runtime is registered for this language; "
             "provide a runtime command."
         )
-    runtime_argv = shlex.split(selected_runtime)
+    if runtime_command is None and selected_runtime == sys.executable:
+        return [sys.executable]
+    runtime_argv = shlex.split(selected_runtime, posix=os.name != "nt")
+    if os.name == "nt":
+        runtime_argv = [
+            token[1:-1]
+            if len(token) >= 2 and token.startswith('"') and token.endswith('"')
+            else token
+            for token in runtime_argv
+        ]
     if not runtime_argv:
         raise ValueError("Runtime command cannot be empty.")
     return runtime_argv

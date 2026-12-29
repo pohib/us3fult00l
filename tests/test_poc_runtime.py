@@ -249,6 +249,20 @@ def test_runtime_sanitizes_filename_stem_and_rejects_invalid_timeouts(monkeypatc
             )
 
 
+def test_windows_runtime_preserves_executable_paths_and_quoted_arguments(monkeypatch) -> None:
+    executable = r"C:\Program Files\Python312\python.exe"
+    monkeypatch.setattr(poc_runtime.os, "name", "nt")
+    monkeypatch.setattr(poc_runtime.sys, "executable", executable)
+
+    assert poc_runtime.resolve_poc_runtime("python") == [executable]
+    assert poc_runtime.resolve_poc_runtime(
+        "custom", runtime_command=f'"{executable}" -u'
+    ) == [executable, "-u"]
+    assert poc_runtime.resolve_poc_runtime(
+        "custom", runtime_command=r"C:\Python312\python.exe -u"
+    ) == [r"C:\Python312\python.exe", "-u"]
+
+
 def test_runtime_supports_custom_command_and_reports_missing_runtime(monkeypatch) -> None:
     result = execute_poc_source(
         source_code="echo ready",
