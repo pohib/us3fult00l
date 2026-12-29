@@ -1,10 +1,10 @@
 # APTT current-state audit
 
-**Audit date:** 2026-12-27  
+**Audit date:** 2026-12-30  
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
-**Audited code base:** `564e93e0da70e6b2de2a48923b958bff665f5367`  
-**CI:** PostgreSQL schema, Ruff, Windows installer and fuzz-smoke have passed on the recent runs. The full quality test job for the audited base is still being verified; no full-suite success is claimed here.
+**Audited code base:** `463074892ebb021a57b72935b19a25b79d10d3b6`  
+**CI:** [Run 52412582579](https://github.com/pohib/us3fult00l/actions/runs/52412582579) passed: 2,032 tests, Ruff, PostgreSQL schema/migrations, Windows Installer, Fuzz Smoke and container build. GUI build/publish jobs and scheduled fuzz campaign were intentionally skipped.
 
 The roadmap remains authoritative for milestone scope, acceptance criteria and delivery order. This document reports implementation evidence and must not redefine milestone gates.
 
@@ -13,7 +13,7 @@ The roadmap remains authoritative for milestone scope, acceptance criteria and d
 - Runtime persistence uses PostgreSQL; Alembic manages schema migrations.
 - Shared Core/application services are consumed by CLI, Textual TUI, API and Worker paths.
 - The Core operation registry contains **23 operations across eleven lifecycle stages**. Engagement Setup is a workspace/setup stage and has no Core operation entry.
-- Five Worker-backed integrations are implemented: Nmap, Subfinder, HTTPX, dnsx and Nuclei. Other catalog entries are not executable merely because they are listed.
+- Five scanner Worker integrations are implemented: Nmap, Subfinder, HTTPX, dnsx and Nuclei. The dedicated `poc_operator` adapter executes explicitly acknowledged Finding-linked PoC Tasks. Other catalog entries are not executable merely because they are listed.
 - All twelve lifecycle stages can be entered independently through the CLI Shell and TUI Stage Hub. Independent entry is not equivalent to complete stage execution.
 
 ## Lifecycle maturity
@@ -23,7 +23,7 @@ The roadmap remains authoritative for milestone scope, acceptance criteria and d
 | Engagement Setup | 0 | Partial — Project/Engagement workspace, Scope and assessment settings exist; Engagement Activity now records PoC start/result events with immutable Attempt/Task provenance. |
 | External Reconnaissance | 5 | Partial — Nmap, Subfinder, HTTPX and dnsx execution plus SBOM/scanner import and analysis. |
 | Vulnerability Research | 4 | Partial — NVD CVE/CPE, CISA KEV, OSV package advisories, Red Hat CSAF VEX for supported RPM identities, public exploit-reference metadata, Nuclei, and persistent CWE hypotheses exist; broad applicability, CWE coverage and validation remain open. |
-| PoC Engineering | 1 | Partial — PoC identity, immutable revisions, static validation, independent CVE/CWE context, Finding-linked operator Task lifecycle, deterministic diagnostic generation for HTTP status/header/body/reflection, browser security headers (CWE-693), cookie attributes (CWE-614/CWE-1004) and controlled CORS origin policy (CWE-942), and bounded public GitHub repository search/source inspection/import with license metadata and explicit review acknowledgements exist. A guided Finding workflow selects supported diagnostic templates only from scanner-declared or active finding-scoped CWE context, preserves independent CVE/Evidence provenance, and reports unsupported CWEs or missing inputs without guessing. Editable exploit scaffolds are available for Finding-linked review; broad vulnerability-specific exploit generation and target applicability ranking remain open. Operator execution of editable revisions is implemented; sandboxed runtime isolation and validation remain open. |
+| PoC Engineering | 1 | Partial — typed PoC identities, operator-editable content-addressed revisions, static validation, independent CVE/CWE context, reviewed public GitHub source import, deterministic diagnostics and Finding-guided editable CWE/CVE templates are implemented. CLI Shell/TUI/API support local execution and explicitly acknowledged Worker queueing for Finding-linked PoCs; standalone PoCs run locally. The Worker verifies the exact source digest, streams redacted output, retains bounded process output with full-stream hashes/byte counts, and binds result/Evidence to the exact Attempt/Task. Sandbox isolation, broader vulnerability-specific proof logic, applicability ranking and dependency/runtime validation remain open. |
 | Initial Access | 1 | Foundations only — readiness review exists; exploit execution and confirmed Access Context/session workflows remain open. |
 | Internal Reconnaissance | 6 | Partial — selected Docker/Kubernetes inventory and review exist; general session-bound discovery remains open. |
 | Privilege Escalation Research | 1 | Partial — selected Kubernetes RBAC analysis and evidence foundations exist; host-specific verification remains open. |
@@ -41,7 +41,7 @@ The following is present in source and regression tests; it must be extended rat
 - CISA KEV enrichment, NVD exploit-reference metadata, GitHub repository search and Exploit-DB metadata lookup.
 - PURL normalization and package research through OSV, including supported distro-specific package identities and affected-version evaluation.
 - Red Hat CSAF VEX client/parser and conservative RPM package/product-stream applicability evaluation.
-- Finding-linked PoC context resolution now preserves scanner-declared CVEs and report candidate detail independently from scanner-declared/persisted CWE hypotheses; the context is stored with immutable PoC revision provenance and can be previewed in CLI/TUI. This does not retrieve PoC source code, generate a PoC, or validate exploitability.
+- Finding-linked PoC context resolution preserves scanner-declared CVEs and report candidate detail independently from scanner-declared/persisted CWE hypotheses. The context is retained in revision provenance and used by deterministic diagnostics and editable CWE/CVE request-template generation; reviewed GitHub source import and local/Worker execution are separate explicit workflows.
 - Separate service/component lookup states for not attempted, completed, partial, failed and deferred; unknown applicability is preserved when identity or version evidence is insufficient.
 - The Linux no-CVE follow-up in `follow_up.py` requests distribution/release and exact package revisions. A separate Windows host-inventory recommendation requests edition/build, installed application versions/publishers and hotfix identifiers, and is regression-tested; full integration of that Windows evidence into the no-CVE vendor-advisory/CPE/PoC coverage workflow remains open. These are read-only/operator-run evidence requests, not host vulnerability conclusions.
 
@@ -60,7 +60,7 @@ The following is already present:
 - A bounded, non-executing Django/DRF source-context helper correlates route-bound object lookup chains with local principal-to-owner evidence. Missing local ownership evidence produces only a low-confidence CWE-639 review hypothesis with explicit runtime gaps; this is not an IDOR verdict or a general-purpose SAST engine.
 - CVE/CWE context is now resolved independently for Finding-linked PoCs and retained in immutable revision provenance; CLI and TUI can preview it without executing or retrieving source code.
 
-**Remaining CWE work from the roadmap:** broader evidence-driven domain coverage; inherited/dynamic/cross-module Django/DRF authorization semantics and black-box/hybrid CWE-639 validation; stronger lifecycle states and domain-specific validation; broader source/asset/Evidence correlation; and full CVE/CWE PoC generation, multi-forge source review and sandboxed runtime validation. Finding-linked PoC revisions can be edited and executed by an operator through CLI, CLI Shell, TUI and API. Execution runs the exact selected revision with a configured or supplied runtime, arguments, working directory and optional timeout; it records an attempt, Task lifecycle, process result and Finding-linked Evidence. Static validation remains separate from execution. APTT follows the scanner-first strategy in `roadmap.md`: it integrates specialist SAST/SCA/DAST tools and their output formats; its optional source-context helper is deliberately bounded and must not grow into a replacement for Semgrep, CodeQL or other dedicated scanners.
+**Remaining CWE work from the roadmap:** broader evidence-driven domain coverage; inherited/dynamic/cross-module Django/DRF authorization semantics and black-box/hybrid CWE-639 validation; stronger lifecycle states and domain-specific validation; and broader source/asset/Evidence correlation. PoC generation and execution are implemented as bounded shared-engine workflows; broader vulnerability-specific proof logic, target applicability ranking, dependency/runtime validation and sandboxed runtime isolation remain open. Finding-linked PoC revisions execute locally or through an explicitly acknowledged Worker Task; the Worker pins the exact digest, streams redacted/bounded output and binds Evidence to the exact Attempt/Task. Static validation remains separate from execution. APTT follows the scanner-first strategy in `roadmap.md`: it integrates specialist SAST/SCA/DAST tools and their output formats; its optional source-context helper is deliberately bounded and must not grow into a replacement for Semgrep, CodeQL or other dedicated scanners.
 
 ## M7 Core foundations
 **2026-12-23 cross-domain Discovery operation contracts:** Core Discovery exposes evidence-intake and dependent review operations for mobile, Wi-Fi/Bluetooth, endpoint, cloud, database, IoT/firmware, and network-appliance assets. These are operator-supplied evidence workflows, not new parsers, provider connections, or executable adapters. Remaining work includes normalized evidence sources, persistent workflow state, client surfaces, and end-to-end qualification.
@@ -246,7 +246,7 @@ Generated and imported diagnostic/exploit source can be edited in the TUI, the c
 - Added API `POST /v1/pocs/{poc_id}/run`: it selects an exact revision, validates the requested runtime, creates an acknowledged attempt, atomically claims the process slot, executes the source and persists the outcome and process output. Repeated idempotency keys cannot execute the same attempt again.
 - CLI, CLI Shell, TUI and API persist captured process results through the shared PoC result path. Finding-linked runs create a `poc_execution` Evidence record bound to the exact attempt, revision digest and linked Task; output excerpts and full-output digests are retained. The source itself remains editable through new revisions.
 - Static validation findings remain advisory and do not gate execution. The `written` PoC type can create an execution attempt; the operator may supply a runtime suitable for its source language.
-- Remaining gaps: Worker-mediated execution and sandboxing; structured artifact export for large stdout/stderr; explicit output redaction before Evidence persistence; richer exploit generation from arbitrary Finding context; final end-to-end verification across every interface.
+- Remaining gaps at that 2026-12-27 point included Worker execution and output redaction; these were subsequently implemented. Current remaining gaps are sandbox isolation, cross-platform descendant-process supervision, richer vulnerability-specific proof logic and final physical-terminal qualification.
 - CI verification for this source base is pending; this entry records implementation state, not a successful CI claim.
 
 ## 2026-12-27 audit delta — PoC templates and Workbench
@@ -269,8 +269,8 @@ The completed run for `e1c6f037` had 1,972 passing tests and seven failures: fiv
 
 ### Remaining product-wide gaps confirmed in this audit
 
-- Only five Worker-backed adapters are executable (Nmap, Subfinder, HTTPX, dnsx and Nuclei); catalog entries for other tools do not constitute integrations.
-- Full vulnerability-specific exploit mechanics for all CWE/CVE classes, broad target/version applicability ranking, dependency/runtime validation, multi-forge source discovery and Worker-mediated/sandboxed PoC execution remain incomplete.
+- Five scanner adapters (Nmap, Subfinder, HTTPX, dnsx and Nuclei) plus the separate `poc_operator` adapter are executable; catalog entries for other tools do not constitute integrations.
+- Full vulnerability-specific exploit mechanics for all CWE/CVE classes, broad target/version applicability ranking, dependency/runtime validation, multi-forge source discovery and sandboxed PoC execution remain incomplete. Worker-mediated Finding-linked PoC execution is implemented and CI-tested.
 - Post-access stages (sessions, privilege escalation, persistence, post-exploitation, lateral movement and cleanup execution) remain foundations/research workflows rather than complete operational lifecycles.
 - GUI remains intentionally deferred; no GUI readiness is credited.
 - The 12-stage Stage Hub provides entry and navigation but does not make every stage's operational workflow complete.
@@ -284,3 +284,12 @@ The CWE/CVE template generator now embeds a first-class `test_plan` into both ge
 This improves operator context and differentiates each generated source by its own research plan, but it does not yet produce unique vulnerability-specific request logic for every CWE/CVE. The request harness still uses the common editable HTTP request/response interface. The next PoC milestone must turn curated CWE plans and reviewed CVE source references into dedicated reproduction implementations, rather than counting a profile-only difference as a completed specialized PoC.
 
 The source audit also found and fixed two CI-breaking Shell issues introduced during the Stage Hub integration: an incorrectly indented help branch and an unused activity-projection variable. The PoC generator plan's Ruff line-length issue was also corrected. The full quality job is being rerun; this entry does not claim that tests have passed.
+
+
+## 2026-12-30 — Documentation and CI qualification baseline
+
+The source base for this audit is `463074892ebb021a57b72935b19a25b79d10d3b6`. CI run [52412582579](https://github.com/pohib/us3fult00l/actions/runs/52412582579) completed successfully: 2,032 tests passed with 3 warnings; Ruff passed; PostgreSQL schema/migrations, Windows Installer, Fuzz Smoke and container build passed. The container job built the Python 3.15 runtime, CLI and non-root Worker images and exercised Nmap TCP/UDP operations from the Worker container. GUI build and publish jobs were skipped by design.
+
+The only functional change after the preceding 56% readiness reassessment was PoC-output hardening: incomplete PEM private-key blocks are redacted through end-of-output before Task output/artifact persistence. This improves secret-handling robustness but does not satisfy a new lifecycle acceptance slice and therefore does not change the weighted readiness score. The score remains 55.96%, displayed as **56%**; the stage breakdown is maintained in [README](../README.md#project-readiness) and [roadmap](roadmap.md).
+
+Documentation synchronization updates the source inventory, architecture, CLI installation boundary, PoC Engine, Worker operations, GUI deferral, Knowledge Base interface boundary and lifecycle traceability. The chronological implementation log remains historical; its top-level pointer directs readers to this audit for current state.

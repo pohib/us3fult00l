@@ -157,6 +157,8 @@ the installer does not silently disable or rewrite third-party repositories.
 ## Current implementation boundary
 
 The installer prepares the runtime; it does not imply that every catalogued
-security tool is already executable. At this stage the Worker executes the
-supported Nmap task path, while other tool entries may be catalog-only or
-import-only.
+security tool is executable. The Worker has five bounded scanner adapters
+(Nmap, Subfinder, HTTPX, dnsx and Nuclei) plus a dedicated `poc_operator`
+adapter for explicitly acknowledged Finding-linked PoC Tasks. Other catalog
+entries may be catalog-only, import-only, analysis-only or operator-guidance-only.
+Standalone PoCs execute locally and do not require a synthetic Engagement or Task.

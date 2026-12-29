@@ -1,7 +1,7 @@
 # CLI UX feature coverage inventory
 
-Snapshot: 2026-12-29 (standalone Stage Hub entry, standalone PoC Workbench, Worker-queued PoC execution and bounded runtime output)  
-Audited source: `src/vre/main.py`, `src/vre/cli/shell.py`, `src/vre/cli/tui.py`, `src/vre/core/operation_feedback.py`, `src/vre/worker.py`, and the CLI/TUI regression tests on `main`.
+Snapshot: 2026-12-30 (Stage Hub PoC Workbench, local and Worker-queued PoC execution, bounded capture and credential redaction)  
+Audited source: `main` at `463074892ebb021a57b72935b19a25b79d10d3b6`; CI run [52412582579](https://github.com/pohib/us3fult00l/actions/runs/52412582579) passed 2,032 tests and all required non-GUI jobs. GUI build/publish remains intentionally skipped.
 
 ## Audit method
 
@@ -324,7 +324,7 @@ This audit supersedes the stale 2026-12-18 gap list above. The implementation an
 
 ### Outstanding operator qualification (release gates; not a blocker for M7 engineering)
 
-1. CI must pass on the current source base; check the linked workflow run rather than relying on a historical green run. Run [50541970829](https://github.com/pohib/us3fult00l/actions/runs/50541970829) passed 1649 tests, Ruff, PostgreSQL schema/migrations, Windows Installer, fuzz-smoke and container build. GUI build/publish jobs remain intentionally skipped.
+1. CI must pass on the current source base; check the linked workflow run rather than relying on a historical green run. Current qualification is [run 52412582579](https://github.com/pohib/us3fult00l/actions/runs/52412582579): 2,032 tests passed, Ruff, PostgreSQL schema/migrations, Windows Installer, Fuzz Smoke and container build passed. GUI build/publish jobs remain intentionally skipped.
 2. Perform manual terminal qualification on supported Windows and Kali installations: keyboard-only navigation, narrow-terminal layout, command completion/history, color/NO_COLOR, task selection and manual import. CI and source-level tests do not substitute for physical-terminal checks.
 3. Exercise at least one real Worker-backed scan and one manual-import flow in a clean local PostgreSQL deployment, then inspect persisted Task attempts, partial artifacts, normalized observations, Evidence and Planner follow-ups. The 192.168.1.103 regression is an automated deterministic reproduction, not a claim that the user's live host was scanned in this audit.
 

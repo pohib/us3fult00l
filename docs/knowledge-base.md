@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The APTT Knowledge Base is an offline-first Markdown corpus for cybersecurity concepts, assessment methodology, tools, evidence interpretation, and vulnerability research. It is included with the project and intended to be available in the desktop GUI and CLI without PostgreSQL, the local API, Docker, external network access, or an LLM.
+The APTT Knowledge Base is an offline-first Markdown corpus for cybersecurity concepts, assessment methodology, tools, evidence interpretation, and vulnerability research. It is included with the project and available through the CLI without PostgreSQL, the local API, Docker, external network access, or an LLM. Desktop integration is deferred with the GUI workstream.
 
 The canonical corpus is in the repository's `knowledge-base/` directory. The root `KB-INDEX.md` is the master navigation index. The seven documents under `00-KB-Core/` define cross-domain operating rules.
 
@@ -36,16 +36,9 @@ aptt kb validate
 
 Search uses deterministic local text matching and returns the article ID, title, path, status, score, and snippet. JSON output is available where supported with `--json`.
 
-## GUI
+## Future desktop integration
 
-The sidebar contains a separate **Knowledge Base** section, visually separated from engagement workspaces. It offers:
-- a category/subcategory tree;
-- local search;
-- an article reader;
-- article status and metadata;
-- source references.
-
-KB browsing does not require selecting a Project or Engagement and does not change assessment records. The current reader is local and offline.
+The target desktop application may expose a separate **Knowledge Base** workspace with category browsing, local search, article reading, metadata and source references. This is a design target only; no supported GUI workflow or package is currently released. KB browsing must remain independent of Project/Engagement selection and must not mutate assessment records.
 
 ## Article metadata and review
 

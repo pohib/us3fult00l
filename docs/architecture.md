@@ -3,8 +3,12 @@
 ## Product boundary
 
 Automated Penetration Testing Toolkit (APTT) is a standalone penetration-testing
-research and orchestration platform. The deterministic Core and CLI work without
-an LLM, Open WebUI, remote agent, or always-on HTTP listener. An early API-backed PySide6 desktop shell exists as a transitional client; it is not the target GUI and does not provide full workspace parity. The selected target is Tauri 2 + React + TypeScript, whose migration remains deferred until Core and headless-client exit gates are met. The current installable runtime is CLI + PostgreSQL + optional local API + background Worker through Docker Compose.
+research and orchestration platform. The deterministic Core and supported operator
+interfaces work without an LLM, Open WebUI, remote agent, or always-on HTTP listener.
+The current installable runtime is CLI + PostgreSQL + optional local API + background
+Worker through Docker Compose. A transitional PySide6 GUI prototype remains in the
+source tree, but GUI implementation, migration and packaging are deferred until the
+standalone product's Core, CLI/TUI, Worker and recovery exit gates are complete.
 
 ## Workspace and assessment flow
 
@@ -30,7 +34,7 @@ an LLM, Open WebUI, remote agent, or always-on HTTP listener. An early API-backe
 8. Persistent tasks move through the Task Manager lifecycle. Queue-time and
    execution-time Scope/impact decisions are recorded independently of legal
    authorization.
-9. The asynchronous Compose Worker executes five bounded tool paths: Nmap discovery/service detection, passive Subfinder subdomain collection, low-impact HTTPX origin probing, single-domain dnsx DNS inventory, and scoped Nuclei vulnerability scanning. Each path revalidates the applicable Scope/action policy at execution time and stores task events/artifacts with provenance; the Nmap path additionally performs per-port authorization for service detection.
+9. The asynchronous Compose Worker executes five bounded scanner integrations: Nmap discovery/service detection, passive Subfinder subdomain collection, low-impact HTTPX origin probing, single-domain dnsx DNS inventory, and scoped Nuclei vulnerability scanning. A separate `poc_operator` adapter executes explicitly acknowledged Finding-linked PoC Tasks. Scanner and PoC paths persist Task events/artifacts with provenance; the Nmap path additionally records per-port Scope decisions for service detection.
 10. After a successful Core Task completion, `src/vre/core/operation_feedback.py` refreshes advisory operation candidates from exact plan lineage, successful same-Engagement Task contexts, target-bound Nmap/Nuclei report resolvers, and semantically accepted Task artifacts. The snapshot is appended to the Task event history and exposed through stage activity and Task Events. It does not create or execute follow-up Tasks.
 11. The CLI and local API expose the same persisted records and Core services.
     The API is optional for direct Core/CLI workflows and is started explicitly
@@ -50,19 +54,26 @@ an LLM, Open WebUI, remote agent, or always-on HTTP listener. An early API-backe
   token.
 - **PostgreSQL:** only supported runtime database. Alembic owns schema creation
   and updates; SQLite is supported only by the one-time legacy importer.
-- **Task Manager and Worker:** PostgreSQL task/event state, idempotency,
-  approvals, retries, cancellation, leases, policy revalidation, and immutable
-  artifacts. The Worker currently supports bounded Nmap, Subfinder, HTTPX, dnsx, and Nuclei task execution; the runtime adapter registry exposes these five tools for capability checks and availability detection.
+- **Task Manager and Worker:** PostgreSQL Task/Attempt state, idempotency,
+  approvals, cancellation, leases, event streams and immutable artifacts. Five
+  scanner adapters (Nmap, Subfinder, HTTPX, dnsx and Nuclei) plus the dedicated
+  `poc_operator` adapter are executable. Finding-linked PoC Tasks pin and verify
+  the exact source revision, stream redacted output, retain bounded output with
+  full-stream hashes/byte counts, and bind Evidence to the exact Attempt.
 - **Tool capability registry:** declarative domain/action/platform/import
   metadata and integration maturity. Most catalog entries are catalog-only or
   import/guidance capabilities, not executable integrations.
-- **Docker Compose:** PostgreSQL, migration job, API, multi-tool Worker (Nmap, Subfinder, HTTPX, dnsx, Nuclei), and
-  on-demand CLI service. The Linux and Windows launchers suppress routine
+- **Docker Compose:** PostgreSQL, migration job, API, multi-tool Worker (Nmap,
+  Subfinder, HTTPX, dnsx, Nuclei and the PoC operator runtime), and on-demand CLI
+  service. The Worker runs as a non-root OS identity; this is not a PoC sandbox. The Linux and Windows launchers suppress routine
   Compose lifecycle output and do not rebuild images or rerun migrations for
   each command.
-- **Future components:** Tauri 2 + React + TypeScript GUI migration, broader executable adapters, full
-  multi-domain lifecycle workspaces, complete PoC generation/validation/execution lifecycle, session/C2 management,
-  native platform packages, and optional LLM provider integrations.
+- **Remaining product work:** broader vulnerability-specific PoC proof logic,
+  target applicability ranking, dependency/runtime validation and sandbox isolation;
+  broader scanner adapters and multi-domain workflows; robust host-loss recovery,
+  terminal/session management, confirmed Access Context and post-access lifecycle;
+  then the deferred Tauri 2 + React + TypeScript GUI and native desktop packages.
+  Optional LLM provider integrations remain last and non-essential.
 
 ## Persistence
 
@@ -92,18 +103,22 @@ non-destructive password-mismatch recovery.
 - A matching banner is not proof of vulnerability. CVE applicability requires
   product/version evidence and source correlation; CWE is a distinct weakness
   taxonomy and does not replace CVE.
-- Public PoC metadata is not proof that a PoC works. APTT currently supports
-  PoC identities, immutable source revisions, and non-executing static validation;
-  generation, applicability analysis, runtime validation, and execution remain
-  separate incomplete capabilities. Downloaded/generated PoCs are not automatically executed.
+- Public PoC metadata is not proof that a PoC works. APTT supports operator-editable
+  content-addressed revisions, static validation, Finding-guided diagnostic and
+  bounded exploit-template generation, reviewed GitHub source import, local execution,
+  and explicitly acknowledged Worker-queued execution for Finding-linked PoCs.
+  Execution is not sandboxed; target applicability ranking, broad vulnerability-specific
+  proof logic and dependency/runtime validation remain incomplete. Generation and
+  discovery never execute source automatically.
 - The API binds to loopback in the standard deployment. Compose host requests
   may require the bearer token because the container receives them over the
   Docker bridge. Do not expose the API on a LAN or public network until
   authenticated users/roles, TLS, request limits, and remote-access controls
   are complete.
-- The Worker launches only the five explicitly registered, bounded adapters
-  (Nmap, Subfinder, HTTPX, dnsx, Nuclei). Other tool catalog entries are not
-  executable integrations merely because they appear in the catalog or are installed.
+- The Worker launches five explicitly registered scanner adapters (Nmap, Subfinder,
+  HTTPX, dnsx, Nuclei) and the dedicated `poc_operator` adapter for acknowledged,
+  Finding-linked PoC Tasks. Other tool catalog entries are not executable merely
+  because they appear in the catalog or are installed.
 
 
 ## Attack Graph evidence semantics

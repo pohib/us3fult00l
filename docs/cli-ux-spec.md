@@ -1,7 +1,7 @@
 # APTT CLI interaction and usability specification
 
-Status: Stage Hub and CLI Shell workflows are implemented for the currently registered Core operations. This is an operator-access and workflow-integration milestone, not a claim that every lifecycle capability is implemented; see the stage maturity boundaries in `docs/lifecycle/operator-stage-navigation.md`.
-Canonical language: English. The CLI must work on Windows and Kali Linux, including headless terminals.
+Status: normative operator-experience specification. The current implementation boundary and interactive parity gaps are tracked in [CLI UX coverage](cli-ux-coverage.md) and [the current-state audit](current-state-audit.md). Stage Hub and CLI Shell expose the currently registered Core workflows, but this does not imply that every lifecycle capability is implemented. GUI is a deferred future client and is not part of the current implementation workstream.
+Canonical language: English. Repository documentation and commands remain English; TUI localization is maintained separately. The CLI must work on Windows and Kali Linux, including headless terminals.
 
 ## Product principle
 

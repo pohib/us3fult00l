@@ -1,5 +1,7 @@
 # Assessment lifecycle
 
+For current implementation status, use the [current-state audit](../current-state-audit.md) and [source inventory](source-inventory.md). This document defines the target domain model, not a claim that every lifecycle area is operational.
+
 APTT defines twelve connected assessment capability areas. They are not a mandatory linear wizard, a state machine, or development milestones. An engagement may enter any compatible area when the required context, evidence, and prerequisites exist. Operators may revisit areas as evidence changes.
 
 1. Engagement Setup

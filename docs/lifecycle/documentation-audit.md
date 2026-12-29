@@ -43,9 +43,9 @@
 - [CLI/TUI specification](../cli-ux-spec.md) and [coverage](../cli-ux-coverage.md): interface requirements and current coverage.
 - [PoC Engine](../poc-engine-spec.md): subsystem requirements.
 
-The source inventory records partial implementation for Projects/Engagements, Scope, assets/evidence, research/correlation, deterministic planning, task orchestration, tool catalog, reports, CLI/TUI and API. As of 2026-12-17, the Worker has five bounded executable integrations: Nmap, Subfinder, HTTPX, dnsx and Nuclei; catalog-only tools remain non-executable. The PoC Engine has identity/revision storage and non-executing static validation, but not source generation, applicability analysis, runtime validation, repair, or execution. Access Context/session management, general initial access, persistence, post-exploitation, lateral movement and cleanup execution remain targets or incomplete foundations.
+The source inventory records partial implementation for Projects/Engagements, Scope, assets/evidence, research/correlation, deterministic planning, task orchestration, tool catalog, reports, CLI/TUI and API. As of 2026-12-30, the Worker has five bounded scanner integrations (Nmap, Subfinder, HTTPX, dnsx and Nuclei) plus the `poc_operator` adapter for explicitly acknowledged Finding-linked PoC Tasks. The PoC Engine supports reviewed GitHub source import, operator-editable revisions, deterministic diagnostic and Finding-guided template generation, static validation, local execution and Worker-queued execution. Execution is not sandboxed; broader vulnerability-specific proof logic, applicability ranking and dependency/runtime validation remain incomplete. Access/session management and complete post-access, persistence, lateral movement and cleanup lifecycles remain targets or incomplete foundations.
 
-Do not state all lifecycle areas are implemented. CLI/TUI navigation is not complete workflow parity. A catalog entry is not proof of installation or execution. Report generation is not proof of full coverage.
+Do not state all lifecycle areas are implemented. CLI/TUI navigation is not complete workflow parity. A catalog entry is not proof of installation or execution. PoC execution is not a sandbox or confirmed Access Context. Report generation is not proof of full coverage.
 
 ## Maintenance checklist
 

@@ -479,7 +479,7 @@ until both operating systems have been tested.
 
 ## What this test does not prove
 
-- It does not test the full GUI; the GUI is not implemented yet.
+- It does not qualify the GUI; GUI implementation and packaging are deferred until standalone APTT completion.
 - It does not prove that every catalogued tool can execute. The Worker has five concrete bounded adapters: Nmap, Subfinder, HTTPX, dnsx, and Nuclei; the remaining catalog entries are not executable integrations.
 - This runbook exercises the Nmap and HTTPX paths; it does not provide an end-to-end manual test of every supported Worker adapter, Nmap hostname/CIDR binding, HTTPX redirect/alias binding, or remote multi-user security. dnsx and Nuclei have dedicated automated execution and normalization coverage.
 - It does not automatically test every scanner's parser without a representative export for that format.

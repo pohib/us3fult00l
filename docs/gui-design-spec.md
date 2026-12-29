@@ -1,6 +1,6 @@
 # APTT GUI — Product and Interface Design Specification
 
-**Status:** Mandatory product and visual requirements for implementation. This document describes the target application; it does not claim that every listed screen or capability is already implemented in the current preview build.
+**Status:** Deferred product specification. These are target visual and interaction requirements, not a description of a supported or currently released GUI. Do not implement GUI features, migrate screens, or build/publish GUI artifacts until the standalone APTT product and required Core/CLI/Worker exit gates are complete, as defined in [the roadmap](roadmap.md). The transitional PySide6 prototype is not a supported operator interface.
 
 ## 1. Visual language
 
