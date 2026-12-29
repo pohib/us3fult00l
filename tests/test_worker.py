@@ -2346,7 +2346,7 @@ def test_worker_uses_saved_nmap_profile_when_task_does_not_override_it(
     assert selected_profiles == ["top_udp"]
 
 
-def _queued_worker_poc_attempt():
+def _queued_worker_poc_attempt(*, source_code: str = "print('queued')"):
     from vre.core.models import Finding, ResearchReport
     from vre.storage import get_engagement_findings, save_report
 
@@ -2367,7 +2367,7 @@ def _queued_worker_poc_attempt():
     poc = create_poc(
         title="Queued diagnostic", purpose="Exercise Worker lease recovery.",
         origin="user_authored", poc_type="diagnostic", language="python",
-        source_code="print('queued')", author="worker-test",
+        source_code=source_code, author="worker-test",
         engagement_id=engagement.engagement_id, finding_id=finding.finding_id,
     )
     attempt = start_poc_execution_attempt(
@@ -2495,3 +2495,61 @@ def test_worker_executes_explicitly_queued_poc_and_finalizes_task(monkeypatch) -
         attempt.task_id, after_event_id=output_events[0].event_id
     )[0].event_id == output_events[1].event_id
 
+
+
+def test_worker_cancellation_terminates_queued_poc_descendants(tmp_path) -> None:
+    import time
+
+    from vre.poc_engine import get_poc_execution_attempt
+    from vre.storage import transition_task_record
+
+    child_pid_file = tmp_path / "child.pid"
+    child_marker = tmp_path / "child-survived.txt"
+    child_code = (
+        "import pathlib,time; time.sleep(2); "
+        f"pathlib.Path({str(child_marker)!r}).write_text('survived')"
+    )
+    source_code = (
+        "import pathlib,subprocess,sys,time;"
+        f"child=subprocess.Popen([sys.executable,'-c',{child_code!r}]);"
+        f"pathlib.Path({str(child_pid_file)!r}).write_text(str(child.pid));"
+        "time.sleep(30)"
+    )
+    engagement, attempt = _queued_worker_poc_attempt(source_code=source_code)
+    assert attempt.task_id is not None
+    worker = TaskWorker(
+        WorkerConfig(worker_id="worker-poc-descendant-cancel", lease_seconds=12)
+    )
+
+    async def scenario() -> None:
+        running = asyncio.create_task(
+            worker.run_once(engagement_id=engagement.engagement_id)
+        )
+        deadline = asyncio.get_running_loop().time() + 10
+        while not child_pid_file.exists():
+            if running.done():
+                await running
+                raise AssertionError("PoC Worker exited before launching its child.")
+            if asyncio.get_running_loop().time() >= deadline:
+                running.cancel()
+                await asyncio.gather(running, return_exceptions=True)
+                raise TimeoutError("PoC Worker did not publish the child PID.")
+            await asyncio.sleep(0.05)
+        await asyncio.to_thread(
+            transition_task_record,
+            attempt.task_id,
+            TaskAction.CANCEL,
+            actor="operator-cancel-test",
+        )
+        await asyncio.wait_for(running, timeout=10)
+
+    asyncio.run(scenario())
+    time.sleep(2.5)
+
+    cancelled_task = get_task(attempt.task_id)
+    cancelled_attempt = get_poc_execution_attempt(attempt.attempt_id)
+    assert cancelled_task is not None and cancelled_task.status is TaskStatus.CANCELLED
+    assert cancelled_attempt is not None and cancelled_attempt.status == "cancelled"
+    assert not child_marker.exists(), (
+        "PoC descendant process survived the persisted Task cancellation."
+    )
