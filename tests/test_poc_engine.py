@@ -779,6 +779,13 @@ def test_generate_vulnerability_templates_creates_one_editable_revision_per_iden
         "cve": {"ids": ["CVE-2025-12345"], "candidates": [{
             "cve_id": "CVE-2025-12345", "description": "Example vulnerability",
             "severity": "high", "poc_references": [{"url": "https://example.test/poc"}],
+            "component_applicability": [{
+                "status": "affected",
+                "component": {"name": "Example Server", "version": "1.5"},
+                "reason": "nvd_vulnerable_cpe_criterion_matched",
+                "matched_vulnerable_criteria": [],
+                "indeterminate_vulnerable_criteria": [],
+            }],
         }]},
         "cwe": {"ids": ["CWE-79", "CWE-99999"]},
         "evidence_refs": ["report:1"], "missing_context": [],
@@ -820,5 +827,14 @@ def test_generate_vulnerability_templates_creates_one_editable_revision_per_iden
         for item in created
     )
     assert result["cve_context"]["ids"] == ["CVE-2025-12345"]
+    cve_revision = next(
+        item for item in created
+        if item["cve_ids"] == ["CVE-2025-12345"]
+    )
+    assert (
+        cve_revision["source_reference"]["parameters"]["cve"]
+        ["component_applicability"][0]["component"]["name"]
+        == "Example Server"
+    )
     assert result["cwe_context"]["ids"] == ["CWE-79", "CWE-99999"]
     assert result["execution_performed"] is False
