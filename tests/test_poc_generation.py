@@ -493,6 +493,16 @@ def test_cve_template_preserves_advisory_evidence_and_exploitation_metadata():
         "poc_validated": False,
         "exploitation_status": "known_exploited",
         "confidence": "high",
+        "component_applicability": [{
+            "status": "affected",
+            "reason": "nvd_vulnerable_cpe_criterion_matched",
+            "component": {"name": "Example Server", "version": "1.5"},
+            "matched_vulnerable_criteria": [{
+                "criteria": "cpe:2.3:a:vendor:product:*:*:*:*:*:*:*:*",
+                "target_cpe": "cpe:2.3:a:vendor:product:1.5:*:*:*:*:*:*:*",
+            }],
+            "indeterminate_vulnerable_criteria": [],
+        }],
         "published": "2025-01-01",
         "last_modified": "2025-02-01",
         "poc_references": [{"url": "https://example.test/source"}],
@@ -503,6 +513,8 @@ def test_cve_template_preserves_advisory_evidence_and_exploitation_metadata():
     assert plan["exploitation_status"] == "known_exploited"
     assert plan["confidence"] == "high"
     assert plan["references"] == ["https://example.test/source"]
+    assert plan["component_applicability"][0]["status"] == "affected"
+    assert generated["parameters"]["cve"]["component_applicability"][0]["component"]["name"] == "Example Server"
     assert generated["source_code"].count("CVE-2025-98765") >= 1
 
 
