@@ -4,7 +4,7 @@
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
 **Audited code base:** `cbbf39272c8c04d1b7657193d0e52015b8db86e8`  
-**CI:** [Run 52614821037](https://github.com/pohib/us3fult00l/actions/runs/52412582579) passed: 2,0xx tests, Ruff, PostgreSQL schema/migrations, Windows Installer, Fuzz Smoke and container build. GUI build/publish jobs and scheduled fuzz campaign were intentionally skipped.
+**CI:** [Run 52614821037](https://github.com/pohib/us3fult00l/actions/runs/52614821037) passed: 2,039 tests, Ruff, PostgreSQL schema/migrations, Windows Installer, Fuzz Smoke and container build. GUI build/publish jobs and scheduled fuzz campaign were intentionally skipped.
 
 The roadmap remains authoritative for milestone scope, acceptance criteria and delivery order. This document reports implementation evidence and must not redefine milestone gates.
 
