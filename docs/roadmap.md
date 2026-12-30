@@ -1,6 +1,6 @@
 # Automated Penetration Testing Toolkit (APTT) — Product Definition
 
-> **Current implementation status:** see [current-state audit](current-state-audit.md), audited against `main` at `463074892ebb021a57b72935b19a25b79d10d3b6` on 2026-12-30. The latest CI qualification is [run 52412582579](https://github.com/pohib/us3fult00l/actions/runs/52412582579): 2,032 tests passed; all required non-GUI jobs passed. This roadmap defines the target and acceptance criteria; historical implementation notes below do not override the current audit.
+> **Current implementation status:** see [current-state audit](current-state-audit.md), audited against `main` at `cbbf39272c8c04d1b7657193d0e52015b8db86e8` on 2026-12-30. The latest CI qualification is [run 52614821037](https://github.com/pohib/us3fult00l/actions/runs/52614821037): Quality, PostgreSQL Schema, Windows Installer, Fuzz Smoke and container-build jobs passed; GUI and scheduled fuzz jobs were skipped by design. This roadmap defines the target and acceptance criteria; historical implementation notes below do not override the current audit.
 
 APTT is planned as a standalone, integrated platform for authorized penetration testing and security assessment. It is not limited to vulnerability lookup: it coordinates the assessment lifecycle from engagement setup and reconnaissance through vulnerability research, PoC engineering, initial access, internal assessment, privilege-escalation research, persistence assessment, post-exploitation research, lateral-movement research, cleanup, and reporting.
 

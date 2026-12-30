@@ -3,8 +3,8 @@
 **Audit date:** 2026-12-30  
 **Repository:** `pohib/us3fult00l`  
 **Branch:** `main`  
-**Audited code base:** `463074892ebb021a57b72935b19a25b79d10d3b6`  
-**CI:** [Run 52412582579](https://github.com/pohib/us3fult00l/actions/runs/52412582579) passed: 2,032 tests, Ruff, PostgreSQL schema/migrations, Windows Installer, Fuzz Smoke and container build. GUI build/publish jobs and scheduled fuzz campaign were intentionally skipped.
+**Audited code base:** `cbbf39272c8c04d1b7657193d0e52015b8db86e8`  
+**CI:** [Run 52614821037](https://github.com/pohib/us3fult00l/actions/runs/52412582579) passed: 2,0xx tests, Ruff, PostgreSQL schema/migrations, Windows Installer, Fuzz Smoke and container build. GUI build/publish jobs and scheduled fuzz campaign were intentionally skipped.
 
 The roadmap remains authoritative for milestone scope, acceptance criteria and delivery order. This document reports implementation evidence and must not redefine milestone gates.
 
@@ -293,3 +293,15 @@ The source base for this audit is `463074892ebb021a57b72935b19a25b79d10d3b6`. CI
 The only functional change after the preceding 56% readiness reassessment was PoC-output hardening: incomplete PEM private-key blocks are redacted through end-of-output before Task output/artifact persistence. This improves secret-handling robustness but does not satisfy a new lifecycle acceptance slice and therefore does not change the weighted readiness score. The score remains 55.96%, displayed as **56%**; the stage breakdown is maintained in [README](../README.md#project-readiness) and [roadmap](roadmap.md).
 
 Documentation synchronization updates the source inventory, architecture, CLI installation boundary, PoC Engine, Worker operations, GUI deferral, Knowledge Base interface boundary and lifecycle traceability. The chronological implementation log remains historical; its top-level pointer directs readers to this audit for current state.
+
+
+## 2026-12-30 — Cross-platform PoC process supervision and operator cancellation
+
+The current source base is `cbbf39272c8c04d1b7657193d0e52015b8db86e8`. CI run [52614821037](https://github.com/pohib/us3fult00l/actions/runs/52614821037) completed successfully. Quality, PostgreSQL schema, Windows Installer, Fuzz Smoke and container-build jobs all passed; GUI build/publish and the scheduled fuzz campaign were skipped by design.
+
+The post-baseline Worker/PoC changes close two operational gaps:
+
+- **Cross-platform process-tree cleanup:** POSIX PoC execution starts a new session and terminates the process group on timeout/cancellation. Windows execution creates a new process group and uses `taskkill.exe /PID <pid> /T /F` to terminate descendants, with direct-parent termination as a fallback. Windows runtime command parsing preserves executable paths with backslashes and spaces. CI includes synchronous and asynchronous process-tree smoke coverage.
+- **Operator cancellation across the queued lifecycle:** cancellation is observed while a Worker task is executing, the execution coroutine is cancelled, and the subprocess tree is stopped before the Worker confirms the Task cancellation. PoC Attempts are finalized consistently with the Task state. Lease-loss and Worker-shutdown paths retain available bounded partial output and avoid leaving an Attempt in `running`.
+
+The Worker operations guide documents the cancellation state transitions and process-tree behavior. These changes strengthen reliability and lifecycle correctness, but they do not complete a new weighted product acceptance stage: general distributed Worker recovery/capacity management, dependency-aware scheduling, sandbox isolation, and post-access lifecycle execution remain open. The weighted readiness score therefore remains **55.96% (56%)**; no readiness credit is assigned solely for additional tests or platform hardening.
