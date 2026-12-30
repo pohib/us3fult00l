@@ -69,12 +69,15 @@ def assess_cve_applicability(
 
     matching = []
     platform_missing = False
+    malformed_product_records = 0
     for item in products:
         if not isinstance(item, dict):
+            malformed_product_records += 1
             continue
         item_vendor = item.get("vendor")
         item_product = item.get("product")
         if not isinstance(item_vendor, str) or not isinstance(item_product, str):
+            malformed_product_records += 1
             continue
         if (
             item_vendor.strip().casefold() != vendor
@@ -97,6 +100,13 @@ def assess_cve_applicability(
             "reason": "observed_platform_missing",
             "observed_component": observed,
         }
+    if not matching and malformed_product_records:
+        return {
+            "status": "unknown",
+            "reason": "advisory_product_identity_is_incomplete",
+            "malformed_product_records": malformed_product_records,
+            "observed_component": observed,
+        }
     if not matching:
         return {
             "status": "not_affected",
@@ -105,16 +115,22 @@ def assess_cve_applicability(
         }
 
     range_results = []
+    uncomparable_ranges = 0
     for item in matching:
         ranges = item.get("versions")
-        if not isinstance(ranges, list):
+        if not isinstance(ranges, list) or not ranges:
+            uncomparable_ranges += 1
             continue
         for version_range in ranges:
             if not isinstance(version_range, dict):
+                uncomparable_ranges += 1
                 continue
             introduced_raw = version_range.get("introduced")
             fixed_raw = version_range.get("fixed")
             last_raw = version_range.get("last_affected")
+            if fixed_raw is not None and last_raw is not None:
+                uncomparable_ranges += 1
+                continue
             introduced = (
                 _numeric_version(introduced_raw)
                 if introduced_raw is not None
@@ -127,6 +143,7 @@ def assess_cve_applicability(
                 or (fixed_raw is not None and fixed is None)
                 or (last_raw is not None and last is None)
             ):
+                uncomparable_ranges += 1
                 continue
             lower_ok = _compare_versions(version, introduced) >= 0
             if fixed is not None:
@@ -144,10 +161,19 @@ def assess_cve_applicability(
                 }
             )
 
-    if not range_results:
+    if not range_results or (
+        uncomparable_ranges
+        and not any(item["status"] == "affected" for item in range_results)
+    ):
         return {
             "status": "unknown",
-            "reason": "matching_product_has_no_comparable_version_range",
+            "reason": (
+                "matching_product_has_no_comparable_version_range"
+                if not range_results
+                else "advisory_contains_uncomparable_version_ranges"
+            ),
+            "uncomparable_ranges": uncomparable_ranges,
+            "matching_ranges": range_results,
             "observed_component": observed,
         }
     status = (

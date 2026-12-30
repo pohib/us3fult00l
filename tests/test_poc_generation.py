@@ -752,3 +752,92 @@ def test_cve_applicability_supports_open_ended_affected_ranges():
         },
     )
     assert result["status"] == "affected"
+
+
+def test_cve_applicability_does_not_call_out_of_range_when_another_range_is_unparseable():
+    from vre.poc_generation import assess_cve_applicability
+
+    result = assess_cve_applicability(
+        candidate={
+            "affected_products": [{
+                "vendor": "Example",
+                "product": "Server",
+                "versions": [
+                    {"introduced": "1.0", "fixed": "2.0"},
+                    {"introduced": "2.0-ubuntu1", "fixed": "3.0"},
+                ],
+            }]
+        },
+        observed_component={
+            "vendor": "Example",
+            "product": "Server",
+            "version": "4.0",
+        },
+    )
+    assert result["status"] == "unknown"
+    assert result["reason"] == "advisory_contains_uncomparable_version_ranges"
+    assert result["uncomparable_ranges"] == 1
+
+
+def test_cve_applicability_accepts_positive_match_despite_another_unparseable_range():
+    from vre.poc_generation import assess_cve_applicability
+
+    result = assess_cve_applicability(
+        candidate={
+            "affected_products": [{
+                "vendor": "Example",
+                "product": "Server",
+                "versions": [
+                    {"introduced": "1.0", "fixed": "3.0"},
+                    {"introduced": "2.0-ubuntu1", "fixed": "4.0"},
+                ],
+            }]
+        },
+        observed_component={
+            "vendor": "Example",
+            "product": "Server",
+            "version": "2.5",
+        },
+    )
+    assert result["status"] == "affected"
+
+
+def test_cve_applicability_treats_malformed_product_identity_as_unknown():
+    from vre.poc_generation import assess_cve_applicability
+
+    result = assess_cve_applicability(
+        candidate={"affected_products": [{"vendor": "Example"}]},
+        observed_component={
+            "vendor": "Example",
+            "product": "Server",
+            "version": "1.0",
+        },
+    )
+    assert result["status"] == "unknown"
+    assert result["reason"] == "advisory_product_identity_is_incomplete"
+
+
+def test_cve_applicability_rejects_conflicting_fixed_and_last_affected_bounds():
+    from vre.poc_generation import assess_cve_applicability
+
+    result = assess_cve_applicability(
+        candidate={
+            "affected_products": [{
+                "vendor": "Example",
+                "product": "Server",
+                "versions": [{
+                    "introduced": "1.0",
+                    "fixed": "3.0",
+                    "last_affected": "2.9",
+                }],
+            }]
+        },
+        observed_component={
+            "vendor": "Example",
+            "product": "Server",
+            "version": "4.0",
+        },
+    )
+    assert result["status"] == "unknown"
+    assert result["uncomparable_ranges"] == 1
+
