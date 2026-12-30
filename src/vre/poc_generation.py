@@ -15,7 +15,7 @@ GENERATOR_VERSION = "1.2.0"
 
 
 def _numeric_version(value: object) -> tuple[int, ...] | None:
-    """Parse conservative dotted numeric versions; never guess at vendor syntax."""
+    """Parse conservative dotted numeric versions; never guess vendor syntax."""
     if not isinstance(value, str):
         return None
     normalized = value.strip()
@@ -33,32 +33,56 @@ def _compare_versions(left: tuple[int, ...], right: tuple[int, ...]) -> int:
     return (padded_left > padded_right) - (padded_left < padded_right)
 
 
-def assess_cve_applicability(*, candidate: dict[str, object], observed_component: dict[str, object]) -> dict[str, object]:
+def assess_cve_applicability(
+    *,
+    candidate: dict[str, object],
+    observed_component: dict[str, object],
+) -> dict[str, object]:
     """Conservatively compare a product/version with structured advisory ranges."""
     required = ("vendor", "product", "version")
     observed = {key: observed_component.get(key) for key in required}
-    missing = [key for key, value in observed.items() if not isinstance(value, str) or not value.strip()]
+    missing = [
+        key
+        for key, value in observed.items()
+        if not isinstance(value, str) or not value.strip()
+    ]
     if missing:
-        return {"status": "unknown", "reason": "observed_component_incomplete", "missing_fields": missing}
+        return {
+            "status": "unknown",
+            "reason": "observed_component_incomplete",
+            "missing_fields": missing,
+        }
     products = candidate.get("affected_products")
     if not isinstance(products, list) or not products:
-        return {"status": "unknown", "reason": "advisory_has_no_structured_affected_ranges"}
+        return {
+            "status": "unknown",
+            "reason": "advisory_has_no_structured_affected_ranges",
+        }
     vendor = str(observed["vendor"]).strip().casefold()
     product = str(observed["product"]).strip().casefold()
     version = _numeric_version(observed["version"])
     if version is None:
-        return {"status": "unknown", "reason": "unsupported_observed_version_syntax"}
+        return {
+            "status": "unknown",
+            "reason": "unsupported_observed_version_syntax",
+        }
+
     matching = []
     platform_missing = False
     for item in products:
         if not isinstance(item, dict):
             continue
-        item_vendor, item_product = item.get("vendor"), item.get("product")
+        item_vendor = item.get("vendor")
+        item_product = item.get("product")
         if not isinstance(item_vendor, str) or not isinstance(item_product, str):
             continue
-        if item_vendor.strip().casefold() != vendor or item_product.strip().casefold() != product:
+        if (
+            item_vendor.strip().casefold() != vendor
+            or item_product.strip().casefold() != product
+        ):
             continue
-        platform, observed_platform = item.get("platform"), observed_component.get("platform")
+        platform = item.get("platform")
+        observed_platform = observed_component.get("platform")
         if isinstance(platform, str) and platform.strip():
             if not isinstance(observed_platform, str) or not observed_platform.strip():
                 platform_missing = True
@@ -66,10 +90,20 @@ def assess_cve_applicability(*, candidate: dict[str, object], observed_component
             if platform.strip().casefold() != observed_platform.strip().casefold():
                 continue
         matching.append(item)
+
     if not matching and platform_missing:
-        return {"status": "unknown", "reason": "observed_platform_missing", "observed_component": observed}
+        return {
+            "status": "unknown",
+            "reason": "observed_platform_missing",
+            "observed_component": observed,
+        }
     if not matching:
-        return {"status": "not_affected", "reason": "vendor_product_or_platform_not_in_advisory", "observed_component": observed}
+        return {
+            "status": "not_affected",
+            "reason": "vendor_product_or_platform_not_in_advisory",
+            "observed_component": observed,
+        }
+
     range_results = []
     for item in matching:
         ranges = item.get("versions")
@@ -78,19 +112,59 @@ def assess_cve_applicability(*, candidate: dict[str, object], observed_component
         for version_range in ranges:
             if not isinstance(version_range, dict):
                 continue
-            introduced_raw, fixed_raw, last_raw = version_range.get("introduced"), version_range.get("fixed"), version_range.get("last_affected")
-            introduced = _numeric_version(introduced_raw) if introduced_raw is not None else (0,)
+            introduced_raw = version_range.get("introduced")
+            fixed_raw = version_range.get("fixed")
+            last_raw = version_range.get("last_affected")
+            introduced = (
+                _numeric_version(introduced_raw)
+                if introduced_raw is not None
+                else (0,)
+            )
             fixed = _numeric_version(fixed_raw) if fixed_raw is not None else None
             last = _numeric_version(last_raw) if last_raw is not None else None
-            if introduced is None or (fixed_raw is not None and fixed is None) or (last_raw is not None and last is None):
+            if (
+                introduced is None
+                or (fixed_raw is not None and fixed is None)
+                or (last_raw is not None and last is None)
+            ):
                 continue
             lower_ok = _compare_versions(version, introduced) >= 0
-            upper_ok = _compare_versions(version, fixed) < 0 if fixed is not None else _compare_versions(version, last) <= 0 if last is not None else True
-            range_results.append({"status": "affected" if lower_ok and upper_ok else "outside_range", "introduced": introduced_raw or "0", "fixed": fixed_raw, "last_affected": last_raw})
+            if fixed is not None:
+                upper_ok = _compare_versions(version, fixed) < 0
+            elif last is not None:
+                upper_ok = _compare_versions(version, last) <= 0
+            else:
+                upper_ok = True
+            range_results.append(
+                {
+                    "status": "affected" if lower_ok and upper_ok else "outside_range",
+                    "introduced": introduced_raw or "0",
+                    "fixed": fixed_raw,
+                    "last_affected": last_raw,
+                }
+            )
+
     if not range_results:
-        return {"status": "unknown", "reason": "matching_product_has_no_comparable_version_range", "observed_component": observed}
-    status = "affected" if any(item["status"] == "affected" for item in range_results) else "not_affected"
-    return {"status": status, "reason": "version_within_advisory_range" if status == "affected" else "version_outside_all_advisory_ranges", "observed_component": observed, "matching_ranges": range_results}
+        return {
+            "status": "unknown",
+            "reason": "matching_product_has_no_comparable_version_range",
+            "observed_component": observed,
+        }
+    status = (
+        "affected"
+        if any(item["status"] == "affected" for item in range_results)
+        else "not_affected"
+    )
+    return {
+        "status": status,
+        "reason": (
+            "version_within_advisory_range"
+            if status == "affected"
+            else "version_outside_all_advisory_ranges"
+        ),
+        "observed_component": observed,
+        "matching_ranges": range_results,
+    }
 
 
 def build_diagnostic_poc_source(

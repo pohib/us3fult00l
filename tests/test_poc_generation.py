@@ -592,38 +592,119 @@ def test_authorization_harness_rejects_duplicate_principal_labels(tmp_path):
 def test_cve_applicability_respects_inclusive_introduced_and_exclusive_fixed_bounds():
     from vre.poc_generation import assess_cve_applicability
 
-    candidate = {"affected_products": [{"vendor": "Example", "product": "Server", "versions": [{"introduced": "2.1", "fixed": "2.4"}]}]}
+    candidate = {
+        "affected_products": [{
+            "vendor": "Example",
+            "product": "Server",
+            "versions": [{"introduced": "2.1", "fixed": "2.4"}],
+        }]
+    }
     observed = {"vendor": "Example", "product": "Server", "version": "2.3.9"}
-    assert assess_cve_applicability(candidate=candidate, observed_component=observed)["status"] == "affected"
-    assert assess_cve_applicability(candidate=candidate, observed_component={**observed, "version": "2.4"})["status"] == "not_affected"
-    assert assess_cve_applicability(candidate=candidate, observed_component={**observed, "version": "2.0.9"})["status"] == "not_affected"
+    assert assess_cve_applicability(
+        candidate=candidate,
+        observed_component=observed,
+    )["status"] == "affected"
+    assert assess_cve_applicability(
+        candidate=candidate,
+        observed_component={**observed, "version": "2.4"},
+    )["status"] == "not_affected"
+    assert assess_cve_applicability(
+        candidate=candidate,
+        observed_component={**observed, "version": "2.0.9"},
+    )["status"] == "not_affected"
 
 
 def test_cve_applicability_returns_unknown_for_incomplete_or_vendor_specific_versions():
     from vre.poc_generation import assess_cve_applicability
 
-    candidate = {"affected_products": [{"vendor": "Example", "product": "Server", "versions": [{"introduced": "1.0", "fixed": "2.0"}]}]}
-    assert assess_cve_applicability(candidate=candidate, observed_component={"vendor": "Example", "product": "Server"})["status"] == "unknown"
-    assert assess_cve_applicability(candidate=candidate, observed_component={"vendor": "Example", "product": "Server", "version": "2.0-ubuntu1"})["status"] == "unknown"
-    assert assess_cve_applicability(candidate={"affected_products": [{"vendor": "Example", "product": "Server"}]}, observed_component={"vendor": "Example", "product": "Server", "version": "1.5"})["status"] == "unknown"
+    candidate = {
+        "affected_products": [{
+            "vendor": "Example",
+            "product": "Server",
+            "versions": [{"introduced": "1.0", "fixed": "2.0"}],
+        }]
+    }
+    incomplete = assess_cve_applicability(
+        candidate=candidate,
+        observed_component={"vendor": "Example", "product": "Server"},
+    )
+    unsupported = assess_cve_applicability(
+        candidate=candidate,
+        observed_component={
+            "vendor": "Example",
+            "product": "Server",
+            "version": "2.0-ubuntu1",
+        },
+    )
+    no_ranges = assess_cve_applicability(
+        candidate={
+            "affected_products": [{"vendor": "Example", "product": "Server"}]
+        },
+        observed_component={
+            "vendor": "Example",
+            "product": "Server",
+            "version": "1.5",
+        },
+    )
+    assert incomplete["status"] == "unknown"
+    assert unsupported["status"] == "unknown"
+    assert no_ranges["status"] == "unknown"
 
 
-def test_cve_applicability_accounts_for_platform_and_template_embeds_result():
+def test_cve_applicability_accounts_for_platform_and_embeds_result_in_template():
     import ast
     import json
-    from vre.poc_generation import assess_cve_applicability, build_vulnerability_poc_template
 
-    candidate = {"affected_products": [{"vendor": "Example", "product": "Server", "platform": "linux", "versions": [{"introduced": "1.0", "last_affected": "3.0"}]}]}
-    observed = {"vendor": "Example", "product": "Server", "version": "2.0", "platform": "windows"}
-    assert assess_cve_applicability(candidate=candidate, observed_component=observed)["status"] == "not_affected"
-    generated = build_vulnerability_poc_template(cve_candidate={
-        "cve_id": "CVE-2026-12345",
-        "affected": "unknown",
-        "affected_products": [{"vendor": "Example", "product": "Server", "versions": [{"introduced": "1.0", "fixed": "2.0"}]}],
-        "observed_component": {"vendor": "Example", "product": "Server", "version": "1.5"},
-    })
+    from vre.poc_generation import (
+        assess_cve_applicability,
+        build_vulnerability_poc_template,
+    )
+
+    candidate = {
+        "affected_products": [{
+            "vendor": "Example",
+            "product": "Server",
+            "platform": "linux",
+            "versions": [{"introduced": "1.0", "last_affected": "3.0"}],
+        }]
+    }
+    observed = {
+        "vendor": "Example",
+        "product": "Server",
+        "version": "2.0",
+        "platform": "windows",
+    }
+    assert assess_cve_applicability(
+        candidate=candidate,
+        observed_component=observed,
+    )["status"] == "not_affected"
+
+    generated = build_vulnerability_poc_template(
+        cve_candidate={
+            "cve_id": "CVE-2026-12345",
+            "affected": "unknown",
+            "affected_products": [{
+                "vendor": "Example",
+                "product": "Server",
+                "versions": [{"introduced": "1.0", "fixed": "2.0"}],
+            }],
+            "observed_component": {
+                "vendor": "Example",
+                "product": "Server",
+                "version": "1.5",
+            },
+        }
+    )
     module = ast.parse(generated["source_code"])
-    assignment = next(node for node in module.body if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "PROFILE" for target in node.targets))
+    assignment = next(
+        node
+        for node in module.body
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Name) and target.id == "PROFILE"
+            for target in node.targets
+        )
+    )
     profile = json.loads(ast.literal_eval(assignment.value.args[0]))
     assert profile["cve"]["applicability_assessment"]["status"] == "affected"
     assert profile["cve"]["affected"] == "unknown"
@@ -631,20 +712,23 @@ def test_cve_applicability_accounts_for_platform_and_template_embeds_result():
     assert generated["network_requests_performed"] == 0
 
 
-def test_cve_applicability_requires_observed_platform_when_advisory_is_platform_specific():
+def test_cve_applicability_requires_platform_for_platform_specific_advisories():
     from vre.poc_generation import assess_cve_applicability
 
-    candidate = {
-        "affected_products": [{
+    result = assess_cve_applicability(
+        candidate={
+            "affected_products": [{
+                "vendor": "Example",
+                "product": "Server",
+                "platform": "linux",
+                "versions": [{"introduced": "1.0", "fixed": "3.0"}],
+            }]
+        },
+        observed_component={
             "vendor": "Example",
             "product": "Server",
-            "platform": "linux",
-            "versions": [{"introduced": "1.0", "fixed": "3.0"}],
-        }]
-    }
-    result = assess_cve_applicability(
-        candidate=candidate,
-        observed_component={"vendor": "Example", "product": "Server", "version": "2.0"},
+            "version": "2.0",
+        },
     )
     assert result["status"] == "unknown"
     assert result["reason"] == "observed_platform_missing"
@@ -654,11 +738,17 @@ def test_cve_applicability_supports_open_ended_affected_ranges():
     from vre.poc_generation import assess_cve_applicability
 
     result = assess_cve_applicability(
-        candidate={"affected_products": [{
+        candidate={
+            "affected_products": [{
+                "vendor": "Example",
+                "product": "Server",
+                "versions": [{"introduced": "2.0"}],
+            }]
+        },
+        observed_component={
             "vendor": "Example",
             "product": "Server",
-            "versions": [{"introduced": "2.0"}],
-        }]},
-        observed_component={"vendor": "Example", "product": "Server", "version": "9.1"},
+            "version": "9.1",
+        },
     )
     assert result["status"] == "affected"
