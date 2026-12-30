@@ -147,6 +147,28 @@ def test_nvd_keyword_search_returns_research_candidates() -> None:
     assert results[0].affected == "unknown"
 
 
+def test_nvd_candidate_preserves_structured_cpe_configuration_for_later_assessment() -> None:
+    configurations = [{
+        "nodes": [{
+            "operator": "OR",
+            "cpeMatch": [{
+                "criteria": "cpe:2.3:a:vendor:product:*:*:*:*:*:*:*:*",
+                "versionStartIncluding": "1.0",
+                "versionEndExcluding": "2.0",
+                "vulnerable": True,
+            }],
+        }],
+    }]
+    candidate = NVDClient._to_candidate({
+        "id": "CVE-2026-12345",
+        "descriptions": [],
+        "configurations": configurations,
+    })
+    assert candidate is not None
+    assert candidate.nvd_configurations == configurations
+    assert candidate.affected == "unknown"
+
+
 def test_nvd_exploit_tag_becomes_unvalidated_poc_reference() -> None:
     candidate = NVDClient._to_candidate(
         {

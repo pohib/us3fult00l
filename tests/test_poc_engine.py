@@ -227,6 +227,145 @@ def test_generated_exploit_contract_passes_when_usage_and_acknowledgement_are_co
     assert exploit_check.status == "passed"
 
 
+def test_poc_context_assesses_nvd_cpe_against_linked_sbom_components(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from vre.core.models import ComponentFingerprint, Finding, VulnerabilityCandidate
+    from vre.poc_engine import resolve_poc_context
+
+    engagement_id = "00000000-0000-0000-0000-000000000019"
+    finding_id = "e" * 24
+    record = SimpleNamespace(
+        finding_id=finding_id,
+        finding=Finding(
+            source="nuclei",
+            title="Component CVE candidate",
+            cve_ids=["CVE-2026-12345"],
+        ),
+        last_report_id=29,
+        occurrence_count=1,
+    )
+    target_cpe = "cpe:2.3:a:vendor:product:1.5:*:*:*:*:*:*:*"
+    report = SimpleNamespace(
+        report_id=29,
+        source_name="sbom-and-findings.json",
+        source_sha256="d" * 64,
+        origin_task_id=None,
+        origin_task_attempt=None,
+        vulnerabilities=[VulnerabilityCandidate(
+            cve_id="CVE-2026-12345",
+            nvd_configurations=[{
+                "nodes": [{
+                    "operator": "OR",
+                    "cpeMatch": [{
+                        "criteria": "cpe:2.3:a:vendor:product:*:*:*:*:*:*:*:*",
+                        "versionStartIncluding": "1.0",
+                        "versionEndExcluding": "2.0",
+                        "vulnerable": True,
+                    }],
+                }],
+            }],
+        )],
+        components=[ComponentFingerprint(
+            name="product",
+            version="1.5",
+            cpe=[target_cpe],
+            source_format="cyclonedx",
+        )],
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.get_engagement",
+        lambda _engagement_id: SimpleNamespace(status="active"),
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.get_engagement_findings",
+        lambda _engagement_id: [record],
+    )
+    monkeypatch.setattr("vre.poc_engine.get_report", lambda _report_id: report)
+    monkeypatch.setattr(
+        "vre.poc_engine.get_engagement_cwe_hypotheses",
+        lambda _engagement_id, _finding_id: [],
+    )
+
+    context = resolve_poc_context(
+        engagement_id=engagement_id,
+        finding_id=finding_id,
+    )
+    candidate = context["cve"]["candidates"][0]
+    assessment = candidate["component_applicability"][0]
+    assert assessment["status"] == "affected"
+    assert assessment["component"]["name"] == "product"
+    assert assessment["matched_vulnerable_criteria"][0]["target_cpe"] == target_cpe
+
+
+def test_poc_context_keeps_nvd_cpe_applicability_unknown_without_positive_match(
+    monkeypatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from vre.core.models import ComponentFingerprint, Finding, VulnerabilityCandidate
+    from vre.poc_engine import resolve_poc_context
+
+    engagement_id = "00000000-0000-0000-0000-000000000020"
+    finding_id = "f" * 24
+    record = SimpleNamespace(
+        finding_id=finding_id,
+        finding=Finding(
+            source="nuclei",
+            title="No positive CPE match",
+            cve_ids=["CVE-2026-54321"],
+        ),
+        last_report_id=30,
+        occurrence_count=1,
+    )
+    report = SimpleNamespace(
+        report_id=30,
+        source_name="sbom.json",
+        source_sha256="e" * 64,
+        origin_task_id=None,
+        origin_task_attempt=None,
+        vulnerabilities=[VulnerabilityCandidate(
+            cve_id="CVE-2026-54321",
+            nvd_configurations=[{
+                "nodes": [{
+                    "operator": "OR",
+                    "cpeMatch": [{
+                        "criteria": "cpe:2.3:a:vendor:other:*:*:*:*:*:*:*:*",
+                        "vulnerable": True,
+                    }],
+                }],
+            }],
+        )],
+        components=[ComponentFingerprint(
+            name="product",
+            version="1.5",
+            cpe=["cpe:2.3:a:vendor:product:1.5:*:*:*:*:*:*:*"],
+            source_format="cyclonedx",
+        )],
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.get_engagement",
+        lambda _engagement_id: SimpleNamespace(status="active"),
+    )
+    monkeypatch.setattr(
+        "vre.poc_engine.get_engagement_findings",
+        lambda _engagement_id: [record],
+    )
+    monkeypatch.setattr("vre.poc_engine.get_report", lambda _report_id: report)
+    monkeypatch.setattr(
+        "vre.poc_engine.get_engagement_cwe_hypotheses",
+        lambda _engagement_id, _finding_id: [],
+    )
+
+    context = resolve_poc_context(
+        engagement_id=engagement_id,
+        finding_id=finding_id,
+    )
+    assessment = context["cve"]["candidates"][0]["component_applicability"][0]
+    assert assessment["status"] == "unknown"
+    assert assessment["reason"] == "no_positive_vulnerable_cpe_match"
+
+
 def test_poc_context_keeps_cve_and_cwe_sources_independent(monkeypatch) -> None:
     from types import SimpleNamespace
 

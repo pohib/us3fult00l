@@ -159,6 +159,7 @@ class VulnerabilityCandidate(BaseModel):
     exploitation_status: Literal["known_exploited", "not_listed", "unknown"] = "unknown"
     confidence: Literal["high", "medium", "low", "unverified"] = "unverified"
     evidence: list[SourceEvidence] = Field(default_factory=list)
+    nvd_configurations: list[dict[str, object]] = Field(default_factory=list)
 
 
 class ComponentAffectedPackage(BaseModel):

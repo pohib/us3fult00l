@@ -61,6 +61,12 @@ Inspection is limited to public GitHub blob/raw file URLs and supported source e
 
 The TUI can search CVE/CWE/title terms, display repository/license metadata, preview an exact source file and import only after explicit review checkboxes. This first adapter does not retrieve release archives, support GitLab/Exploit-DB/other forges, or run imported source.
 
+### NVD CPE applicability carried into PoC context
+
+NVD CVE candidates preserve their original structured `configurations` tree as `nvd_configurations`; the advisory's top-level `affected` state remains unchanged and is not inferred from a search result. When a Finding is resolved against its engagement-linked ResearchReport, PoC context compares each SBOM component's declared CPEs with the NVD vulnerable CPE criteria using the existing CPE 2.3 matcher. This is criterion-level evidence, not a flattened interpretation of the NVD configuration boolean tree: a positive vulnerable-criterion match is reported as `affected`; absence of a positive match remains `unknown`, never an inferred `not_affected`. Non-vulnerable environment criteria are not misreported as vulnerable components.
+
+Each component assessment carries its SBOM identity, target CPE, matching vulnerable criteria, indeterminate criteria and reason into the generated CVE reproduction plan and immutable PoC revision provenance. The source report remains engagement-scoped; candidates and SBOM components from another report or Engagement are not joined. The NVD configuration payload is retained in the ResearchReport candidate for auditability but is not copied wholesale into the generated source. No network request or PoC execution occurs during context resolution or generation.
+
 ### Structured CVE applicability assessment
 
 CVE-backed generated templates include a deterministic applicability assessment when the candidate supplies both an observed component and structured `affected_products` data. The observed component contract is `vendor`, `product`, and `version`, with optional `platform`. Each advisory product record uses `vendor`, `product`, optional `platform`, and a `versions` array. A version range supports inclusive `introduced`, exclusive `fixed`, or inclusive `last_affected`; a range must not supply both upper-bound fields.

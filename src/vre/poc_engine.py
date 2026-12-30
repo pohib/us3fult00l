@@ -429,10 +429,53 @@ def resolve_poc_context(
         for item in (getattr(report, "vulnerabilities", []) if report is not None else [])
         if item.cve_id in cve_values
     }
-    cve_candidates = [
-        report_candidates[item].model_dump(mode="json")
-        for item in sorted(report_candidates)
-    ]
+    from vre.correlation.cpe import collect_cpe_match_results
+
+    report_components = getattr(report, "components", []) if report is not None else []
+    cve_candidates = []
+    for candidate_id in sorted(report_candidates):
+        candidate = report_candidates[candidate_id].model_dump(mode="json")
+        configurations = candidate.get("nvd_configurations", [])
+        component_assessments = []
+        if isinstance(configurations, list) and configurations:
+            for component in report_components:
+                component_cpes = getattr(component, "cpe", [])
+                if not isinstance(component_cpes, list) or not component_cpes:
+                    continue
+                vulnerable_matches = []
+                indeterminate_matches = []
+                for target_cpe in component_cpes:
+                    if not isinstance(target_cpe, str):
+                        continue
+                    for criteria, vulnerable, result in collect_cpe_match_results(
+                        configurations, target_cpe
+                    ):
+                        if not vulnerable:
+                            continue
+                        match = {"criteria": criteria, "target_cpe": target_cpe}
+                        if result is True:
+                            vulnerable_matches.append(match)
+                        elif result is None:
+                            indeterminate_matches.append(match)
+                component_assessments.append({
+                    "component": {
+                        "name": getattr(component, "name", ""),
+                        "version": getattr(component, "version", None),
+                        "purl": getattr(component, "purl", None),
+                        "bom_ref": getattr(component, "bom_ref", None),
+                        "source_format": getattr(component, "source_format", None),
+                    },
+                    "status": "affected" if vulnerable_matches else "unknown",
+                    "reason": (
+                        "nvd_vulnerable_cpe_criterion_matched"
+                        if vulnerable_matches
+                        else "no_positive_vulnerable_cpe_match"
+                    ),
+                    "matched_vulnerable_criteria": vulnerable_matches,
+                    "indeterminate_vulnerable_criteria": indeterminate_matches,
+                })
+        candidate["component_applicability"] = component_assessments
+        cve_candidates.append(candidate)
     unresolved_cves = sorted(set(cve_values) - set(report_candidates))
     known_hypothesis_ids = {item.cwe_id for item in active_hypotheses}
     unresolved_cwes = sorted(

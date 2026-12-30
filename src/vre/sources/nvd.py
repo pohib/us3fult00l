@@ -205,6 +205,10 @@ class NVDClient:
             confidence="unverified",
             public_poc=bool(poc_references),
             poc_references=poc_references,
+            nvd_configurations=[
+                item for item in cve.get("configurations", [])
+                if isinstance(item, dict)
+            ] if isinstance(cve.get("configurations", []), list) else [],
             evidence=[
                 SourceEvidence(
                     source="NVD",
