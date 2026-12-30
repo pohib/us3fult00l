@@ -629,3 +629,36 @@ def test_cve_applicability_accounts_for_platform_and_template_embeds_result():
     assert profile["cve"]["affected"] == "unknown"
     assert generated["execution_performed"] is False
     assert generated["network_requests_performed"] == 0
+
+
+def test_cve_applicability_requires_observed_platform_when_advisory_is_platform_specific():
+    from vre.poc_generation import assess_cve_applicability
+
+    candidate = {
+        "affected_products": [{
+            "vendor": "Example",
+            "product": "Server",
+            "platform": "linux",
+            "versions": [{"introduced": "1.0", "fixed": "3.0"}],
+        }]
+    }
+    result = assess_cve_applicability(
+        candidate=candidate,
+        observed_component={"vendor": "Example", "product": "Server", "version": "2.0"},
+    )
+    assert result["status"] == "unknown"
+    assert result["reason"] == "observed_platform_missing"
+
+
+def test_cve_applicability_supports_open_ended_affected_ranges():
+    from vre.poc_generation import assess_cve_applicability
+
+    result = assess_cve_applicability(
+        candidate={"affected_products": [{
+            "vendor": "Example",
+            "product": "Server",
+            "versions": [{"introduced": "2.0"}],
+        }]},
+        observed_component={"vendor": "Example", "product": "Server", "version": "9.1"},
+    )
+    assert result["status"] == "affected"

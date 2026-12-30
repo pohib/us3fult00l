@@ -49,6 +49,7 @@ def assess_cve_applicability(*, candidate: dict[str, object], observed_component
     if version is None:
         return {"status": "unknown", "reason": "unsupported_observed_version_syntax"}
     matching = []
+    platform_missing = False
     for item in products:
         if not isinstance(item, dict):
             continue
@@ -58,9 +59,15 @@ def assess_cve_applicability(*, candidate: dict[str, object], observed_component
         if item_vendor.strip().casefold() != vendor or item_product.strip().casefold() != product:
             continue
         platform, observed_platform = item.get("platform"), observed_component.get("platform")
-        if isinstance(platform, str) and platform.strip() and isinstance(observed_platform, str) and observed_platform.strip() and platform.strip().casefold() != observed_platform.strip().casefold():
-            continue
+        if isinstance(platform, str) and platform.strip():
+            if not isinstance(observed_platform, str) or not observed_platform.strip():
+                platform_missing = True
+                continue
+            if platform.strip().casefold() != observed_platform.strip().casefold():
+                continue
         matching.append(item)
+    if not matching and platform_missing:
+        return {"status": "unknown", "reason": "observed_platform_missing", "observed_component": observed}
     if not matching:
         return {"status": "not_affected", "reason": "vendor_product_or_platform_not_in_advisory", "observed_component": observed}
     range_results = []
@@ -78,7 +85,7 @@ def assess_cve_applicability(*, candidate: dict[str, object], observed_component
             if introduced is None or (fixed_raw is not None and fixed is None) or (last_raw is not None and last is None):
                 continue
             lower_ok = _compare_versions(version, introduced) >= 0
-            upper_ok = _compare_versions(version, fixed) < 0 if fixed is not None else _compare_versions(version, last) <= 0 if last is not None else False
+            upper_ok = _compare_versions(version, fixed) < 0 if fixed is not None else _compare_versions(version, last) <= 0 if last is not None else True
             range_results.append({"status": "affected" if lower_ok and upper_ok else "outside_range", "introduced": introduced_raw or "0", "fixed": fixed_raw, "last_affected": last_raw})
     if not range_results:
         return {"status": "unknown", "reason": "matching_product_has_no_comparable_version_range", "observed_component": observed}
