@@ -514,8 +514,10 @@ def test_cve_template_preserves_advisory_evidence_and_exploitation_metadata():
     assert plan["confidence"] == "high"
     assert plan["references"] == ["https://example.test/source"]
     assert plan["component_applicability"][0]["status"] == "affected"
-    embedded_component = generated["validation_contract"]["weakness_context"]["cve"]
+    embedded_component = (
+        generated["validation_contract"]["weakness_context"]["cve"]
         ["component_applicability"][0]
+    )
     assert embedded_component["component"]["name"] == "Example Server"
     assert generated["source_code"].count("CVE-2025-98765") >= 1
 
