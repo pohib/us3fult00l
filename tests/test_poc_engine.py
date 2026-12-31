@@ -832,7 +832,7 @@ def test_generate_vulnerability_templates_creates_one_editable_revision_per_iden
         if item["cve_ids"] == ["CVE-2025-12345"]
     )
     assert (
-        cve_revision["source_reference"]["parameters"]["cve"]
+        cve_revision["source_reference"]["validation_contract"]["weakness_context"]["cve"]
         ["component_applicability"][0]["component"]["name"]
         == "Example Server"
     )
