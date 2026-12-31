@@ -368,6 +368,8 @@ def test_poc_context_keeps_nvd_cpe_applicability_unknown_without_positive_match(
     )
     assessment = context["cve"]["candidates"][0]["component_applicability"][0]
     assert assessment["status"] == "unknown"
+    assert assessment["assessment_scope"] == "component_vulnerable_cpe_criterion_only"
+    assert assessment["host_applicability"] == "unknown"
     assert assessment["reason"] == "no_positive_vulnerable_cpe_match"
 
 
@@ -785,7 +787,9 @@ def test_generate_vulnerability_templates_creates_one_editable_revision_per_iden
             "cve_id": "CVE-2025-12345", "description": "Example vulnerability",
             "severity": "high", "poc_references": [{"url": "https://example.test/poc"}],
             "component_applicability": [{
-                "status": "affected",
+                "status": "candidate_match",
+                "assessment_scope": "component_vulnerable_cpe_criterion_only",
+                "host_applicability": "unknown",
                 "component": {"name": "Example Server", "version": "1.5"},
                 "reason": "nvd_vulnerable_cpe_criterion_matched",
                 "matched_vulnerable_criteria": [],

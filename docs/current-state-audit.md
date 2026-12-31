@@ -35,9 +35,12 @@ The roadmap remains authoritative for milestone scope, acceptance criteria and d
 
 ## CVE Intelligence — current implementation
 
+The NVD/SBOM integration deliberately distinguishes a component criterion match from host applicability. A positive vulnerable CPE criterion is retained as `candidate_match`; `host_applicability` remains `unknown` because current normalized SBOM component records do not establish host ownership. Do not interpret aggregate SBOM contents as a single host inventory.
+
 The following is present in source and regression tests; it must be extended rather than reimplemented:
 
 - NVD exact CVE lookup, CPE configuration-tree evaluation, bounded product/version keyword lookup and CVSS metadata preservation.
+- Finding-linked SBOM/CPE evidence is explicitly component-level: a matching vulnerable CPE criterion is `candidate_match`, not a host-level `affected` verdict. Host applicability remains `unknown` until a trustworthy component-to-host relationship and complete host inventory are available; the full NVD configuration-tree evaluator remains available but is not run against an aggregate SBOM as if all components belonged to one host.
 - CISA KEV enrichment, NVD exploit-reference metadata, GitHub repository search and Exploit-DB metadata lookup.
 - PURL normalization and package research through OSV, including supported distro-specific package identities and affected-version evaluation.
 - Red Hat CSAF VEX client/parser and conservative RPM package/product-stream applicability evaluation.
