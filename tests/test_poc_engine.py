@@ -293,7 +293,12 @@ def test_poc_context_assesses_nvd_cpe_against_linked_sbom_components(monkeypatch
     )
     candidate = context["cve"]["candidates"][0]
     assessment = candidate["component_applicability"][0]
-    assert assessment["status"] == "affected"
+    assert assessment["status"] == "candidate_match"
+    assert assessment["assessment_scope"] == "component_vulnerable_cpe_criterion_only"
+    assert assessment["host_applicability"] == "unknown"
+    assert assessment["host_applicability_reason"] == (
+        "component_to_host_relationship_not_available"
+    )
     assert assessment["component"]["name"] == "product"
     assert assessment["matched_vulnerable_criteria"][0]["target_cpe"] == target_cpe
 

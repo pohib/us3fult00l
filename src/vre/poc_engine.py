@@ -465,7 +465,12 @@ def resolve_poc_context(
                         "bom_ref": getattr(component, "bom_ref", None),
                         "source_format": getattr(component, "source_format", None),
                     },
-                    "status": "affected" if vulnerable_matches else "unknown",
+                    "status": "candidate_match" if vulnerable_matches else "unknown",
+                    "assessment_scope": "component_vulnerable_cpe_criterion_only",
+                    "host_applicability": "unknown",
+                    "host_applicability_reason": (
+                        "component_to_host_relationship_not_available"
+                    ),
                     "reason": (
                         "nvd_vulnerable_cpe_criterion_matched"
                         if vulnerable_matches

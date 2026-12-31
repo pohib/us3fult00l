@@ -494,7 +494,9 @@ def test_cve_template_preserves_advisory_evidence_and_exploitation_metadata():
         "exploitation_status": "known_exploited",
         "confidence": "high",
         "component_applicability": [{
-            "status": "affected",
+            "status": "candidate_match",
+            "assessment_scope": "component_vulnerable_cpe_criterion_only",
+            "host_applicability": "unknown",
             "reason": "nvd_vulnerable_cpe_criterion_matched",
             "component": {"name": "Example Server", "version": "1.5"},
             "matched_vulnerable_criteria": [{
@@ -513,7 +515,8 @@ def test_cve_template_preserves_advisory_evidence_and_exploitation_metadata():
     assert plan["exploitation_status"] == "known_exploited"
     assert plan["confidence"] == "high"
     assert plan["references"] == ["https://example.test/source"]
-    assert plan["component_applicability"][0]["status"] == "affected"
+    assert plan["component_applicability"][0]["status"] == "candidate_match"
+    assert plan["component_applicability"][0]["host_applicability"] == "unknown"
     embedded_component = (
         generated["validation_contract"]["weakness_context"]["cve"]
         ["component_applicability"][0]
