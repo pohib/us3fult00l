@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
+from vre.core.models import ComponentFingerprint
 from vre.core.poc import (
     PoCExecutionAttemptRecord,
     PoCOrigin,
@@ -22,8 +23,7 @@ from vre.core.poc import (
 from vre.core.scope import ScopeAction
 from vre.core.tasks import TaskAction
 from vre.storage import (
-    list_asset_relationships,
-    list_assets,
+    _component_asset_identity,
     _connect,
     _json_load,
     append_evidence_record,
@@ -33,6 +33,8 @@ from vre.storage import (
     get_engagement_findings,
     get_report,
     get_task,
+    list_asset_relationships,
+    list_assets,
     transition_task_record,
 )
 
@@ -483,11 +485,20 @@ def resolve_poc_context(
                 })
         candidate["component_applicability"] = component_assessments
         cve_candidates.append(candidate)
-    if report is not None and engagement_id and cve_candidates:
+    if (
+        report is not None
+        and engagement_id
+        and any(
+            isinstance(candidate.get("nvd_configurations"), list)
+            and candidate["nvd_configurations"]
+            for candidate in cve_candidates
+        )
+    ):
         engagement_assets = list_assets(engagement_id)
         runtime_assets = {
             str(entry["asset"].asset_id): {
                 "asset_type": entry["asset"].asset_type,
+                "canonical_value": entry["asset"].canonical_value,
                 "display_name": entry["asset"].display_name,
             }
             for entry in engagement_assets
@@ -604,8 +615,6 @@ def resolve_poc_context(
         "source_code_executed": False,
     }
 
-
-
 def _runtime_container_cve_applicability(
     configurations: object,
     components: list[dict[str, object]],
@@ -638,7 +647,14 @@ def _runtime_container_cve_applicability(
         ):
             continue
         evidence = relationship.get("evidence")
-        if not isinstance(evidence, dict) or evidence.get("inference") is not False:
+        if (
+            not isinstance(evidence, dict)
+            or evidence.get("inference") is not False
+            or evidence.get("resolver") != "sbom_docker_runtime_attribution"
+        ):
+            continue
+        source_ref = relationship.get("source_ref")
+        if not isinstance(source_ref, str) or not source_ref.startswith("runtime-attribution:"):
             continue
         component_evidence = evidence.get("component")
         if not isinstance(component_evidence, dict):
@@ -659,6 +675,8 @@ def _runtime_container_cve_applicability(
             or not isinstance(component_asset, dict)
             or component_asset.get("asset_type") != "software_component"
             or component is None
+            or component_asset.get("canonical_value")
+            != _component_asset_identity(ComponentFingerprint.model_validate(component))
         ):
             continue
         entry = containers.setdefault(source_id, {
@@ -681,9 +699,11 @@ def _runtime_container_cve_applicability(
         linked = entry["components"]
         assert isinstance(linked, dict)
         target_cpes = list(dict.fromkeys(
-            cpe for component in linked.values()
+            cpe
+            for component in linked.values()
             if isinstance(component, dict)
-            for cpe in (component.get("cpe") or [])
+            and isinstance(component.get("cpe"), list)
+            for cpe in component["cpe"]
             if isinstance(cpe, str)
         ))
         result = evaluate_nvd_configurations(
@@ -698,14 +718,16 @@ def _runtime_container_cve_applicability(
             "inventory_completeness": "partial_or_unverified",
             "host_applicability": "unknown",
             "host_applicability_reason": "container_to_host_relationship_not_established",
+            "evidence_source": "verified_sbom_docker_runtime_attribution",
+            "configuration_tree_sha256": hashlib.sha256(
+                json.dumps(configurations, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            ).hexdigest(),
             "component_refs": sorted(linked),
             "component_count": len(linked),
             "cpe_count": len(target_cpes),
             "runtime_relationship_ids": sorted(set(entry["relationship_ids"])),
         })
     return assessments
-
-
 
 def _revision_from_row(row: Any) -> PoCRevisionRecord:
     data = dict(row)

@@ -282,6 +282,8 @@ def test_poc_context_assesses_nvd_cpe_against_linked_sbom_components(monkeypatch
         lambda _engagement_id: [record],
     )
     monkeypatch.setattr("vre.poc_engine.get_report", lambda _report_id: report)
+    monkeypatch.setattr("vre.poc_engine.list_assets", lambda _engagement_id: [])
+    monkeypatch.setattr("vre.poc_engine.list_asset_relationships", lambda _engagement_id: [])
     monkeypatch.setattr(
         "vre.poc_engine.get_engagement_cwe_hypotheses",
         lambda _engagement_id, _finding_id: [],
@@ -357,6 +359,8 @@ def test_poc_context_keeps_nvd_cpe_applicability_unknown_without_positive_match(
         lambda _engagement_id: [record],
     )
     monkeypatch.setattr("vre.poc_engine.get_report", lambda _report_id: report)
+    monkeypatch.setattr("vre.poc_engine.list_assets", lambda _engagement_id: [])
+    monkeypatch.setattr("vre.poc_engine.list_asset_relationships", lambda _engagement_id: [])
     monkeypatch.setattr(
         "vre.poc_engine.get_engagement_cwe_hypotheses",
         lambda _engagement_id, _finding_id: [],
@@ -912,3 +916,65 @@ def test_runtime_container_cve_applicability_requires_high_confidence_edges() ->
         configurations, components, assets, [relationship]
     ) == []
 
+
+
+def test_runtime_container_cve_applicability_preserves_satisfied_tree_and_provenance() -> None:
+    from vre.core.models import ComponentFingerprint
+    from vre.poc_engine import _runtime_container_cve_applicability
+    from vre.storage import _component_asset_identity
+
+    vulnerable = "cpe:2.3:a:vendor:product:1.5:*:*:*:*:*:*:*"
+    environment = "cpe:2.3:o:vendor:linux:6.1:*:*:*:*:*:*:*"
+    app = ComponentFingerprint(
+        bom_ref="app-ref", name="product", version="1.5",
+        purl="pkg:generic/vendor/product@1.5", cpe=[vulnerable],
+        source_format="cyclonedx",
+    )
+    os_component = ComponentFingerprint(
+        bom_ref="os-ref", name="linux", version="6.1",
+        purl="pkg:generic/vendor/linux@6.1", cpe=[environment],
+        source_format="cyclonedx",
+    )
+    assets = {
+        "container": {"asset_type": "container_instance", "display_name": "api"},
+        "app": {"asset_type": "software_component",
+                "canonical_value": _component_asset_identity(app)},
+        "os": {"asset_type": "software_component",
+               "canonical_value": _component_asset_identity(os_component)},
+    }
+
+    def edge(edge_id: str, target: str, ref: str) -> dict[str, object]:
+        return {
+            "relationship_id": edge_id,
+            "relationship_type": "runs_component",
+            "source": "runtime_attribution",
+            "source_ref": f"runtime-attribution:{edge_id}",
+            "confidence": "high",
+            "source_asset_id": "container",
+            "target_asset_id": target,
+            "evidence": {
+                "resolver": "sbom_docker_runtime_attribution",
+                "inference": False,
+                "component": {"ref": ref},
+            },
+        }
+
+    result = _runtime_container_cve_applicability(
+        [{"operator": "AND", "nodes": [{
+            "operator": "AND",
+            "cpeMatch": [
+                {"criteria": vulnerable, "vulnerable": True},
+                {"criteria": environment, "vulnerable": False},
+            ],
+        }]}],
+        [app.model_dump(mode="json"), os_component.model_dump(mode="json")],
+        assets,
+        [edge("app-edge", "app", "app-ref"), edge("os-edge", "os", "os-ref")],
+    )
+
+    assert len(result) == 1
+    assert result[0]["status"] == "candidate_match"
+    assert result[0]["configuration_result"] == "satisfied"
+    assert result[0]["component_refs"] == ["app-ref", "os-ref"]
+    assert result[0]["runtime_relationship_ids"] == ["app-edge", "os-edge"]
+    assert result[0]["host_applicability"] == "unknown"

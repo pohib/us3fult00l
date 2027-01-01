@@ -35,7 +35,7 @@ The roadmap remains authoritative for milestone scope, acceptance criteria and d
 
 ## CVE Intelligence — current implementation
 
-The NVD/SBOM integration deliberately distinguishes a component criterion match from host applicability. A positive vulnerable CPE criterion is retained as `candidate_match`; `host_applicability` remains `unknown` because current normalized SBOM component records do not establish host ownership. Do not interpret aggregate SBOM contents as a single host inventory.
+The NVD/SBOM integration deliberately distinguishes a component criterion match from host applicability. The resolver also evaluates each container's complete NVD configuration tree only through high-confidence, non-inferred runtime-attribution edges created by the verified SBOM/Docker inventory resolver. Satisfied trees remain container-scoped candidate matches; incomplete inventories preserve unknown, and components from different containers are never combined. These assessments and their relationship IDs are embedded in generated PoC profiles. A positive vulnerable CPE criterion is retained as `candidate_match`; `host_applicability` remains `unknown` because current normalized SBOM component records do not establish host ownership. Do not interpret aggregate SBOM contents as a single host inventory.
 
 The following is present in source and regression tests; it must be extended rather than reimplemented:
 

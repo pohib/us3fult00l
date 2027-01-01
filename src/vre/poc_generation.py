@@ -704,6 +704,9 @@ def build_vulnerability_poc_template(
         "affected": cve.get("affected", "unknown"),
         "applicability_assessment": cve_applicability,
         "component_applicability": list(cve.get("component_applicability") or []),
+        "runtime_container_applicability": list(
+            cve.get("runtime_container_applicability") or []
+        ),
         "severity": cve.get("severity"),
         "cvss_score": cve.get("cvss_score"),
         "cvss_vector": cve.get("cvss_vector"),
@@ -747,6 +750,9 @@ def build_vulnerability_poc_template(
             "affected": cve.get("affected", "unknown"),
             "applicability_assessment": cve_applicability,
             "component_applicability": list(cve.get("component_applicability") or []),
+            "runtime_container_applicability": list(
+                cve.get("runtime_container_applicability") or []
+            ),
             "references": cve_references,
             "public_poc_sources": cve_reference_records,
             "source_evidence": cve_evidence,

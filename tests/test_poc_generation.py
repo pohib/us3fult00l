@@ -505,6 +505,13 @@ def test_cve_template_preserves_advisory_evidence_and_exploitation_metadata():
             }],
             "indeterminate_vulnerable_criteria": [],
         }],
+        "runtime_container_applicability": [{
+            "container_asset_id": "container-a",
+            "status": "candidate_match",
+            "configuration_result": "satisfied",
+            "host_applicability": "unknown",
+            "runtime_relationship_ids": ["runtime-edge-a"],
+        }],
         "published": "2025-01-01",
         "last_modified": "2025-02-01",
         "poc_references": [{"url": "https://example.test/source"}],
@@ -517,11 +524,21 @@ def test_cve_template_preserves_advisory_evidence_and_exploitation_metadata():
     assert plan["references"] == ["https://example.test/source"]
     assert plan["component_applicability"][0]["status"] == "candidate_match"
     assert plan["component_applicability"][0]["host_applicability"] == "unknown"
+    assert plan["runtime_container_applicability"][0]["status"] == "candidate_match"
+    assert plan["runtime_container_applicability"][0]["runtime_relationship_ids"] == [
+        "runtime-edge-a"
+    ]
     embedded_component = (
         generated["validation_contract"]["weakness_context"]["cve"]
         ["component_applicability"][0]
     )
     assert embedded_component["component"]["name"] == "Example Server"
+    embedded_runtime = (
+        generated["validation_contract"]["weakness_context"]["cve"]
+        ["runtime_container_applicability"][0]
+    )
+    assert embedded_runtime["container_asset_id"] == "container-a"
+    assert embedded_runtime["host_applicability"] == "unknown"
     assert generated["source_code"].count("CVE-2025-98765") >= 1
 
 
