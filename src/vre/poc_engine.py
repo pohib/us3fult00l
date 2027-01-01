@@ -22,6 +22,8 @@ from vre.core.poc import (
 from vre.core.scope import ScopeAction
 from vre.core.tasks import TaskAction
 from vre.storage import (
+    list_asset_relationships,
+    list_assets,
     _connect,
     _json_load,
     append_evidence_record,
@@ -481,6 +483,31 @@ def resolve_poc_context(
                 })
         candidate["component_applicability"] = component_assessments
         cve_candidates.append(candidate)
+    if report is not None and engagement_id and cve_candidates:
+        engagement_assets = list_assets(engagement_id)
+        runtime_assets = {
+            str(entry["asset"].asset_id): {
+                "asset_type": entry["asset"].asset_type,
+                "display_name": entry["asset"].display_name,
+            }
+            for entry in engagement_assets
+        }
+        runtime_relationships = [
+            item.model_dump(mode="json")
+            for item in list_asset_relationships(engagement_id)
+        ]
+        component_payloads = [
+            item.model_dump(mode="json") for item in report_components
+        ]
+        for candidate in cve_candidates:
+            configurations = candidate.get("nvd_configurations", [])
+            candidate["runtime_container_applicability"] = (
+                _runtime_container_cve_applicability(
+                    configurations, component_payloads,
+                    runtime_assets, runtime_relationships,
+                )
+                if isinstance(configurations, list) and configurations else []
+            )
     unresolved_cves = sorted(set(cve_values) - set(report_candidates))
     known_hypothesis_ids = {item.cwe_id for item in active_hypotheses}
     unresolved_cwes = sorted(
@@ -576,6 +603,108 @@ def resolve_poc_context(
         "source_code_retrieved": False,
         "source_code_executed": False,
     }
+
+
+
+def _runtime_container_cve_applicability(
+    configurations: object,
+    components: list[dict[str, object]],
+    assets: dict[str, dict[str, object]],
+    relationships: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    """Evaluate complete NVD trees per container using proven runtime links only."""
+    from vre.correlation.cpe import evaluate_nvd_configurations
+
+    components_by_ref: dict[str, dict[str, object]] = {}
+    ambiguous_refs: set[str] = set()
+    for component in components:
+        for field in ("bom_ref", "spdx_id"):
+            reference = component.get(field)
+            if not isinstance(reference, str) or not reference.strip():
+                continue
+            if reference in components_by_ref:
+                ambiguous_refs.add(reference)
+            else:
+                components_by_ref[reference] = component
+    for reference in ambiguous_refs:
+        components_by_ref.pop(reference, None)
+
+    containers: dict[str, dict[str, object]] = {}
+    for relationship in relationships:
+        if (
+            relationship.get("relationship_type") != "runs_component"
+            or relationship.get("source") != "runtime_attribution"
+            or relationship.get("confidence") != "high"
+        ):
+            continue
+        evidence = relationship.get("evidence")
+        if not isinstance(evidence, dict) or evidence.get("inference") is not False:
+            continue
+        component_evidence = evidence.get("component")
+        if not isinstance(component_evidence, dict):
+            continue
+        component_ref = component_evidence.get("ref")
+        if not isinstance(component_ref, str):
+            continue
+        component = components_by_ref.get(component_ref)
+        source_id = relationship.get("source_asset_id")
+        target_id = relationship.get("target_asset_id")
+        if not isinstance(source_id, str) or not isinstance(target_id, str):
+            continue
+        container = assets.get(source_id)
+        component_asset = assets.get(target_id)
+        if (
+            not isinstance(container, dict)
+            or container.get("asset_type") != "container_instance"
+            or not isinstance(component_asset, dict)
+            or component_asset.get("asset_type") != "software_component"
+            or component is None
+        ):
+            continue
+        entry = containers.setdefault(source_id, {
+            "container_asset_id": source_id,
+            "container_name": container.get("display_name"),
+            "components": {},
+            "relationship_ids": [],
+        })
+        linked = entry["components"]
+        assert isinstance(linked, dict)
+        linked[component_ref] = component
+        ids = entry["relationship_ids"]
+        assert isinstance(ids, list)
+        relationship_id = relationship.get("relationship_id")
+        if isinstance(relationship_id, str):
+            ids.append(relationship_id)
+
+    assessments: list[dict[str, object]] = []
+    for container_id, entry in sorted(containers.items()):
+        linked = entry["components"]
+        assert isinstance(linked, dict)
+        target_cpes = list(dict.fromkeys(
+            cpe for component in linked.values()
+            if isinstance(component, dict)
+            for cpe in (component.get("cpe") or [])
+            if isinstance(cpe, str)
+        ))
+        result = evaluate_nvd_configurations(
+            configurations, target_cpes, inventory_complete=False
+        )
+        assessments.append({
+            "container_asset_id": container_id,
+            "container_name": entry.get("container_name"),
+            "status": "candidate_match" if result is True else "unknown",
+            "configuration_result": "satisfied" if result is True else "not_proven",
+            "assessment_scope": "runtime_container_inventory_nvd_configuration_tree",
+            "inventory_completeness": "partial_or_unverified",
+            "host_applicability": "unknown",
+            "host_applicability_reason": "container_to_host_relationship_not_established",
+            "component_refs": sorted(linked),
+            "component_count": len(linked),
+            "cpe_count": len(target_cpes),
+            "runtime_relationship_ids": sorted(set(entry["relationship_ids"])),
+        })
+    return assessments
+
 
 
 def _revision_from_row(row: Any) -> PoCRevisionRecord:

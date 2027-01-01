@@ -847,3 +847,68 @@ def test_generate_vulnerability_templates_creates_one_editable_revision_per_iden
     )
     assert result["cwe_context"]["ids"] == ["CWE-79", "CWE-99999"]
     assert result["execution_performed"] is False
+
+def test_runtime_container_cve_applicability_does_not_combine_containers() -> None:
+    from vre.poc_engine import _runtime_container_cve_applicability
+
+    app = "cpe:2.3:a:vendor:product_a:1.0:*:*:*:*:*:*:*"
+    platform = "cpe:2.3:o:vendor:platform_b:2.0:*:*:*:*:*:*:*"
+    configurations = [{"operator": "AND", "nodes": [{
+        "operator": "AND", "cpeMatch": [
+            {"criteria": app, "vulnerable": True},
+            {"criteria": platform, "vulnerable": False},
+        ],
+    }]}]
+    components = [
+        {"bom_ref": "app", "cpe": [app]},
+        {"bom_ref": "platform", "cpe": [platform]},
+    ]
+    assets = {
+        "container-a": {"asset_type": "container_instance", "display_name": "api-a"},
+        "container-b": {"asset_type": "container_instance", "display_name": "api-b"},
+        "component-a": {"asset_type": "software_component", "display_name": "app"},
+        "component-b": {"asset_type": "software_component", "display_name": "platform"},
+    }
+    relationships = [
+        {"relationship_id": "edge-a", "relationship_type": "runs_component",
+         "source": "runtime_attribution", "confidence": "high",
+         "source_asset_id": "container-a", "target_asset_id": "component-a",
+         "evidence": {"inference": False, "component": {"ref": "app"}}},
+        {"relationship_id": "edge-b", "relationship_type": "runs_component",
+         "source": "runtime_attribution", "confidence": "high",
+         "source_asset_id": "container-b", "target_asset_id": "component-b",
+         "evidence": {"inference": False, "component": {"ref": "platform"}}},
+    ]
+
+    result = _runtime_container_cve_applicability(
+        configurations, components, assets, relationships
+    )
+
+    assert [item["container_asset_id"] for item in result] == ["container-a", "container-b"]
+    assert all(item["status"] == "unknown" for item in result)
+    assert all(item["configuration_result"] == "not_proven" for item in result)
+
+
+def test_runtime_container_cve_applicability_requires_high_confidence_edges() -> None:
+    from vre.poc_engine import _runtime_container_cve_applicability
+
+    cpe = "cpe:2.3:a:vendor:product:1.0:*:*:*:*:*:*:*"
+    configurations = [{"operator": "OR", "nodes": [{
+        "operator": "OR", "cpeMatch": [{"criteria": cpe, "vulnerable": True}],
+    }]}]
+    components = [{"bom_ref": "app", "cpe": [cpe]}]
+    assets = {
+        "container": {"asset_type": "container_instance", "display_name": "api"},
+        "component": {"asset_type": "software_component", "display_name": "app"},
+    }
+    relationship = {
+        "relationship_id": "edge", "relationship_type": "runs_component",
+        "source": "runtime_attribution", "confidence": "medium",
+        "source_asset_id": "container", "target_asset_id": "component",
+        "evidence": {"inference": False, "component": {"ref": "app"}},
+    }
+
+    assert _runtime_container_cve_applicability(
+        configurations, components, assets, [relationship]
+    ) == []
+
