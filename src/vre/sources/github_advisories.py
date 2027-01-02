@@ -167,7 +167,8 @@ class GitHubAdvisoryClient:
                     time.sleep(min(max(delay, 0.0), 10.0))
                 except httpx.HTTPStatusError as exc:
                     raise SourceUnavailableError(
-                        f"GitHub Security Advisories request failed: HTTP {exc.response.status_code}."
+                        "GitHub Security Advisories request failed: "
+                        f"HTTP {exc.response.status_code}."
                     ) from exc
                 except ValueError as exc:
                     raise SourceUnavailableError(

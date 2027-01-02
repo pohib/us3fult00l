@@ -83,7 +83,8 @@ def _enrich_candidates(
                     )
         if len(identifiers) > advisory_limit:
             warnings.append(
-                f"GitHub Security Advisory lookup was limited to the first {advisory_limit} CVE identifiers."
+                "GitHub Security Advisory lookup was limited to the first "
+                f"{advisory_limit} CVE identifiers."
             )
     except SourceUnavailableError as exc:
         warnings.append(str(exc))
@@ -155,7 +156,11 @@ def _enrich_candidates(
             cvss = advisory.get("cvss")
             if isinstance(cvss, dict):
                 score = cvss.get("score")
-                if isinstance(score, (int, float)) and not isinstance(score, bool) and 0 <= score <= 10:
+                if (
+                    isinstance(score, (int, float))
+                    and not isinstance(score, bool)
+                    and 0 <= score <= 10
+                ):
                     advisory_cvss_score = float(score)
                 vector = cvss.get("vector_string")
                 if isinstance(vector, str) and vector.strip():
@@ -168,7 +173,11 @@ def _enrich_candidates(
                     "aliases": list(dict.fromkeys([*updated.aliases, *advisory_aliases])),
                     "description": updated.description or advisory_description,
                     "severity": updated.severity or advisory_severity,
-                    "cvss_score": updated.cvss_score if updated.cvss_score is not None else advisory_cvss_score,
+                    "cvss_score": (
+                        updated.cvss_score
+                        if updated.cvss_score is not None
+                        else advisory_cvss_score
+                    ),
                     "cvss_vector": updated.cvss_vector or advisory_cvss_vector,
                     "published": updated.published or advisory_published,
                     "last_modified": updated.last_modified or advisory_modified,
@@ -615,7 +624,8 @@ def research_components(
     ghsa_deferred: set[int] = set()
     if len(ghsa_items) > ghsa_limit:
         warnings.append(
-            f"GitHub Security Advisory component lookup budget reached ({ghsa_limit} unique CVE queries); "
+            "GitHub Security Advisory component lookup budget reached "
+            f"({ghsa_limit} unique CVE queries); "
             f"{len(ghsa_items) - ghsa_limit} queries were deferred."
         )
     if selected_ghsa_queries:
@@ -684,7 +694,9 @@ def research_components(
                                 affected_ranges=ranges,
                                 affected_packages=packages,
                                 queried_purl=component.purl,
-                                queried_version=component.version or _component_version(component) or "",
+                                queried_version=(
+                                    component.version or _component_version(component) or ""
+                                ),
                             )
                             applicability, reason = evaluate_ghsa_advisory(
                                 advisory, component

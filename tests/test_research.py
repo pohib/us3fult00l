@@ -1297,7 +1297,10 @@ def test_github_security_advisory_enrichment_preserves_nvd_authority(monkeypatch
     assert enriched[0].severity == "critical"
     assert enriched[0].cvss_score == 9.8
     assert enriched[0].cvss_vector == "CVSS:4.0/AV:N"
-    evidence = [item for item in enriched[0].evidence if item.source == "GitHub Security Advisories"]
+    evidence = [
+        item for item in enriched[0].evidence
+        if item.source == "GitHub Security Advisories"
+    ]
     assert len(evidence) == 1
     assert evidence[0].url.endswith("GHSA-ABCD-1234-EFGH")
 
@@ -1401,7 +1404,13 @@ def test_research_components_applies_ghsa_ranges_per_exact_component(monkeypatch
     assert warnings == []
     assert "GitHub Security Advisories" in sources
     assert [item.ghsa_lookup_status for item in results] == ["completed", "completed"]
-    first = next(item for item in results[0].advisories if item.source == "GitHub Security Advisories")
-    second = next(item for item in results[1].advisories if item.source == "GitHub Security Advisories")
+    first = next(
+        item for item in results[0].advisories
+        if item.source == "GitHub Security Advisories"
+    )
+    second = next(
+        item for item in results[1].advisories
+        if item.source == "GitHub Security Advisories"
+    )
     assert first.component_applicability == "affected"
     assert second.component_applicability == "not_affected"
