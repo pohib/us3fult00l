@@ -125,3 +125,13 @@ def test_normalize_unknown_cpe_identity_without_guessing() -> None:
     assert identity.product == "product y"
     assert identity.vendor == "vendor x"
     assert identity.alias_matched is False
+
+
+def test_scanner_alias_and_curated_cpe_resolve_to_the_same_product_identity() -> None:
+    scanner = normalize_product_identity("Apache Tomcat")
+    cpe = normalize_cpe_identity(
+        "cpe:2.3:a:apache:tomcat:10.1:*:*:*:*:*:*:*"
+    )
+    assert scanner is not None
+    assert cpe is not None
+    assert scanner.key == cpe.key
