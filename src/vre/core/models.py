@@ -176,7 +176,7 @@ class ComponentAffectedPackage(BaseModel):
 class ComponentAdvisory(BaseModel):
     """Ecosystem advisory returned for an exact package URL and version query."""
 
-    source: Literal["OSV"] = "OSV"
+    source: Literal["OSV", "GitHub Security Advisories"] = "OSV"
     advisory_id: str
     aliases: list[str] = Field(default_factory=list)
     summary: str = ""
@@ -224,6 +224,9 @@ class ComponentResearch(BaseModel):
     vendor_vex_evidence: list[VendorVexEvidence] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
     osv_lookup_status: Literal[
+        "not_attempted", "completed", "partial", "failed", "deferred"
+    ] = "not_attempted"
+    ghsa_lookup_status: Literal[
         "not_attempted", "completed", "partial", "failed", "deferred"
     ] = "not_attempted"
     lookup_status: Literal[

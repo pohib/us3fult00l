@@ -57,6 +57,36 @@ class GitHubAdvisoryClient:
             if isinstance(vector, str) and vector.strip():
                 normalized_cvss["vector_string"] = vector[:256]
         url = f"https://github.com/advisories/{ghsa_id}"
+        vulnerabilities: list[dict[str, str | None]] = []
+        raw_vulnerabilities = value.get("vulnerabilities")
+        if isinstance(raw_vulnerabilities, list):
+            for item in raw_vulnerabilities[:100]:
+                if not isinstance(item, dict):
+                    continue
+                package = item.get("package")
+                if not isinstance(package, dict):
+                    continue
+                ecosystem = package.get("ecosystem")
+                name = package.get("name")
+                vulnerable_range = item.get("vulnerable_version_range")
+                patched = item.get("first_patched_version")
+                patched_version = (
+                    patched.get("identifier")
+                    if isinstance(patched, dict)
+                    and isinstance(patched.get("identifier"), str)
+                    else None
+                )
+                if not all(isinstance(part, str) and part.strip() for part in (
+                    ecosystem, name, vulnerable_range
+                )):
+                    continue
+                vulnerabilities.append({
+                    "ecosystem": ecosystem[:64],
+                    "name": name[:512],
+                    "vulnerable_version_range": vulnerable_range[:512],
+                    "first_patched_version": patched_version[:128]
+                    if isinstance(patched_version, str) else None,
+                })
         return {
             "ghsa_id": ghsa_id[:64].upper(),
             "cve_id": cve_id.upper(),
@@ -77,6 +107,7 @@ class GitHubAdvisoryClient:
             if isinstance(value.get("updated_at"), str)
             else None,
             "html_url": url,
+            "vulnerabilities": vulnerabilities,
         }
 
     def fetch_by_cve(self, cve_id: str, limit: int = 20) -> list[dict[str, Any]]:

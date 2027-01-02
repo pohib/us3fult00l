@@ -23,6 +23,7 @@ from vre.correlation.osv_applicability import (
     _component_osv_ecosystem,
     evaluate_osv_advisory,
 )
+from vre.correlation.ghsa_applicability import evaluate_ghsa_advisory
 from vre.correlation.redhat_vex import evaluate_redhat_vex_statuses
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.exploitdb import ExploitDBClient
@@ -601,6 +602,114 @@ def research_components(
     }
     osv_deferred.update(selected_osv_indexes - osv_completed - osv_failed)
 
+    ghsa_queries: dict[str, list[int]] = {}
+    for index, candidates in candidates_by_component.items():
+        for cve_id in candidates:
+            ghsa_queries.setdefault(cve_id, []).append(index)
+    ghsa_items = list(ghsa_queries.items())
+    ghsa_limit = min(max(settings.github_advisory_query_limit, 1), 100)
+    selected_ghsa_queries = ghsa_items[:ghsa_limit]
+    ghsa_completed: set[int] = set()
+    ghsa_failed: set[int] = set()
+    ghsa_deferred: set[int] = set()
+    if len(ghsa_items) > ghsa_limit:
+        warnings.append(
+            f"GitHub Security Advisory component lookup budget reached ({ghsa_limit} unique CVE queries); "
+            f"{len(ghsa_items) - ghsa_limit} queries were deferred."
+        )
+    if selected_ghsa_queries:
+        sources.append("GitHub Security Advisories")
+        try:
+            with GitHubAdvisoryClient(
+                token=settings.github_token,
+                timeout=settings.http_timeout_seconds,
+                user_agent=settings.http_user_agent,
+            ) as client:
+                for cve_id, indexes in selected_ghsa_queries:
+                    try:
+                        records = client.fetch_by_cve(cve_id)
+                    except (SourceUnavailableError, ValueError) as exc:
+                        warnings.append(
+                            f"GitHub Security Advisory component lookup failed for {cve_id}: {exc}"
+                        )
+                        ghsa_failed.update(indexes)
+                        continue
+                    ghsa_completed.update(indexes)
+                    for index in indexes:
+                        component = components[index]
+                        target = advisories_by_component.setdefault(index, {})
+                        for record in records:
+                            ghsa_id = record.get("ghsa_id")
+                            if not isinstance(ghsa_id, str):
+                                continue
+                            packages: list[ComponentAffectedPackage] = []
+                            ranges: list[str] = []
+                            raw_packages = record.get("vulnerabilities")
+                            if isinstance(raw_packages, list):
+                                for package in raw_packages[:100]:
+                                    if not isinstance(package, dict):
+                                        continue
+                                    ecosystem = package.get("ecosystem")
+                                    name = package.get("name")
+                                    vulnerable_range = package.get("vulnerable_version_range")
+                                    if not all(isinstance(value, str) and value for value in (
+                                        ecosystem, name, vulnerable_range
+                                    )):
+                                        continue
+                                    range_record: dict[str, object] = {
+                                        "type": "GHSA",
+                                        "vulnerable_version_range": vulnerable_range,
+                                    }
+                                    patched = package.get("first_patched_version")
+                                    if isinstance(patched, str) and patched:
+                                        range_record["first_patched_version"] = patched
+                                    packages.append(
+                                        ComponentAffectedPackage(
+                                            ecosystem=ecosystem,
+                                            name=name,
+                                            ranges=[range_record],
+                                        )
+                                    )
+                                    ranges.append(vulnerable_range)
+                            advisory = ComponentAdvisory(
+                                source="GitHub Security Advisories",
+                                advisory_id=ghsa_id,
+                                aliases=[cve_id],
+                                summary=str(record.get("summary") or ""),
+                                details=str(record.get("description") or ""),
+                                published=record.get("published_at"),
+                                modified=record.get("updated_at"),
+                                references=[str(record.get("html_url") or "")],
+                                affected_ranges=ranges,
+                                affected_packages=packages,
+                                queried_purl=component.purl,
+                                queried_version=component.version or "",
+                            )
+                            applicability, reason = evaluate_ghsa_advisory(
+                                advisory, component
+                            )
+                            assessed = advisory.model_copy(
+                                update={
+                                    "component_applicability": applicability,
+                                    "component_applicability_reason": reason,
+                                }
+                            )
+                            advisory_key = (
+                                f"GHSA:{ghsa_id}:{component.purl or component.name}"
+                            )
+                            target.setdefault(advisory_key, assessed)
+        except SourceUnavailableError as exc:
+            warnings.append(str(exc))
+            ghsa_failed.update(
+                index for _, indexes in selected_ghsa_queries for index in indexes
+            )
+    for _, indexes in ghsa_items[ghsa_limit:]:
+        ghsa_deferred.update(indexes)
+    selected_ghsa_indexes = {
+        index for _, indexes in selected_ghsa_queries for index in indexes
+    }
+    ghsa_deferred.update(selected_ghsa_indexes - ghsa_completed - ghsa_failed)
+
     # Vendor VEX is queried only for RPM components with an explicit CPE identity.
     # Red Hat's product/component relationship, package identity, and product stream are
     # matched independently of the installed EVR so fixed-build thresholds can be evaluated.
@@ -730,6 +839,19 @@ def research_components(
                     if index in osv_deferred
                     else "completed"
                     if index in osv_completed
+                    else "not_attempted"
+                ),
+                ghsa_lookup_status=(
+                    "partial"
+                    if index in ghsa_failed and (index in ghsa_completed or index in ghsa_deferred)
+                    else "failed"
+                    if index in ghsa_failed
+                    else "partial"
+                    if index in ghsa_deferred and index in ghsa_completed
+                    else "deferred"
+                    if index in ghsa_deferred
+                    else "completed"
+                    if index in ghsa_completed
                     else "not_attempted"
                 ),
                 lookup_status=status,
