@@ -75,7 +75,7 @@ def _enrich_candidates(
             if not settings.github_token:
                 advisory_limit = min(
                     advisory_limit,
-                    max(settings.github_unauthenticated_cve_query_limit, 1),
+                    min(max(settings.github_unauthenticated_cve_query_limit, 1), 5),
                 )
             for cve_id in identifiers[:advisory_limit]:
                 try:
@@ -635,7 +635,7 @@ def research_components(
     if not settings.github_token:
         ghsa_limit = min(
             ghsa_limit,
-            max(settings.github_unauthenticated_cve_query_limit, 1),
+            min(max(settings.github_unauthenticated_cve_query_limit, 1), 5),
         )
     selected_ghsa_queries = ghsa_items[:ghsa_limit]
     ghsa_completed: set[int] = set()

@@ -1418,3 +1418,48 @@ def test_research_components_applies_ghsa_ranges_per_exact_component(monkeypatch
     )
     assert first.component_applicability == "affected"
     assert second.component_applicability == "not_affected"
+
+
+def test_unauthenticated_github_advisory_budget_is_hard_capped(monkeypatch) -> None:
+    from vre.config import settings
+    from vre.core.models import VulnerabilityCandidate
+    from vre.research import _enrich_candidates
+
+    calls: list[str] = []
+
+    class EmptyKEV:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): return None
+        def get_catalog(self): return {}
+
+    class AdvisoryClient:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): return None
+        def fetch_by_cve(self, cve_id):
+            calls.append(cve_id)
+            return []
+
+    class EmptyReferences:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): return None
+        def find_references(self, identifier): return []
+
+    monkeypatch.setattr(settings, "github_token", "")
+    monkeypatch.setattr(settings, "github_advisory_query_limit", 100)
+    monkeypatch.setattr(settings, "github_unauthenticated_cve_query_limit", 100)
+    monkeypatch.setattr("vre.research.CISAKEVClient", EmptyKEV)
+    monkeypatch.setattr("vre.research.GitHubAdvisoryClient", AdvisoryClient)
+    monkeypatch.setattr("vre.research.GitHubPoCClient", EmptyReferences)
+    monkeypatch.setattr("vre.research.ExploitDBClient", EmptyReferences)
+
+    candidates, warnings, _ = _enrich_candidates([
+        VulnerabilityCandidate(cve_id=f"CVE-2025-{12345 + index}")
+        for index in range(6)
+    ])
+
+    assert len(candidates) == 6
+    assert len(calls) == 5
+    assert any("first 5 CVE identifiers" in warning for warning in warnings)

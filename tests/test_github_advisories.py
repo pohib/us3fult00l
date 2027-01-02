@@ -121,3 +121,17 @@ def test_github_advisory_normalizes_affected_package_ranges(monkeypatch) -> None
         "vulnerable_version_range": ">= 1.0.0, < 2.0.0",
         "first_patched_version": "2.0.0",
     }]
+
+
+def test_github_advisory_client_applies_shared_request_pacing(monkeypatch) -> None:
+    monkeypatch.setattr("vre.sources.github_advisories.get_cached_payload", lambda key: None)
+    monkeypatch.setattr("vre.sources.github_advisories.set_cached_payload", lambda *args: None)
+    waits: list[tuple[str, float]] = []
+    monkeypatch.setattr(
+        "vre.sources.github_advisories._wait_for_rate_limit",
+        lambda source, interval: waits.append((source, interval)),
+    )
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=[]))
+    with GitHubAdvisoryClient(transport=transport) as client:
+        assert client.fetch_by_cve("CVE-2025-12345") == []
+    assert waits == [("GitHub API", 1.0)]
