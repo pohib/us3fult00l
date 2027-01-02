@@ -127,12 +127,12 @@ _CPE_IDENTITIES: dict[tuple[str, str], tuple[str, str]] = {
     ("traefik", "traefik"): ("Traefik", "Traefik Labs"),
     ("openvpn", "openvpn"): ("OpenVPN", "OpenVPN"),
     ("wireguard", "wireguard"): ("WireGuard", "WireGuard"),
-    ("squid-cache", "squid"): ("Squid", "Squid"),
-    ("varnish-cache", "varnish"): ("Varnish Cache", "Varnish"),
+    ("squid_cache", "squid"): ("Squid", "Squid"),
+    ("varnish_cache", "varnish"): ("Varnish Cache", "Varnish"),
     ("memcached", "memcached"): ("Memcached", "Memcached"),
     ("rabbitmq", "rabbitmq"): ("RabbitMQ", "RabbitMQ"),
     ("apache", "activemq"): ("Apache ActiveMQ", "Apache"),
-    ("nodejs", "node.js"): ("Node.js", "OpenJS Foundation"),
+    ("nodejs", "node_js"): ("Node.js", "OpenJS Foundation"),
 }
 
 
