@@ -35,7 +35,8 @@ The roadmap remains authoritative for milestone scope, acceptance criteria and d
 
 ## 2027-01-02 — GitHub Security Advisory enrichment and cross-scanner CVE identity
 
-- Added a dedicated GitHub Security Advisories client queried by exact CVE ID. Responses are bounded, normalized, cached, retried for transient failures, and rejected when malformed or unrelated to the requested CVE.
+- Added a dedicated GitHub Security Advisories client queried by exact CVE ID. Responses are stream-bounded, normalized, cached, retried for transient failures, and rejected when malformed or unrelated to the requested CVE.
+- GitHub affected-package identities and vulnerable-version ranges are retained as component advisories. A conservative comparator evaluates exact package/ecosystem matches for supported numeric npm, PyPI and Cargo/Crates.io versions; unsupported syntax, missing versions and identity mismatches remain unknown. Each component has a separate GHSA lookup state, and query budgets are bounded/configurable.
 - Vulnerability candidates retain GHSA aliases and advisory provenance. GitHub severity/CVSS/summary/date fields fill missing metadata only; existing NVD values remain authoritative. Advisory presence never changes target or component applicability.
 - Finding identity now merges the same explicit CVE identifier on the same host/port across scanner sources. Findings without a target remain source-specific, and findings without CVE IDs retain the existing scanner/template/path identity. Distinct targets and ports remain separate.
 - Regression coverage includes malformed and mismatched GitHub records, invalid query identifiers/limits, source enrichment precedence, and cross-scanner target-scoped CVE identity.

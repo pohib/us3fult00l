@@ -18,6 +18,7 @@ def _advisory(**overrides):
         "published_at": "2025-01-01T00:00:00Z",
         "updated_at": "2025-01-02T00:00:00Z",
         "html_url": "https://github.com/advisories/GHSA-abcd-1234-efgh",
+        "vulnerabilities": [],
     }
     value.update(overrides)
     return value
@@ -101,3 +102,22 @@ def test_github_advisory_response_body_is_stream_bounded(monkeypatch) -> None:
     with GitHubAdvisoryClient(transport=transport) as client:
         with pytest.raises(SourceUnavailableError, match="exceeded the size limit"):
             client.fetch_by_cve("CVE-2025-12345")
+
+
+def test_github_advisory_normalizes_affected_package_ranges(monkeypatch) -> None:
+    monkeypatch.setattr("vre.sources.github_advisories.get_cached_payload", lambda key: None)
+    monkeypatch.setattr("vre.sources.github_advisories.set_cached_payload", lambda *args: None)
+    record = _advisory(vulnerabilities=[{
+        "package": {"ecosystem": "npm", "name": "example"},
+        "vulnerable_version_range": ">= 1.0.0, < 2.0.0",
+        "first_patched_version": {"identifier": "2.0.0"},
+    }])
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=[record]))
+    with GitHubAdvisoryClient(transport=transport) as client:
+        result = client.fetch_by_cve("CVE-2025-12345")
+    assert result[0]["vulnerabilities"] == [{
+        "ecosystem": "npm",
+        "name": "example",
+        "vulnerable_version_range": ">= 1.0.0, < 2.0.0",
+        "first_patched_version": "2.0.0",
+    }]

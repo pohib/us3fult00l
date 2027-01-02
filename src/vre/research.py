@@ -21,6 +21,7 @@ from vre.correlation.cpe import to_cpe23
 from vre.correlation.identity import normalize_cpe_identity, normalize_product_identity
 from vre.correlation.osv_applicability import (
     _component_osv_ecosystem,
+    _component_version,
     evaluate_osv_advisory,
 )
 from vre.correlation.ghsa_applicability import evaluate_ghsa_advisory
@@ -683,7 +684,7 @@ def research_components(
                                 affected_ranges=ranges,
                                 affected_packages=packages,
                                 queried_purl=component.purl,
-                                queried_version=component.version or "",
+                                queried_version=component.version or _component_version(component) or "",
                             )
                             applicability, reason = evaluate_ghsa_advisory(
                                 advisory, component

@@ -1330,3 +1330,78 @@ def test_invalid_scanner_cve_does_not_abort_advisory_enrichment(monkeypatch) -> 
     assert len(candidates) == 1
     assert candidates[0].cve_id == "not-a-cve"
     assert any("lookup skipped for not-a-cve" in warning for warning in warnings)
+
+
+def test_research_components_applies_ghsa_ranges_per_exact_component(monkeypatch) -> None:
+    from vre.core.models import ComponentFingerprint, VulnerabilityCandidate
+    from vre.research import research_components
+
+    calls: list[str] = []
+
+    class FakeNVDClient:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): return None
+        def fetch_by_cpe(self, cpe):
+            return [VulnerabilityCandidate(cve_id="CVE-2025-12345")]
+
+    class FakeOSVClient:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): return None
+        def fetch_by_purl(self, purl, version=None, ecosystem=None): return []
+
+    class FakeGHSAClient:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): return None
+        def fetch_by_cve(self, cve_id):
+            calls.append(cve_id)
+            return [{
+                "ghsa_id": "GHSA-ABCD-1234-EFGH",
+                "cve_id": cve_id,
+                "summary": "Example advisory",
+                "description": "Affected package range",
+                "severity": "high",
+                "cvss": {"score": 8.1},
+                "published_at": "2025-01-01T00:00:00Z",
+                "updated_at": "2025-01-02T00:00:00Z",
+                "html_url": "https://github.com/advisories/GHSA-ABCD-1234-EFGH",
+                "vulnerabilities": [{
+                    "ecosystem": "npm",
+                    "name": "example",
+                    "vulnerable_version_range": ">= 1.0.0, < 2.0.0",
+                    "first_patched_version": "2.0.0",
+                }],
+            }]
+
+    monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
+    monkeypatch.setattr("vre.research.OSVClient", FakeOSVClient)
+    monkeypatch.setattr("vre.research.GitHubAdvisoryClient", FakeGHSAClient)
+    monkeypatch.setattr(
+        "vre.research._enrich_candidates",
+        lambda candidates: (candidates, [], []),
+    )
+    components = [
+        ComponentFingerprint(
+            name="example", version="1.5.0", purl="pkg:npm/example@1.5.0",
+            cpe=["cpe:/a:example:example:1.5.0"], ecosystem="npm",
+            source_format="cyclonedx",
+        ),
+        ComponentFingerprint(
+            name="example", version="2.0.0", purl="pkg:npm/example@2.0.0",
+            cpe=["cpe:/a:example:example:2.0.0"], ecosystem="npm",
+            source_format="cyclonedx",
+        ),
+    ]
+
+    results, warnings, sources = research_components(components)
+
+    assert calls == ["CVE-2025-12345"]
+    assert warnings == []
+    assert "GitHub Security Advisories" in sources
+    assert [item.ghsa_lookup_status for item in results] == ["completed", "completed"]
+    first = next(item for item in results[0].advisories if item.source == "GitHub Security Advisories")
+    second = next(item for item in results[1].advisories if item.source == "GitHub Security Advisories")
+    assert first.component_applicability == "affected"
+    assert second.component_applicability == "not_affected"
