@@ -15,21 +15,32 @@ FindingStatus = Literal["new", "confirmed", "false_positive", "accepted", "fixed
 
 
 def stable_finding_id(finding: Finding) -> str:
-    """Build a conservative stable ID; scanner sources are never fuzzy-merged."""
-    identity = {
-        "source": finding.source.strip().lower(),
-        "scanner_id": (
-            finding.template_id
-            or finding.matcher_name
-            or finding.finding_id
-            or finding.title
-        ).strip().lower(),
-        "host": (finding.host or "").strip().lower(),
-        "port": finding.port,
-        "matched_at": (finding.matched_at or "").strip(),
-        "cve_ids": sorted(set(item.upper() for item in finding.cve_ids)),
-        "cwe_ids": sorted(set(item.upper() for item in finding.cwe_ids)),
-    }
+    """Deduplicate exact CVE/target matches across scanners; keep other findings source-specific."""
+    cve_ids = sorted({item.strip().upper() for item in finding.cve_ids if item.strip()})
+    if cve_ids and (finding.host or finding.matched_at):
+        identity = {
+            "vulnerability_ids": cve_ids,
+            "host": (finding.host or "").strip().lower(),
+            "port": finding.port,
+            "matched_at": (
+                (finding.matched_at or "").strip().lower() if not finding.host else ""
+            ),
+        }
+    else:
+        identity = {
+            "source": finding.source.strip().lower(),
+            "scanner_id": (
+                finding.template_id
+                or finding.matcher_name
+                or finding.finding_id
+                or finding.title
+            ).strip().lower(),
+            "host": (finding.host or "").strip().lower(),
+            "port": finding.port,
+            "matched_at": (finding.matched_at or "").strip(),
+            "cve_ids": cve_ids,
+            "cwe_ids": sorted(set(item.upper() for item in finding.cwe_ids)),
+        }
     encoded = json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()[:24]
 

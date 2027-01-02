@@ -144,6 +144,7 @@ class PoCReference(BaseModel):
 
 class VulnerabilityCandidate(BaseModel):
     cve_id: str
+    aliases: list[str] = Field(default_factory=list)
     description: str = ""
     published: str | None = None
     last_modified: str | None = None

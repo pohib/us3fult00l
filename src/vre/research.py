@@ -26,6 +26,7 @@ from vre.correlation.osv_applicability import (
 from vre.correlation.redhat_vex import evaluate_redhat_vex_statuses
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.exploitdb import ExploitDBClient
+from vre.sources.github_advisories import GitHubAdvisoryClient
 from vre.sources.github_poc import GitHubPoCClient
 from vre.sources.nvd import NVDClient
 from vre.sources.osv import OSVClient
@@ -42,6 +43,7 @@ def _enrich_candidates(
     sources: list[str] = []
     kev_entries: dict[str, dict[str, Any]] = {}
     poc_references: dict[str, list[PoCReference]] = {}
+    github_advisories: dict[str, list[dict[str, Any]]] = {}
 
     sources.append("CISA KEV")
     try:
@@ -55,6 +57,22 @@ def _enrich_candidates(
                 for cve_id in identifiers
                 if cve_id in catalog
             }
+    except SourceUnavailableError as exc:
+        warnings.append(str(exc))
+
+    sources.append("GitHub Security Advisories")
+    try:
+        with GitHubAdvisoryClient(
+            token=settings.github_token,
+            timeout=settings.http_timeout_seconds,
+            user_agent=settings.http_user_agent,
+        ) as client:
+            for cve_id in identifiers[:20]:
+                github_advisories[cve_id] = client.fetch_by_cve(cve_id)
+        if len(identifiers) > 20:
+            warnings.append(
+                "GitHub Security Advisory lookup was limited to the first 20 CVE identifiers."
+            )
     except SourceUnavailableError as exc:
         warnings.append(str(exc))
 
@@ -94,6 +112,60 @@ def _enrich_candidates(
     enriched: list[VulnerabilityCandidate] = []
     for candidate in candidates:
         updated = candidate
+        advisory_aliases: list[str] = []
+        advisory_evidence: list[SourceEvidence] = []
+        advisory_description = ""
+        advisory_severity: str | None = None
+        advisory_cvss_score: float | None = None
+        advisory_cvss_vector: str | None = None
+        advisory_published: str | None = None
+        advisory_modified: str | None = None
+        for advisory in github_advisories.get(candidate.cve_id, []):
+            ghsa_id = advisory.get("ghsa_id")
+            if isinstance(ghsa_id, str) and ghsa_id.strip():
+                advisory_aliases.append(ghsa_id.upper())
+            alias = advisory.get("cve_id")
+            if isinstance(alias, str) and alias.strip():
+                advisory_aliases.append(alias.upper())
+            url = advisory.get("html_url")
+            if isinstance(url, str) and url.startswith("https://github.com/advisories/"):
+                advisory_evidence.append(
+                    SourceEvidence(
+                        source="GitHub Security Advisories",
+                        url=url,
+                        note=(
+                            f"Reviewed GitHub Security Advisory {ghsa_id or 'record'}; "
+                            "this is source metadata, not target applicability evidence."
+                        ),
+                    )
+                )
+            if not advisory_description and isinstance(advisory.get("summary"), str):
+                advisory_description = advisory["summary"][:1000]
+            if advisory_severity is None and isinstance(advisory.get("severity"), str):
+                advisory_severity = advisory["severity"].lower()
+            cvss = advisory.get("cvss")
+            if isinstance(cvss, dict):
+                score = cvss.get("score")
+                if isinstance(score, (int, float)) and not isinstance(score, bool) and 0 <= score <= 10:
+                    advisory_cvss_score = float(score)
+                vector = cvss.get("vector_string")
+                if isinstance(vector, str) and vector.strip():
+                    advisory_cvss_vector = vector[:256]
+            advisory_published = advisory_published or advisory.get("published_at")
+            advisory_modified = advisory_modified or advisory.get("updated_at")
+        if github_advisories.get(candidate.cve_id):
+            updated = updated.model_copy(
+                update={
+                    "aliases": list(dict.fromkeys([*updated.aliases, *advisory_aliases])),
+                    "description": updated.description or advisory_description,
+                    "severity": updated.severity or advisory_severity,
+                    "cvss_score": updated.cvss_score if updated.cvss_score is not None else advisory_cvss_score,
+                    "cvss_vector": updated.cvss_vector or advisory_cvss_vector,
+                    "published": updated.published or advisory_published,
+                    "last_modified": updated.last_modified or advisory_modified,
+                    "evidence": [*updated.evidence, *advisory_evidence],
+                }
+            )
         references = [
             *candidate.poc_references,
             *poc_references.get(candidate.cve_id, []),

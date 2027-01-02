@@ -93,7 +93,21 @@ def test_scanner_cve_is_still_checked_when_nvd_has_no_record(monkeypatch) -> Non
             return []
 
     monkeypatch.setattr("vre.research.NVDClient", FakeNVDClient)
+    class FakeGitHubAdvisoryClient:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def fetch_by_cve(self, cve_id):
+            return []
+
     monkeypatch.setattr("vre.research.CISAKEVClient", FakeKEVClient)
+    monkeypatch.setattr("vre.research.GitHubAdvisoryClient", FakeGitHubAdvisoryClient)
     monkeypatch.setattr("vre.research.GitHubPoCClient", FakeGitHubClient)
     from vre.research import research_cves
 
@@ -1224,3 +1238,66 @@ def test_research_components_does_not_attach_redhat_vex_on_cpe_mismatch(
         for note in results[0].notes
     )
     assert warnings == []
+
+
+def test_github_security_advisory_enrichment_preserves_nvd_authority(monkeypatch) -> None:
+    from vre.core.models import VulnerabilityCandidate
+    from vre.research import _enrich_candidates
+
+    class EmptyKEV:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): return None
+        def get_catalog(self): return {}
+
+    class AdvisoryClient:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): return None
+        def fetch_by_cve(self, cve_id):
+            assert cve_id == "CVE-2025-12345"
+            return [{
+                "ghsa_id": "GHSA-ABCD-1234-EFGH",
+                "cve_id": cve_id,
+                "summary": "GHSA summary",
+                "severity": "high",
+                "cvss": {"score": 8.1, "vector_string": "CVSS:3.1/AV:N"},
+                "published_at": "2025-01-01T00:00:00Z",
+                "updated_at": "2025-01-02T00:00:00Z",
+                "html_url": "https://github.com/advisories/GHSA-ABCD-1234-EFGH",
+            }]
+
+    class EmptyPoC:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): return None
+        def find_references(self, cve_id): return []
+
+    class EmptyExploitDB(EmptyPoC):
+        pass
+
+    monkeypatch.setattr("vre.research.CISAKEVClient", EmptyKEV)
+    monkeypatch.setattr("vre.research.GitHubAdvisoryClient", AdvisoryClient)
+    monkeypatch.setattr("vre.research.GitHubPoCClient", EmptyPoC)
+    monkeypatch.setattr("vre.research.ExploitDBClient", EmptyExploitDB)
+    original = VulnerabilityCandidate(
+        cve_id="CVE-2025-12345",
+        description="NVD description",
+        severity="critical",
+        cvss_score=9.8,
+        cvss_vector="CVSS:4.0/AV:N",
+    )
+
+    enriched, warnings, sources = _enrich_candidates([original])
+
+    assert warnings == []
+    assert "GitHub Security Advisories" in sources
+    assert enriched[0].aliases == ["GHSA-ABCD-1234-EFGH"]
+    assert enriched[0].description == "NVD description"
+    assert enriched[0].severity == "critical"
+    assert enriched[0].cvss_score == 9.8
+    assert enriched[0].cvss_vector == "CVSS:4.0/AV:N"
+    evidence = [item for item in enriched[0].evidence if item.source == "GitHub Security Advisories"]
+    assert len(evidence) == 1
+    assert evidence[0].url.endswith("GHSA-ABCD-1234-EFGH")
+

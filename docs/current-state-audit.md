@@ -33,6 +33,14 @@ The roadmap remains authoritative for milestone scope, acceptance criteria and d
 | Cleanup & Recovery | 1 | Foundations only — recovery review exists; cleanup execution and restoration verification remain open. |
 | Reporting | 1 | Partial — report persistence, history and comparison exist; lifecycle-wide coverage reporting remains open. |
 
+## 2027-01-02 — GitHub Security Advisory enrichment and cross-scanner CVE identity
+
+- Added a dedicated GitHub Security Advisories client queried by exact CVE ID. Responses are bounded, normalized, cached, retried for transient failures, and rejected when malformed or unrelated to the requested CVE.
+- Vulnerability candidates retain GHSA aliases and advisory provenance. GitHub severity/CVSS/summary/date fields fill missing metadata only; existing NVD values remain authoritative. Advisory presence never changes target or component applicability.
+- Finding identity now merges the same explicit CVE identifier on the same host/port across scanner sources. Findings without a target remain source-specific, and findings without CVE IDs retain the existing scanner/template/path identity. Distinct targets and ports remain separate.
+- Regression coverage includes malformed and mismatched GitHub records, invalid query identifiers/limits, source enrichment precedence, and cross-scanner target-scoped CVE identity.
+- CI qualification is pending for this source base. No weighted readiness change is recorded until the complete quality and integration workflow passes.
+
 ## CVE Intelligence — current implementation
 
 The NVD/SBOM integration deliberately distinguishes a component criterion match from host applicability. The resolver also evaluates each container's complete NVD configuration tree only through high-confidence, non-inferred runtime-attribution edges created by the verified SBOM/Docker inventory resolver. Satisfied trees remain container-scoped candidate matches; incomplete inventories preserve unknown, and components from different containers are never combined. These assessments and their relationship IDs are embedded in generated PoC profiles. A positive vulnerable CPE criterion is retained as `candidate_match`; `host_applicability` remains `unknown` because current normalized SBOM component records do not establish host ownership. Do not interpret aggregate SBOM contents as a single host inventory.

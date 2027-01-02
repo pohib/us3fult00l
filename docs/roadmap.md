@@ -718,6 +718,8 @@ The overall score is calculated as the sum of `stage weight × stage readiness`,
 - [ ] Implement first-release Russian and English GUI localization, OS-language detection, in-app language switching, and complete translation coverage
 
 ## Milestone 1 — Reliable intelligence collection
+
+> **2027-01-02 implementation delta (CI qualification pending):** A dedicated GitHub Security Advisories client now queries reviewed advisories by exact CVE ID, preserves GHSA aliases and source URLs, caches bounded responses, retries transient failures, and enriches missing candidate metadata without overriding NVD values. The M1 checkbox remains open until the complete CI workflow qualifies this source base.
 - [x] NVD API 2.0 exact-CVE and CPE lookup
 - [x] CISA KEV enrichment
 - [x] GitHub repository metadata search for public PoC references
@@ -732,6 +734,8 @@ The overall score is calculated as the sum of `stage weight × stage readiness`,
 - [ ] Vendor advisory source adapters
 
 ## Milestone 2 — Evidence-based correlation
+
+> **2027-01-02 implementation delta (CI qualification pending):** Stable Finding identity now deduplicates explicit same-CVE/same-host/same-port reports across scanner sources while keeping no-target CVE reports source-specific and preserving source-specific identity for non-CVE findings. Distinct hosts and ports remain separate. The M2 checkbox remains open until CI qualifies the regression suite.
 - [x] Basic CPE 2.2 to 2.3 normalization
 - [x] Parse individual NVD CPE match criteria and evaluate supported dotted-numeric version bounds
 - [x] Evaluate complete NVD configuration trees (AND/OR/negation) with tri-state logic; preserve unknown for incomplete CPE inventories
