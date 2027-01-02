@@ -8,6 +8,7 @@ from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
 from vre.core.models import (
     ComponentAdvisory,
+    ComponentAffectedPackage,
     ComponentFingerprint,
     ComponentResearch,
     PoCReference,
@@ -18,14 +19,14 @@ from vre.core.models import (
     VulnerabilityCandidate,
 )
 from vre.correlation.cpe import to_cpe23
+from vre.correlation.evidence_confidence import score_candidate_evidence
+from vre.correlation.ghsa_applicability import evaluate_ghsa_advisory
 from vre.correlation.identity import normalize_cpe_identity, normalize_product_identity
 from vre.correlation.osv_applicability import (
     _component_osv_ecosystem,
     _component_version,
     evaluate_osv_advisory,
 )
-from vre.correlation.evidence_confidence import score_candidate_evidence
-from vre.correlation.ghsa_applicability import evaluate_ghsa_advisory
 from vre.correlation.redhat_vex import evaluate_redhat_vex_statuses
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.exploitdb import ExploitDBClient

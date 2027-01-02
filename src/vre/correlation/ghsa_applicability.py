@@ -6,8 +6,8 @@ import re
 
 from vre.core.models import ComponentAdvisory, ComponentFingerprint
 from vre.correlation.osv_applicability import (
-    Applicability,
     _PURL_ECOSYSTEMS,
+    Applicability,
     _compare_versions,
     _component_version,
     _purl_parts,
