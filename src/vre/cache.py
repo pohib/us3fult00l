@@ -1,50 +1,69 @@
-"""Small persistent SQLite cache for external vulnerability-source responses."""
+"""PostgreSQL-backed persistent cache for external vulnerability-source responses."""
 
 from __future__ import annotations
 
 import json
-import sqlite3
 import time
-from pathlib import Path
+from datetime import UTC, datetime
+from functools import lru_cache
 from typing import Any
+
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import SQLAlchemyError
 
 from vre.config import settings
 
 
-def _cache_database_path() -> str:
-    prefix = "sqlite:///"
-    if not settings.database_url.startswith(prefix):
-        raise ValueError("APTT source cache requires a SQLite database URL.")
-    path = Path(settings.database_url[len(prefix):]).expanduser()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return str(path)
+@lru_cache(maxsize=4)
+def _cache_engine_for_url(database_url: str) -> Engine:
+    """Create a pooled PostgreSQL engine; SQLite is not a runtime cache backend."""
+    if not database_url.startswith(("postgresql://", "postgresql+psycopg://")):
+        raise ValueError(
+            "APTT source cache requires PostgreSQL. Configure APTT_DATABASE_URL."
+        )
+    engine_url = (
+        database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+        if database_url.startswith("postgresql://")
+        else database_url
+    )
+    return create_engine(
+        engine_url,
+        pool_pre_ping=True,
+        pool_size=2,
+        max_overflow=2,
+        pool_recycle=1800,
+    )
+
+
+def _current_time(now: float | None) -> datetime:
+    timestamp = time.time() if now is None else now
+    return datetime.fromtimestamp(timestamp, tz=UTC)
 
 
 def get_cached_payload(key: str, *, now: float | None = None) -> Any | None:
-    """Return a cached JSON-compatible payload if it has not expired."""
+    """Return a cached JSONB payload if its PostgreSQL TTL has not expired."""
     try:
-        with sqlite3.connect(_cache_database_path(), timeout=10) as connection:
-            connection.execute(
-                """
-                CREATE TABLE IF NOT EXISTS source_cache (
-                    cache_key TEXT PRIMARY KEY,
-                    expires_at REAL NOT NULL,
-                    payload TEXT NOT NULL
-                )
-                """
-            )
+        current_time = _current_time(now)
+        engine = _cache_engine_for_url(settings.database_url)
+        with engine.begin() as connection:
             row = connection.execute(
-                "SELECT expires_at, payload FROM source_cache WHERE cache_key = ?",
-                (key,),
-            ).fetchone()
+                text(
+                    "SELECT expires_at, payload FROM source_cache "
+                    "WHERE cache_key = :cache_key"
+                ),
+                {"cache_key": key},
+            ).mappings().first()
             if row is None:
                 return None
-            current_time = time.time() if now is None else now
-            if row[0] <= current_time:
-                connection.execute("DELETE FROM source_cache WHERE cache_key = ?", (key,))
+            if row["expires_at"] <= current_time:
+                connection.execute(
+                    text("DELETE FROM source_cache WHERE cache_key = :cache_key"),
+                    {"cache_key": key},
+                )
                 return None
-            return json.loads(row[1])
-    except (OSError, sqlite3.Error, ValueError):
+            return row["payload"]
+    except (OSError, SQLAlchemyError, TypeError, ValueError):
         return None
 
 
@@ -55,30 +74,36 @@ def set_cached_payload(
     *,
     now: float | None = None,
 ) -> None:
-    """Persist a JSON-compatible payload with a bounded positive TTL."""
+    """Persist a JSON-compatible payload in PostgreSQL with a positive TTL."""
     try:
-        current_time = time.time() if now is None else now
+        current_time = _current_time(now)
+        expires_at = datetime.fromtimestamp(
+            current_time.timestamp() + max(int(ttl_seconds), 1),
+            tz=UTC,
+        )
         serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-        with sqlite3.connect(_cache_database_path(), timeout=10) as connection:
+        engine = _cache_engine_for_url(settings.database_url)
+        with engine.begin() as connection:
             connection.execute(
-                """
-                CREATE TABLE IF NOT EXISTS source_cache (
-                    cache_key TEXT PRIMARY KEY,
-                    expires_at REAL NOT NULL,
-                    payload TEXT NOT NULL
-                )
-                """
+                text("DELETE FROM source_cache WHERE expires_at <= :now"),
+                {"now": current_time},
             )
             connection.execute(
-                """
-                INSERT INTO source_cache (cache_key, expires_at, payload)
-                VALUES (?, ?, ?)
-                ON CONFLICT(cache_key) DO UPDATE SET
-                    expires_at = excluded.expires_at,
-                    payload = excluded.payload
-                """,
-                (key, current_time + max(ttl_seconds, 1), serialized),
+                text(
+                    """
+                    INSERT INTO source_cache (cache_key, expires_at, payload)
+                    VALUES (:cache_key, :expires_at, CAST(:payload AS JSONB))
+                    ON CONFLICT (cache_key) DO UPDATE SET
+                        expires_at = EXCLUDED.expires_at,
+                        payload = EXCLUDED.payload
+                    """
+                ),
+                {
+                    "cache_key": key,
+                    "expires_at": expires_at,
+                    "payload": serialized,
+                },
             )
-    except (OSError, sqlite3.Error, ValueError, TypeError):
+    except (OSError, SQLAlchemyError, TypeError, ValueError):
         # Source caching is an optimization and must never break scan analysis.
         return

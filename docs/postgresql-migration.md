@@ -1,8 +1,9 @@
 # PostgreSQL migration foundation
 
 APTT now uses PostgreSQL as its only supported runtime database. The application
-storage layer uses SQLAlchemy 2.1 and Psycopg 3; Alembic owns schema creation and
-updates. The Compose deployment uses PostgreSQL 19.0. SQLite is rejected at runtime.
+storage layer and persistent external-source response cache use SQLAlchemy 2.1 and
+Psycopg 3; Alembic owns schema creation and updates. The Compose deployment uses
+PostgreSQL 19.0. SQLite is rejected at runtime except as a read-only legacy-import source.
 
 ## Current database stack
 
@@ -39,7 +40,10 @@ The migration environment rejects non-PostgreSQL URLs. The initial revision esta
 revisions add Scope policy history/decisions, Task Manager state, task events, and
 related constraints/indexes. The schema uses PostgreSQL JSONB, timezone-aware
 timestamps, foreign keys, identity-backed report IDs, and database-enforced
-immutability for selected audit/history records.
+immutability for selected audit/history records. Migration `0055_postgresql_source_cache`
+adds the TTL-indexed `source_cache` table used by NVD, CISA KEV, OSV and GitHub
+Security Advisory response caching; cache payloads are stored as JSONB and expired
+rows are pruned on writes.
 
 ## CI coverage
 

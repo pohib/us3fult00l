@@ -4,10 +4,7 @@ from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
 from vre.sources.nvd import NVDClient
 
 
-def test_nvd_keyword_response_is_cached_between_clients(tmp_path, monkeypatch) -> None:
-    from vre.config import settings
-
-    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'sources.db'}")
+def test_nvd_keyword_response_is_cached_between_clients() -> None:
     calls = 0
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -22,10 +19,7 @@ def test_nvd_keyword_response_is_cached_between_clients(tmp_path, monkeypatch) -
     assert calls == 1
 
 
-def test_kev_catalog_is_cached_between_clients(tmp_path, monkeypatch) -> None:
-    from vre.config import settings
-
-    monkeypatch.setattr(settings, "database_url", f"sqlite:///{tmp_path / 'kev.db'}")
+def test_kev_catalog_is_cached_between_clients() -> None:
     calls = 0
 
     def handler(request: httpx.Request) -> httpx.Response:

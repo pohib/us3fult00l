@@ -18,6 +18,8 @@ def isolate_postgresql_database(request):
         "test_storage",
         "test_finding_asset_links",
         "test_sqlite_import",
+        "test_cache",
+        "test_source_cache_integration",
     }
     if request.module.__name__ not in persistence_modules:
         yield
@@ -36,7 +38,7 @@ def isolate_postgresql_database(request):
                 "TRUNCATE TABLE cwe_hypothesis_events, cwe_hypotheses, "
                 "engagement_recommendations, "
                 "engagement_recommendation_statuses, recommendation_statuses, "
-                "reports, engagements, projects RESTART IDENTITY CASCADE"
+                "reports, engagements, projects, source_cache RESTART IDENTITY CASCADE"
             )
         )
     yield
