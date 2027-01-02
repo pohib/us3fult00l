@@ -69,7 +69,16 @@ def _enrich_candidates(
         ) as client:
             advisory_limit = min(max(settings.github_advisory_query_limit, 1), 100)
             for cve_id in identifiers[:advisory_limit]:
-                github_advisories[cve_id] = client.fetch_by_cve(cve_id)
+                try:
+                    github_advisories[cve_id] = client.fetch_by_cve(cve_id)
+                except ValueError as exc:
+                    warnings.append(
+                        f"GitHub Security Advisory lookup skipped for {cve_id}: {exc}"
+                    )
+                except SourceUnavailableError as exc:
+                    warnings.append(
+                        f"GitHub Security Advisory lookup failed for {cve_id}: {exc}"
+                    )
         if len(identifiers) > advisory_limit:
             warnings.append(
                 f"GitHub Security Advisory lookup was limited to the first {advisory_limit} CVE identifiers."
@@ -125,9 +134,6 @@ def _enrich_candidates(
             ghsa_id = advisory.get("ghsa_id")
             if isinstance(ghsa_id, str) and ghsa_id.strip():
                 advisory_aliases.append(ghsa_id.upper())
-            alias = advisory.get("cve_id")
-            if isinstance(alias, str) and alias.strip():
-                advisory_aliases.append(alias.upper())
             url = advisory.get("html_url")
             if isinstance(url, str) and url.startswith("https://github.com/advisories/"):
                 advisory_evidence.append(
