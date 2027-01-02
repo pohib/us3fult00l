@@ -145,6 +145,8 @@ class PoCReference(BaseModel):
 class VulnerabilityCandidate(BaseModel):
     cve_id: str
     aliases: list[str] = Field(default_factory=list)
+    evidence_confidence_score: int = Field(default=0, ge=0, le=100)
+    evidence_confidence_factors: list[str] = Field(default_factory=list)
     description: str = ""
     published: str | None = None
     last_modified: str | None = None

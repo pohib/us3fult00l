@@ -1297,6 +1297,10 @@ def test_github_security_advisory_enrichment_preserves_nvd_authority(monkeypatch
     assert enriched[0].severity == "critical"
     assert enriched[0].cvss_score == 9.8
     assert enriched[0].cvss_vector == "CVSS:4.0/AV:N"
+    assert enriched[0].evidence_confidence_score == 15
+    assert enriched[0].evidence_confidence_factors == [
+        "Reviewed GitHub Security Advisory (+15)"
+    ]
     evidence = [
         item for item in enriched[0].evidence
         if item.source == "GitHub Security Advisories"

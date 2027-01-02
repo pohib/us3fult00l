@@ -719,7 +719,7 @@ The overall score is calculated as the sum of `stage weight × stage readiness`,
 
 ## Milestone 1 — Reliable intelligence collection
 
-> **2027-01-02 implementation delta (CI qualification pending):** A dedicated GitHub Security Advisories client now queries reviewed advisories by exact CVE ID, preserves GHSA aliases, canonical source URLs and affected-package version ranges, caches bounded responses with a dedicated TTL, retries transient failures, and enriches missing candidate metadata without overriding NVD values. The SBOM workflow evaluates exact package/ecosystem identity and supported numeric npm/PyPI/Cargo ranges per component; unsupported version syntax remains unknown. The per-run CVE query budget is configurable and capped at 100. The M1 checkbox remains open until the complete CI workflow qualifies this source base.
+> **2027-01-02 implementation delta (CI qualification pending):** A dedicated GitHub Security Advisories client now queries reviewed advisories by exact CVE ID, preserves GHSA aliases, canonical source URLs and affected-package version ranges, caches bounded responses with a dedicated TTL, retries transient failures, and enriches missing candidate metadata without overriding NVD values. The SBOM workflow evaluates exact package/ecosystem identity and supported numeric npm/PyPI/Cargo ranges per component; unsupported version syntax remains unknown. The per-run CVE query budget is configurable and capped at 100, with a smaller unauthenticated budget and shared per-source request pacing for GitHub and Exploit-DB. The M1 checkbox remains open until the complete CI workflow qualifies this source base.
 - [x] NVD API 2.0 exact-CVE and CPE lookup
 - [x] CISA KEV enrichment
 - [x] GitHub repository metadata search for public PoC references
@@ -735,7 +735,7 @@ The overall score is calculated as the sum of `stage weight × stage readiness`,
 
 ## Milestone 2 — Evidence-based correlation
 
-> **2027-01-02 implementation delta (CI qualification pending):** Stable Finding identity now deduplicates explicit same-CVE/same-host/same-port reports across scanner sources while keeping no-target CVE reports source-specific and preserving source-specific identity for non-CVE findings. Distinct hosts and ports remain separate. The M2 checkbox remains open until CI qualifies the regression suite.
+> **2027-01-02 implementation delta (CI qualification pending):** Stable Finding identity now deduplicates explicit same-CVE/same-host/same-port reports across scanner sources while keeping no-target CVE reports source-specific and preserving source-specific identity for non-CVE findings. Distinct hosts and ports remain separate. The candidate model now also carries an explainable 0–100 source-evidence coverage score and explicit factor list. Its rubric distinguishes NVD, CPE, GHSA, KEV, and unvalidated public PoC metadata; it never changes `affected` or proves target applicability. The M2 checkbox remains open until CI qualifies the regression suite.
 - [x] Basic CPE 2.2 to 2.3 normalization
 - [x] Parse individual NVD CPE match criteria and evaluate supported dotted-numeric version bounds
 - [x] Evaluate complete NVD configuration trees (AND/OR/negation) with tri-state logic; preserve unknown for incomplete CPE inventories

@@ -5,8 +5,10 @@ Only repository metadata is retrieved. Repositories are never cloned or executed
 
 import httpx
 
+from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
 from vre.core.models import PoCReference
+from vre.sources.http import _wait_for_rate_limit
 
 GITHUB_REPOSITORY_SEARCH = "https://api.github.com/search/repositories"
 
@@ -34,6 +36,9 @@ class GitHubPoCClient:
 
     def find_references(self, cve_id: str, limit: int = 5) -> list[PoCReference]:
         try:
+            _wait_for_rate_limit(
+                "GitHub API", settings.github_request_min_interval_seconds
+            )
             response = self._client.get(
                 GITHUB_REPOSITORY_SEARCH,
                 params={

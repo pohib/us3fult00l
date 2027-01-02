@@ -12,6 +12,7 @@ import httpx
 from vre.cache import get_cached_payload, set_cached_payload
 from vre.config import settings
 from vre.core.exceptions import SourceUnavailableError
+from vre.sources.http import _wait_for_rate_limit
 
 GITHUB_ADVISORIES_URL = "https://api.github.com/advisories"
 _CVE_ID = re.compile(r"^CVE-\d{4}-\d{4,}$", re.IGNORECASE)
@@ -124,6 +125,9 @@ class GitHubAdvisoryClient:
             payload = None
             for attempt in range(max(settings.source_retry_attempts, 1)):
                 try:
+                    _wait_for_rate_limit(
+                        "GitHub API", settings.github_request_min_interval_seconds
+                    )
                     with self._client.stream(
                         "GET",
                         GITHUB_ADVISORIES_URL,

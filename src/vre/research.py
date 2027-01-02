@@ -24,6 +24,7 @@ from vre.correlation.osv_applicability import (
     _component_version,
     evaluate_osv_advisory,
 )
+from vre.correlation.evidence_confidence import score_candidate_evidence
 from vre.correlation.ghsa_applicability import evaluate_ghsa_advisory
 from vre.correlation.redhat_vex import evaluate_redhat_vex_statuses
 from vre.sources.cisa_kev import CISA_KEV_URL, CISAKEVClient
@@ -70,6 +71,11 @@ def _enrich_candidates(
             user_agent=settings.http_user_agent,
         ) as client:
             advisory_limit = min(max(settings.github_advisory_query_limit, 1), 100)
+            if not settings.github_token:
+                advisory_limit = min(
+                    advisory_limit,
+                    max(settings.github_unauthenticated_cve_query_limit, 1),
+                )
             for cve_id in identifiers[:advisory_limit]:
                 try:
                     github_advisories[cve_id] = client.fetch_by_cve(cve_id)
@@ -224,6 +230,13 @@ def _enrich_candidates(
                     ],
                 }
             )
+        evidence_score, evidence_factors = score_candidate_evidence(updated)
+        updated = updated.model_copy(
+            update={
+                "evidence_confidence_score": evidence_score,
+                "evidence_confidence_factors": evidence_factors,
+            }
+        )
         enriched.append(updated)
     return enriched, warnings, sources
 
@@ -618,6 +631,11 @@ def research_components(
             ghsa_queries.setdefault(cve_id, []).append(index)
     ghsa_items = list(ghsa_queries.items())
     ghsa_limit = min(max(settings.github_advisory_query_limit, 1), 100)
+    if not settings.github_token:
+        ghsa_limit = min(
+            ghsa_limit,
+            max(settings.github_unauthenticated_cve_query_limit, 1),
+        )
     selected_ghsa_queries = ghsa_items[:ghsa_limit]
     ghsa_completed: set[int] = set()
     ghsa_failed: set[int] = set()

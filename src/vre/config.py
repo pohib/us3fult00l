@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     github_token: str = ""
     github_advisory_cache_ttl_seconds: int = 21600
     github_advisory_query_limit: int = 20
+    github_unauthenticated_cve_query_limit: int = 5
+    github_request_min_interval_seconds: float = 1.0
+    exploitdb_request_min_interval_seconds: float = 5.0
     http_timeout_seconds: float = 20.0
     http_user_agent: str = "AutomatedPenetrationTestingToolkit/0.1"
     nvd_cache_ttl_seconds: int = 21600
