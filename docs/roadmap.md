@@ -2095,6 +2095,9 @@ This work is partial. Continue with persisted per-tool profiles, shared profile 
 > **Implementation progress (2026-12-25, Task dependency graph):** Tasks can now declare immutable same-Engagement prerequisites before dispatch. PostgreSQL persists dependency edges, rejects cross-Engagement references, duplicates, self-dependencies and recursive cycles atomically, and exposes prerequisite status through API and CLI. Worker selection excludes queued Tasks until every prerequisite succeeds; failed, blocked or cancelled prerequisites are surfaced as terminal dependency failures instead of being silently dispatched. This is the first dependency-aware scheduling layer; bulk plan materialization and dependency-aware operator visualization remain future work.
 
 
+- [x] Evaluate complete NVD configuration trees independently per verified runtime container, scoped to the exact SBOM report ID and source digest; preserve container-only candidate matches and unknown host applicability.
+- [ ] Establish complete host-level applicability from verified host/container/component inventory and explicit relationship evidence.
+
 ## 2026-12-26 — PoC authoring and exploit-generation milestone
 
 Generated/imported PoC source remains editable by the operator in the TUI, CLI editor and API. Changes create new immutable history revisions rather than freezing the PoC. Added a bounded read-only CWE-639 proof (single GET, no response-body read or redirects, low-privilege credential supplied through an environment variable) and editable exploit-development scaffolds for other CWE contexts. Full vulnerability-specific exploit coverage and sandboxed execution remain future work.

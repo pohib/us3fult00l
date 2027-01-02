@@ -853,10 +853,22 @@ def test_generate_vulnerability_templates_creates_one_editable_revision_per_iden
     assert result["execution_performed"] is False
 
 def test_runtime_container_cve_applicability_does_not_combine_containers() -> None:
+    from vre.core.models import ComponentFingerprint
     from vre.poc_engine import _runtime_container_cve_applicability
+    from vre.storage import _component_asset_identity
 
     app = "cpe:2.3:a:vendor:product_a:1.0:*:*:*:*:*:*:*"
     platform = "cpe:2.3:o:vendor:platform_b:2.0:*:*:*:*:*:*:*"
+    app_component = ComponentFingerprint(
+        bom_ref="app", name="product-a", version="1.0",
+        purl="pkg:generic/vendor/product-a@1.0", cpe=[app],
+        source_format="cyclonedx",
+    )
+    platform_component = ComponentFingerprint(
+        bom_ref="platform", name="platform-b", version="2.0",
+        purl="pkg:generic/vendor/platform-b@2.0", cpe=[platform],
+        source_format="cyclonedx",
+    )
     configurations = [{"operator": "AND", "nodes": [{
         "operator": "AND", "cpeMatch": [
             {"criteria": app, "vulnerable": True},
@@ -864,33 +876,59 @@ def test_runtime_container_cve_applicability_does_not_combine_containers() -> No
         ],
     }]}]
     components = [
-        {"bom_ref": "app", "cpe": [app]},
-        {"bom_ref": "platform", "cpe": [platform]},
+        app_component.model_dump(mode="json"),
+        platform_component.model_dump(mode="json"),
     ]
     assets = {
         "container-a": {"asset_type": "container_instance", "display_name": "api-a"},
         "container-b": {"asset_type": "container_instance", "display_name": "api-b"},
-        "component-a": {"asset_type": "software_component", "display_name": "app"},
-        "component-b": {"asset_type": "software_component", "display_name": "platform"},
+        "component-a": {
+            "asset_type": "software_component",
+            "canonical_value": _component_asset_identity(app_component),
+        },
+        "component-b": {
+            "asset_type": "software_component",
+            "canonical_value": _component_asset_identity(platform_component),
+        },
     }
-    relationships = [
-        {"relationship_id": "edge-a", "relationship_type": "runs_component",
-         "source": "runtime_attribution", "confidence": "high",
-         "source_asset_id": "container-a", "target_asset_id": "component-a",
-         "evidence": {"inference": False, "component": {"ref": "app"}}},
-        {"relationship_id": "edge-b", "relationship_type": "runs_component",
-         "source": "runtime_attribution", "confidence": "high",
-         "source_asset_id": "container-b", "target_asset_id": "component-b",
-         "evidence": {"inference": False, "component": {"ref": "platform"}}},
-    ]
 
+    def edge(edge_id: str, container_id: str, component_id: str, ref: str) -> dict[str, object]:
+        return {
+            "relationship_id": edge_id,
+            "relationship_type": "runs_component",
+            "source": "runtime_attribution",
+            "source_ref": f"runtime-attribution:{edge_id}",
+            "confidence": "high",
+            "source_asset_id": container_id,
+            "target_asset_id": component_id,
+            "evidence": {
+                "resolver": "sbom_docker_runtime_attribution",
+                "inference": False,
+                "sbom_report_id": 29,
+                "sbom_source_sha256": "d" * 64,
+                "component": {"ref": ref},
+            },
+        }
+
+    relationships = [
+        edge("edge-a", "container-a", "component-a", "app"),
+        edge("edge-b", "container-b", "component-b", "platform"),
+    ]
     result = _runtime_container_cve_applicability(
-        configurations, components, assets, relationships
+        configurations, components, assets, relationships,
+        report_id=29, sbom_source_sha256="d" * 64,
     )
 
     assert [item["container_asset_id"] for item in result] == ["container-a", "container-b"]
     assert all(item["status"] == "unknown" for item in result)
     assert all(item["configuration_result"] == "not_proven" for item in result)
+
+    foreign_report = _runtime_container_cve_applicability(
+        configurations, components, assets,
+        [edge("foreign-edge", "container-a", "component-a", "app")],
+        report_id=30, sbom_source_sha256="e" * 64,
+    )
+    assert foreign_report == []
 
 
 def test_runtime_container_cve_applicability_requires_high_confidence_edges() -> None:
@@ -955,6 +993,8 @@ def test_runtime_container_cve_applicability_preserves_satisfied_tree_and_proven
             "evidence": {
                 "resolver": "sbom_docker_runtime_attribution",
                 "inference": False,
+                "sbom_report_id": 29,
+                "sbom_source_sha256": "d" * 64,
                 "component": {"ref": ref},
             },
         }
@@ -970,6 +1010,7 @@ def test_runtime_container_cve_applicability_preserves_satisfied_tree_and_proven
         [app.model_dump(mode="json"), os_component.model_dump(mode="json")],
         assets,
         [edge("app-edge", "app", "app-ref"), edge("os-edge", "os", "os-ref")],
+        report_id=29, sbom_source_sha256="d" * 64,
     )
 
     assert len(result) == 1

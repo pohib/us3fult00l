@@ -516,6 +516,8 @@ def resolve_poc_context(
                 _runtime_container_cve_applicability(
                     configurations, component_payloads,
                     runtime_assets, runtime_relationships,
+                    report_id=report.report_id,
+                    sbom_source_sha256=report.source_sha256,
                 )
                 if isinstance(configurations, list) and configurations else []
             )
@@ -620,6 +622,9 @@ def _runtime_container_cve_applicability(
     components: list[dict[str, object]],
     assets: dict[str, dict[str, object]],
     relationships: list[dict[str, object]],
+    *,
+    report_id: int | str,
+    sbom_source_sha256: str,
 ) -> list[dict[str, object]]:
     """Evaluate complete NVD trees per container using proven runtime links only."""
     from vre.correlation.cpe import evaluate_nvd_configurations
@@ -651,6 +656,8 @@ def _runtime_container_cve_applicability(
             not isinstance(evidence, dict)
             or evidence.get("inference") is not False
             or evidence.get("resolver") != "sbom_docker_runtime_attribution"
+            or str(evidence.get("sbom_report_id")) != str(report_id)
+            or evidence.get("sbom_source_sha256") != sbom_source_sha256
         ):
             continue
         source_ref = relationship.get("source_ref")
