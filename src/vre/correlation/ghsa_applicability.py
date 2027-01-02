@@ -16,7 +16,10 @@ from vre.correlation.osv_applicability import (
 _ECOSYSTEM_ALIASES = {
     "pip": "pypi",
     "pypi": "pypi",
+    "python": "pypi",
     "npm": "npm",
+    "node.js": "npm",
+    "nodejs": "npm",
     "rust": "crates.io",
     "cargo": "crates.io",
     "crates.io": "crates.io",

@@ -91,3 +91,17 @@ def test_ghsa_missing_exact_component_version_remains_unknown() -> None:
         _advisory(">= 1.0.0, < 2.0.0"), component
     )
     assert status == "unknown"
+
+
+def test_ghsa_maps_python_ecosystem_alias_to_pypi_purl() -> None:
+    component = ComponentFingerprint(
+        name="example",
+        version="1.5",
+        purl="pkg:pypi/example@1.5",
+        ecosystem="Python",
+        source_format="cyclonedx",
+    )
+    status, _ = evaluate_ghsa_advisory(
+        _advisory(">= 1.0, < 2.0", ecosystem="pip"), component
+    )
+    assert status == "affected"
