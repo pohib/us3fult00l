@@ -892,7 +892,15 @@ def test_runtime_container_cve_applicability_does_not_combine_containers() -> No
         },
     }
 
-    def edge(edge_id: str, container_id: str, component_id: str, ref: str) -> dict[str, object]:
+    def edge(
+        edge_id: str,
+        container_id: str,
+        component_id: str,
+        ref: str,
+        *,
+        report: int = 29,
+        digest: str = "d" * 64,
+    ) -> dict[str, object]:
         return {
             "relationship_id": edge_id,
             "relationship_type": "runs_component",
@@ -904,8 +912,8 @@ def test_runtime_container_cve_applicability_does_not_combine_containers() -> No
             "evidence": {
                 "resolver": "sbom_docker_runtime_attribution",
                 "inference": False,
-                "sbom_report_id": 29,
-                "sbom_source_sha256": "d" * 64,
+                "sbom_report_id": report,
+                "sbom_source_sha256": digest,
                 "component": {"ref": ref},
             },
         }
@@ -929,6 +937,31 @@ def test_runtime_container_cve_applicability_does_not_combine_containers() -> No
         report_id=30, sbom_source_sha256="e" * 64,
     )
     assert foreign_report == []
+
+    foreign_digest = _runtime_container_cve_applicability(
+        configurations, components, assets,
+        [edge("foreign-digest", "container-a", "component-a", "app", digest="e" * 64)],
+        report_id=29, sbom_source_sha256="d" * 64,
+    )
+    assert foreign_digest == []
+
+    for invalid_digest in (None, "", "d" * 63, "D" * 64, "z" * 64):
+        invalid_provenance = _runtime_container_cve_applicability(
+            configurations, components, assets,
+            [edge(
+                "invalid-digest", "container-a", "component-a", "app",
+                digest=invalid_digest,
+            )],
+            report_id=29, sbom_source_sha256=invalid_digest,
+        )
+        assert invalid_provenance == []
+
+    for invalid_report_id in (0, -1, True, "not-a-report"):
+        invalid_provenance = _runtime_container_cve_applicability(
+            configurations, components, assets, relationships,
+            report_id=invalid_report_id, sbom_source_sha256="d" * 64,
+        )
+        assert invalid_provenance == []
 
 
 def test_runtime_container_cve_applicability_requires_high_confidence_edges() -> None:

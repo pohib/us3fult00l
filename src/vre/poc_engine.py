@@ -627,6 +627,15 @@ def _runtime_container_cve_applicability(
     sbom_source_sha256: str,
 ) -> list[dict[str, object]]:
     """Evaluate complete NVD trees per container using proven runtime links only."""
+    if (
+        isinstance(report_id, bool)
+        or not str(report_id).isdigit()
+        or int(report_id) < 1
+        or not isinstance(sbom_source_sha256, str)
+        or re.fullmatch(r"[a-f0-9]{64}", sbom_source_sha256) is None
+    ):
+        return []
+
     from vre.correlation.cpe import evaluate_nvd_configurations
 
     components_by_ref: dict[str, dict[str, object]] = {}
