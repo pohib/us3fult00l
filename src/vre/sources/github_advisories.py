@@ -55,9 +55,7 @@ class GitHubAdvisoryClient:
             vector = cvss.get("vector_string")
             if isinstance(vector, str) and vector.strip():
                 normalized_cvss["vector_string"] = vector[:256]
-        url = value.get("html_url")
-        if not isinstance(url, str) or not url.startswith("https://github.com/advisories/"):
-            url = f"https://github.com/advisories/{ghsa_id}"
+        url = f"https://github.com/advisories/{ghsa_id}"
         return {
             "ghsa_id": ghsa_id[:64].upper(),
             "cve_id": cve_id.upper(),
@@ -146,7 +144,7 @@ class GitHubAdvisoryClient:
             set_cached_payload(
                 cache_key,
                 {"advisories": payload},
-                settings.kev_cache_ttl_seconds,
+                settings.github_advisory_cache_ttl_seconds,
             )
         results = [
             normalized

@@ -67,11 +67,12 @@ def _enrich_candidates(
             timeout=settings.http_timeout_seconds,
             user_agent=settings.http_user_agent,
         ) as client:
-            for cve_id in identifiers[:20]:
+            advisory_limit = min(max(settings.github_advisory_query_limit, 1), 100)
+            for cve_id in identifiers[:advisory_limit]:
                 github_advisories[cve_id] = client.fetch_by_cve(cve_id)
-        if len(identifiers) > 20:
+        if len(identifiers) > advisory_limit:
             warnings.append(
-                "GitHub Security Advisory lookup was limited to the first 20 CVE identifiers."
+                f"GitHub Security Advisory lookup was limited to the first {advisory_limit} CVE identifiers."
             )
     except SourceUnavailableError as exc:
         warnings.append(str(exc))

@@ -719,7 +719,7 @@ The overall score is calculated as the sum of `stage weight × stage readiness`,
 
 ## Milestone 1 — Reliable intelligence collection
 
-> **2027-01-02 implementation delta (CI qualification pending):** A dedicated GitHub Security Advisories client now queries reviewed advisories by exact CVE ID, preserves GHSA aliases and source URLs, caches bounded responses, retries transient failures, and enriches missing candidate metadata without overriding NVD values. The M1 checkbox remains open until the complete CI workflow qualifies this source base.
+> **2027-01-02 implementation delta (CI qualification pending):** A dedicated GitHub Security Advisories client now queries reviewed advisories by exact CVE ID, preserves GHSA aliases and canonical source URLs, caches bounded responses with a dedicated TTL, retries transient failures, and enriches missing candidate metadata without overriding NVD values. The per-run CVE query budget is configurable and capped at 100. The M1 checkbox remains open until the complete CI workflow qualifies this source base.
 - [x] NVD API 2.0 exact-CVE and CPE lookup
 - [x] CISA KEV enrichment
 - [x] GitHub repository metadata search for public PoC references

@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     allow_non_loopback_api: bool = False
     nvd_api_key: str = ""
     github_token: str = ""
+    github_advisory_cache_ttl_seconds: int = 21600
+    github_advisory_query_limit: int = 20
     http_timeout_seconds: float = 20.0
     http_user_agent: str = "AutomatedPenetrationTestingToolkit/0.1"
     nvd_cache_ttl_seconds: int = 21600
