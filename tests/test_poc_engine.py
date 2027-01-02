@@ -951,7 +951,8 @@ def test_runtime_container_cve_applicability_requires_high_confidence_edges() ->
     }
 
     assert _runtime_container_cve_applicability(
-        configurations, components, assets, [relationship]
+        configurations, components, assets, [relationship],
+        report_id=29, sbom_source_sha256="d" * 64,
     ) == []
 
 
