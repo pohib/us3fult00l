@@ -89,3 +89,15 @@ def test_github_advisory_lookup_rejects_invalid_limits() -> None:
     )) as client:
         with pytest.raises(ValueError, match="between 1 and 100"):
             client.fetch_by_cve("CVE-2025-12345", limit=0)
+
+
+def test_github_advisory_response_body_is_stream_bounded(monkeypatch) -> None:
+    monkeypatch.setattr("vre.sources.github_advisories.get_cached_payload", lambda key: None)
+    monkeypatch.setattr("vre.sources.github_advisories.set_cached_payload", lambda *args: None)
+    oversized = b"[" + (b" " * 2_000_001) + b"]"
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, content=oversized)
+    )
+    with GitHubAdvisoryClient(transport=transport) as client:
+        with pytest.raises(SourceUnavailableError, match="exceeded the size limit"):
+            client.fetch_by_cve("CVE-2025-12345")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import time
 from typing import Any
@@ -92,30 +93,34 @@ class GitHubAdvisoryClient:
             payload = None
             for attempt in range(max(settings.source_retry_attempts, 1)):
                 try:
-                    response = self._client.get(
+                    with self._client.stream(
+                        "GET",
                         GITHUB_ADVISORIES_URL,
                         params={"cve_id": normalized_id, "per_page": str(limit)},
-                    )
-                    if response.status_code == 404:
-                        payload = []
-                        break
-                    if response.status_code == 429 or response.status_code >= 500:
-                        if attempt + 1 < max(settings.source_retry_attempts, 1):
-                            retry_after = response.headers.get("Retry-After")
-                            try:
-                                delay = float(retry_after) if retry_after else 0.0
-                            except ValueError:
-                                delay = 0.0
-                            if delay <= 0:
-                                delay = settings.source_retry_backoff_seconds * (2**attempt)
-                            time.sleep(min(max(delay, 0.0), 10.0))
-                            continue
-                    response.raise_for_status()
-                    if len(response.content) > _MAX_RESPONSE_BYTES:
-                        raise SourceUnavailableError(
-                            "GitHub Security Advisories response exceeded the size limit."
-                        )
-                    decoded = response.json()
+                    ) as response:
+                        if response.status_code == 404:
+                            payload = []
+                            break
+                        if response.status_code == 429 or response.status_code >= 500:
+                            if attempt + 1 < max(settings.source_retry_attempts, 1):
+                                retry_after = response.headers.get("Retry-After")
+                                try:
+                                    delay = float(retry_after) if retry_after else 0.0
+                                except ValueError:
+                                    delay = 0.0
+                                if delay <= 0:
+                                    delay = settings.source_retry_backoff_seconds * (2**attempt)
+                                time.sleep(min(max(delay, 0.0), 10.0))
+                                continue
+                        response.raise_for_status()
+                        body = bytearray()
+                        for chunk in response.iter_bytes():
+                            if len(body) + len(chunk) > _MAX_RESPONSE_BYTES:
+                                raise SourceUnavailableError(
+                                    "GitHub Security Advisories response exceeded the size limit."
+                                )
+                            body.extend(chunk)
+                    decoded = json.loads(body)
                     if not isinstance(decoded, list):
                         raise SourceUnavailableError(
                             "GitHub Security Advisories returned an invalid response."
