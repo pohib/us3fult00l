@@ -1301,3 +1301,32 @@ def test_github_security_advisory_enrichment_preserves_nvd_authority(monkeypatch
     assert len(evidence) == 1
     assert evidence[0].url.endswith("GHSA-ABCD-1234-EFGH")
 
+
+
+def test_invalid_scanner_cve_does_not_abort_advisory_enrichment(monkeypatch) -> None:
+    from vre.core.models import VulnerabilityCandidate
+    from vre.research import _enrich_candidates
+
+    class EmptyClient:
+        def __init__(self, **kwargs): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): return None
+        def get_catalog(self): return {}
+        def find_references(self, identifier): return []
+
+    class InvalidAdvisoryClient(EmptyClient):
+        def fetch_by_cve(self, identifier):
+            raise ValueError("GitHub Advisory lookup requires a valid CVE identifier.")
+
+    monkeypatch.setattr("vre.research.CISAKEVClient", EmptyClient)
+    monkeypatch.setattr("vre.research.GitHubAdvisoryClient", InvalidAdvisoryClient)
+    monkeypatch.setattr("vre.research.GitHubPoCClient", EmptyClient)
+    monkeypatch.setattr("vre.research.ExploitDBClient", EmptyClient)
+
+    candidates, warnings, _ = _enrich_candidates([
+        VulnerabilityCandidate(cve_id="not-a-cve", affected="unknown")
+    ])
+
+    assert len(candidates) == 1
+    assert candidates[0].cve_id == "not-a-cve"
+    assert any("lookup skipped for not-a-cve" in warning for warning in warnings)
