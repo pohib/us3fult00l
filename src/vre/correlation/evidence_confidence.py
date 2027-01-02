@@ -34,7 +34,10 @@ def score_candidate_evidence(
         score += 10
         families.add("cisa_kev")
         factors.append("CISA KEV exploitation context (+10)")
-    if any(reference.source == "GitHub repository search" for reference in candidate.poc_references):
+    if any(
+        reference.source == "GitHub repository search"
+        for reference in candidate.poc_references
+    ):
         score += 5
         factors.append("Public GitHub PoC metadata (+5; unvalidated)")
     if any(reference.source == "Exploit-DB" for reference in candidate.poc_references):

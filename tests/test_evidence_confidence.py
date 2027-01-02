@@ -11,12 +11,18 @@ def test_evidence_score_explains_all_independent_source_factors() -> None:
         nvd_configurations=[{"nodes": []}],
         evidence=[
             SourceEvidence(source="NVD", url="https://nvd.nist.gov/vuln/detail/CVE-2025-12345"),
-            SourceEvidence(source="NVD CPE applicability", url="https://nvd.nist.gov/vuln/detail/CVE-2025-12345"),
+            SourceEvidence(
+                source="NVD CPE applicability",
+                url="https://nvd.nist.gov/vuln/detail/CVE-2025-12345",
+            ),
             SourceEvidence(
                 source="GitHub Security Advisories",
                 url="https://github.com/advisories/GHSA-ABCD-1234-EFGH",
             ),
-            SourceEvidence(source="CISA KEV", url="https://www.cisa.gov/known-exploited-vulnerabilities-catalog"),
+            SourceEvidence(
+                source="CISA KEV",
+                url="https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+            ),
         ],
         poc_references=[
             PoCReference(
